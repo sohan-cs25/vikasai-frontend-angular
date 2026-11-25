@@ -1,0 +1,139 @@
+import { Injectable, inject } from '@angular/core';
+import { EMPTY, Observable, expand, map, reduce } from 'rxjs';
+
+import type { CampaignListResponse } from '../../api/generated/models/campaign-list-response';
+import type { CampaignResponse } from '../../api/generated/models/campaign-response';
+import type { CampaignStatus } from '../../api/generated/models/campaign-status';
+import type { CreateCampaignRequest } from '../../api/generated/models/create-campaign-request';
+import type { TemplateResponse } from '../../api/generated/models/template-response';
+import type { WhatsAppAccountResponse } from '../../api/generated/models/whats-app-account-response';
+import { CampaignsService } from '../../api/generated/services/campaigns.service';
+import { TemplatesService } from '../../api/generated/services/templates.service';
+import { WhatsAppAccountsService } from '../../api/generated/services/whats-app-accounts.service';
+
+/** The largest page the list endpoints accept (api-usage §5). */
+const MAX_PAGE_SIZE = 100;
+
+interface Page<T> {
+  readonly count: number;
+  readonly page: number;
+  readonly page_size: number;
+  readonly results: readonly T[];
+}
+
+/** Loads every page of a list, for pickers (page after page, until `count` is reached). */
+function allPages<T>(fetch: (page: number) => Observable<Page<T>>): Observable<T[]> {
+  return fetch(1).pipe(
+    expand((last) =>
+      last.page * last.page_size < last.count && last.results.length > 0
+        ? fetch(last.page + 1)
+        : EMPTY,
+    ),
+    reduce<Page<T>, T[]>((all, page) => [...all, ...page.results], []),
+  );
+}
+
+/** URL filter keys of the campaigns list (FE-CMP-1). Dates are `YYYY-MM-DD` days. */
+export const CAMPAIGN_LIST_FILTERS = [
+  'status',
+  'account_id',
+  'created_from',
+  'created_to',
+  'q',
+] as const;
+
+export const CAMPAIGN_STATUSES: readonly CampaignStatus[] = [
+  'draft',
+  'scheduled',
+  'processing',
+  'paused',
+  'completed',
+  'cancelled',
+  'failed',
+];
+
+/**
+ * A `YYYY-MM-DD` day in the browser's time zone, as the UTC instant where it starts or
+ * ends (FE-FND-13: what the user sees is local time; the API filters in UTC).
+ */
+export function localDayBoundary(day: string, edge: 'start' | 'end'): string | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
+  if (!match) return null;
+  const [year, month, date] = [Number(match[1]), Number(match[2]) - 1, Number(match[3])];
+  const instant =
+    edge === 'start'
+      ? new Date(year, month, date, 0, 0, 0, 0)
+      : new Date(year, month, date, 23, 59, 59, 999);
+  return Number.isNaN(instant.getTime()) ? null : instant.toISOString();
+}
+
+/** A running campaign is re-fetched every 5 seconds (FE-FND-18). */
+export function isRunning(campaign: CampaignResponse): boolean {
+  return campaign.status === 'processing';
+}
+
+/** Data access for the campaigns screens, through the generated client only. */
+@Injectable({ providedIn: 'root' })
+export class CampaignsData {
+  readonly #campaigns = inject(CampaignsService);
+  readonly #templates = inject(TemplatesService);
+  readonly #accounts = inject(WhatsAppAccountsService);
+
+  /** One page of the list; `params` are the list's URL state (ListQuery). */
+  list(params: Readonly<Record<string, string | number>>): Observable<CampaignListResponse> {
+    const text = (key: string) => {
+      const value = params[key];
+      return typeof value === 'string' && value !== '' ? value : null;
+    };
+    const day = (key: string, edge: 'start' | 'end') => {
+      const value = text(key);
+      return value ? localDayBoundary(value, edge) : null;
+    };
+    const status = text('status');
+    return this.#campaigns.listCampaignsApiV1CampaignsGet({
+      status: CAMPAIGN_STATUSES.includes(status as CampaignStatus)
+        ? (status as CampaignStatus)
+        : null,
+      account_id: text('account_id'),
+      created_from: day('created_from', 'start'),
+      created_to: day('created_to', 'end'),
+      q: text('q'),
+      page: Number(params['page']) || 1,
+      page_size: Number(params['page_size']) || 50,
+    });
+  }
+
+  create(body: CreateCampaignRequest): Observable<CampaignResponse> {
+    return this.#campaigns.createCampaignApiV1CampaignsPost({ body });
+  }
+
+  /** Every account, disabled ones too: the list filter must find older campaigns. */
+  allAccounts(): Observable<WhatsAppAccountResponse[]> {
+    return allPages((page) =>
+      this.#accounts.listAccountsApiV1WhatsappAccountsGet({
+        include_disabled: true,
+        page,
+        page_size: MAX_PAGE_SIZE,
+      }),
+    );
+  }
+
+  /** Accounts a new campaign can use: only `active` ones (FE-CMP-3). */
+  activeAccounts(): Observable<WhatsAppAccountResponse[]> {
+    return allPages((page) =>
+      this.#accounts.listAccountsApiV1WhatsappAccountsGet({ page, page_size: MAX_PAGE_SIZE }),
+    ).pipe(map((accounts) => accounts.filter((account) => account.status === 'active')));
+  }
+
+  /** Templates of the account that can be sent now (FE-TPL-11): `sendable` true only. */
+  sendableTemplates(accountId: string): Observable<TemplateResponse[]> {
+    return allPages((page) =>
+      this.#templates.listTemplatesApiV1TemplatesGet({
+        account_id: accountId,
+        sendable: true,
+        page,
+        page_size: MAX_PAGE_SIZE,
+      }),
+    ).pipe(map((templates) => templates.filter((template) => template.sendable)));
+  }
+}

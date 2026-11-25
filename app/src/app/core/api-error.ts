@@ -34,6 +34,16 @@ export function isApiError(value: unknown): value is ApiError {
   return value instanceof ApiError;
 }
 
+/**
+ * A failure from the generated client as an ApiError (the errors interceptor already
+ * converted HTTP failures); anything else becomes a generic `unexpected` error.
+ */
+export function asApiError(value: unknown): ApiError {
+  return isApiError(value)
+    ? value
+    : new ApiError(0, 'unexpected', 'Something went wrong. Try again.', [], null, null);
+}
+
 function isEnvelope(body: unknown): body is ErrorEnvelope {
   if (typeof body !== 'object' || body === null || !('error' in body)) return false;
   const error = (body as { error: unknown }).error;

@@ -1,0 +1,153 @@
+// Fake data only (test-strategy.md §2, constitution §4.7): no real people, numbers or accounts.
+import type { CampaignResponse } from '../../src/app/api/generated/models/campaign-response';
+import type { TemplateResponse } from '../../src/app/api/generated/models/template-response';
+import type { WhatsAppAccountResponse } from '../../src/app/api/generated/models/whats-app-account-response';
+
+export const FAKE_ACCOUNT_ID = '00000000-0000-4000-8000-0000000000a1';
+export const FAKE_DISABLED_ACCOUNT_ID = '00000000-0000-4000-8000-0000000000a2';
+export const FAKE_OTHER_ACCOUNT_ID = '00000000-0000-4000-8000-0000000000a3';
+export const FAKE_TEMPLATE_ID = '00000000-0000-4000-8000-0000000000b1';
+export const FAKE_CREATED_CAMPAIGN_ID = '00000000-0000-4000-8000-0000000000c9';
+
+export function fakeAccount(
+  overrides: Partial<WhatsAppAccountResponse> = {},
+): WhatsAppAccountResponse {
+  return {
+    id: FAKE_ACCOUNT_ID,
+    name: 'Test account 01',
+    status: 'active',
+    provider: '360dialog',
+    waba_id: 'fake-waba-01',
+    phone_number_id: 'fake-phone-number-id-01',
+    display_phone_number: '+15550100001',
+    has_api_key: true,
+    send_rate_per_second: 10,
+    last_check_at: null,
+    last_check_ok: null,
+    last_check_error_code: null,
+    created_at: '2026-11-01T09:00:00Z',
+    created_by: null,
+    updated_at: '2026-11-01T09:00:00Z',
+    updated_by: null,
+    ...overrides,
+  };
+}
+
+/** One active, one disabled and one active account, as the API lists them. */
+export function fakeAccounts(): WhatsAppAccountResponse[] {
+  return [
+    fakeAccount(),
+    fakeAccount({
+      id: FAKE_DISABLED_ACCOUNT_ID,
+      name: 'Test account 02 (off)',
+      status: 'disabled',
+    }),
+    fakeAccount({ id: FAKE_OTHER_ACCOUNT_ID, name: 'Test account 03' }),
+  ];
+}
+
+export function fakeTemplate(overrides: Partial<TemplateResponse> = {}): TemplateResponse {
+  return {
+    id: FAKE_TEMPLATE_ID,
+    account_id: FAKE_ACCOUNT_ID,
+    name: 'test_template_01',
+    language: 'gu',
+    category: 'marketing',
+    status: 'approved',
+    sendable: true,
+    current_version: null,
+    provider_template_id: null,
+    rejection_reason: null,
+    synced_at: '2026-11-01T09:00:00Z',
+    created_at: '2026-11-01T09:00:00Z',
+    updated_at: '2026-11-01T09:00:00Z',
+    ...overrides,
+  };
+}
+
+export function fakeCampaign(overrides: Partial<CampaignResponse> = {}): CampaignResponse {
+  return {
+    id: '00000000-0000-4000-8000-0000000000c1',
+    name: 'Test campaign 01',
+    status: 'draft',
+    account_id: FAKE_ACCOUNT_ID,
+    template_id: FAKE_TEMPLATE_ID,
+    template_name: 'test_template_01',
+    template_language: 'gu',
+    template_version_id: '00000000-0000-4000-8000-0000000000d1',
+    progress: {
+      total: 0,
+      pending: 0,
+      in_progress: 0,
+      accepted: 0,
+      delivered: 0,
+      read: 0,
+      failed: 0,
+      skipped: 0,
+      cancelled: 0,
+      unknown_outcome: 0,
+    },
+    milestones: { accepted_total: 0, delivered_total: 0, read_total: 0 },
+    schedule_error: null,
+    schedule_error_at: null,
+    schedule_timezone: null,
+    scheduled_at: null,
+    started_at: null,
+    expanded_at: null,
+    completed_at: null,
+    weather_alert_id: null,
+    created_at: '2026-11-15T10:00:00Z',
+    created_by: '00000000-0000-4000-8000-000000000001',
+    updated_at: '2026-11-15T10:00:00Z',
+    updated_by: null,
+    ...overrides,
+  };
+}
+
+/** A running campaign with 3 unknown results (AC-FE-CMP-1). */
+export function fakeRunningCampaign(overrides: Partial<CampaignResponse> = {}): CampaignResponse {
+  return fakeCampaign({
+    id: '00000000-0000-4000-8000-0000000000c2',
+    name: 'Test campaign 02',
+    status: 'processing',
+    started_at: '2026-11-17T10:05:00Z',
+    progress: {
+      total: 1040,
+      pending: 180,
+      in_progress: 20,
+      accepted: 300,
+      delivered: 400,
+      read: 112,
+      failed: 15,
+      skipped: 10,
+      cancelled: 0,
+      unknown_outcome: 3,
+    },
+    milestones: { accepted_total: 812, delivered_total: 512, read_total: 112 },
+    created_at: '2026-11-17T10:02:00Z',
+    ...overrides,
+  });
+}
+
+/**
+ * The default mocked list, newest first. Names are Latin on purpose: the e2e console
+ * check would otherwise catch Firefox reporting a Gujarati font download that a page
+ * change aborted. Gujarati names are covered by component tests.
+ */
+export function fakeCampaigns(): CampaignResponse[] {
+  return [
+    fakeRunningCampaign(),
+    fakeCampaign({
+      id: '00000000-0000-4000-8000-0000000000c3',
+      name: 'Test campaign 03',
+      status: 'scheduled',
+      scheduled_at: '2026-11-18T03:30:00Z',
+      schedule_timezone: 'Asia/Kolkata',
+      created_at: '2026-11-16T08:00:00Z',
+    }),
+    fakeCampaign({
+      schedule_error: 'missed',
+      schedule_error_at: '2026-11-15T12:00:00Z',
+    }),
+  ];
+}

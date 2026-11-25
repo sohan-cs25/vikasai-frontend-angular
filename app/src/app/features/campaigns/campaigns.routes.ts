@@ -1,11 +1,20 @@
 import type { Routes } from '@angular/router';
 
+import { withPermission } from '../../core/permission.guard';
+
+/** `/campaigns` (FE-CMP-1) and `/campaigns/new` (FE-CMP-3); the campaign page is T-202. */
 export const campaignsRoutes: Routes = [
   {
     path: '',
+    pathMatch: 'full',
     title: 'Campaigns · VikasAI',
     data: { heading: 'Campaigns' },
-    loadComponent: () =>
-      import('./campaigns-placeholder.component').then((m) => m.CampaignsPlaceholderComponent),
+    loadComponent: () => import('./campaigns-list.component').then((m) => m.CampaignsListComponent),
   },
+  ...withPermission('campaigns.write', {
+    path: 'new',
+    title: 'New campaign · VikasAI',
+    data: { heading: 'New campaign' },
+    loadComponent: () => import('./new-campaign.component').then((m) => m.NewCampaignComponent),
+  }),
 ];
