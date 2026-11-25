@@ -1,0 +1,86 @@
+.frame {
+  margin: 0;
+  padding: var(--app-space-4);
+  max-width: 360px;
+  background: var(--app-preview-bg);
+  border-radius: 8px;
+}
+
+.bubble {
+  background: var(--app-preview-bubble-bg);
+  color: var(--app-preview-bubble-text);
+  border-radius: 8px;
+  padding: var(--app-space-2) var(--app-space-3);
+}
+
+p {
+  margin: var(--app-space-1) 0;
+}
+
+.header {
+  font-weight: 600;
+}
+
+.footer {
+  color: var(--app-color-text-muted);
+  font-size: 12px;
+}
+
+.bold {
+  font-weight: 700;
+}
+
+.italic {
+  font-style: italic;
+}
+
+.strike {
+  text-decoration: line-through;
+}
+
+.mono {
+  font-family: var(--app-font-family-mono);
+}
+
+.media img,
+.media video {
+  display: block;
+  max-width: 100%;
+  border-radius: 4px;
+}
+
+.placeholder {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-1);
+  padding: var(--app-space-4);
+  border: 1px dashed var(--app-color-border);
+  border-radius: 4px;
+  text-align: center;
+}
+
+.link {
+  font-family: var(--app-font-family-mono);
+  font-size: 12px;
+}
+
+.failed {
+  color: var(--app-color-error);
+}
+
+.buttons {
+  list-style: none;
+  margin: var(--app-space-1) 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-1);
+
+  li {
+    background: var(--app-preview-bubble-bg);
+    color: var(--app-preview-button-text);
+    border-radius: 8px;
+    padding: var(--app-space-2);
+    text-align: center;
+  }
+}

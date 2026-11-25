@@ -55,6 +55,11 @@ html {
   --app-badge-warning-text: var(--mat-sys-on-secondary-container);
   --app-badge-error-bg: var(--mat-sys-error-container);
   --app-badge-error-text: var(--mat-sys-on-error-container);
+  // WhatsApp-style preview (FE-TPL-5).
+  --app-preview-bg: var(--mat-sys-surface-container);
+  --app-preview-bubble-bg: var(--mat-sys-surface-container-lowest);
+  --app-preview-bubble-text: var(--mat-sys-on-surface);
+  --app-preview-button-text: var(--mat-sys-primary);
   // Navigation (app shell).
   --app-nav-bg: var(--mat-sys-surface-container);
   --app-nav-text: var(--mat-sys-on-surface);
