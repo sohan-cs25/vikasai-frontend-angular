@@ -41,6 +41,16 @@ html {
   --app-color-background: var(--mat-sys-surface);
   --app-color-border: var(--mat-sys-outline-variant);
   --app-color-error: var(--mat-sys-error);
+  --app-color-info-bg: var(--mat-sys-surface-container);
+  --app-color-warning-bg: var(--mat-sys-error-container);
+  --app-color-warning-text: var(--mat-sys-on-error-container);
+  // Navigation (app shell).
+  --app-nav-bg: var(--mat-sys-surface-container);
+  --app-nav-text: var(--mat-sys-on-surface);
+  --app-nav-active-bg: var(--mat-sys-secondary-container);
+  --app-nav-active-text: var(--mat-sys-on-secondary-container);
+  --app-nav-active-border: var(--mat-sys-primary);
+  --app-nav-group-text: var(--mat-sys-on-surface-variant);
   --app-space-1: 4px;
   --app-space-2: 8px;
   --app-space-3: 12px;

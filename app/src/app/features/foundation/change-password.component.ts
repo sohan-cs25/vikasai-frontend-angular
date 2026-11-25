@@ -31,8 +31,7 @@ function newPasswordsMatch(group: AbstractControl): ValidationErrors | null {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ReactiveFormsModule, MatFormFieldModule, MatInputModule, MatButtonModule],
   template: `
-    <main class="page">
-      <h1>Change password</h1>
+    <section class="page">
       <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
         <mat-form-field appearance="outline">
           <mat-label>Current password</mat-label>
@@ -88,11 +87,10 @@ function newPasswordsMatch(group: AbstractControl): ValidationErrors | null {
 
         <button mat-flat-button type="submit" [disabled]="submitting()">Change password</button>
       </form>
-    </main>
+    </section>
   `,
   styles: `
     .page {
-      padding: var(--app-space-6);
       max-width: 480px;
     }
     form {

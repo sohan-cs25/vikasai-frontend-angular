@@ -1,15 +1,34 @@
 import type { Routes } from '@angular/router';
 
 import { authGuard } from './core/auth.guard';
-import { foundationRoutes } from './features/foundation/foundation.routes';
+import { withPermission } from './core/permission.guard';
+import { accountRoutes, signInRoutes } from './features/foundation/foundation.routes';
+import { NotFoundComponent } from './ui/not-found.component';
 
+/**
+ * URL map (architecture.md §4). Each feature adds its routes inside the shell with
+ * `withPermission(code, route)`, and its navigation entries in core/navigation.ts.
+ */
 export const routes: Routes = [
-  { path: '', pathMatch: 'full', redirectTo: 'campaigns' },
-  ...foundationRoutes,
+  ...signInRoutes,
   {
-    path: 'campaigns',
+    path: '',
+    loadComponent: () => import('./ui/app-shell.component').then((m) => m.AppShellComponent),
     canActivate: [authGuard],
-    loadChildren: () =>
-      import('./features/campaigns/campaigns.routes').then((m) => m.campaignsRoutes),
+    children: [
+      { path: '', pathMatch: 'full', redirectTo: 'campaigns' },
+      ...accountRoutes,
+      ...withPermission('campaigns.read', {
+        path: 'campaigns',
+        loadChildren: () =>
+          import('./features/campaigns/campaigns.routes').then((m) => m.campaignsRoutes),
+      }),
+      {
+        path: '**',
+        title: 'Page not found · VikasAI',
+        data: { heading: 'Page not found' },
+        component: NotFoundComponent,
+      },
+    ],
   },
 ];
