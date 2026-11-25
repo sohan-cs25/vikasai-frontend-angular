@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 import { collectConsoleProblems } from './support/console';
+import { trackPrivacy } from './support/privacy';
 
 const EMAIL = 'test.user01@example.test';
 const PASSWORD = 'fake-password-01';
@@ -8,6 +9,7 @@ const PASSWORD = 'fake-password-01';
 // covers: FE-FND-8, FE-FND-9, FE-FND-3, AC-FE-FND-3 (Back after sign-out shows no protected page)
 test('shell: navigation, unknown URL, account menu and sign-out', async ({ page }) => {
   const problems = collectConsoleProblems(page);
+  const expectNoSensitiveData = trackPrivacy(page);
   await page.goto('/sign-in');
   await page.getByLabel('Email').fill(EMAIL);
   await page.getByLabel('Password').fill(PASSWORD);
@@ -36,4 +38,6 @@ test('shell: navigation, unknown URL, account menu and sign-out', async ({ page 
   await expect(page).toHaveURL(/\/sign-in\?returnUrl=/);
   await expect(page.getByRole('navigation', { name: 'Main' })).toHaveCount(0);
   expect(problems).toEqual([]);
+  // covers: AC-FE-FND-10
+  await expectNoSensitiveData();
 });

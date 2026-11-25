@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { collectConsoleProblems } from './support/console';
+import { trackPrivacy } from './support/privacy';
 import { clearMockSessionCookie, MSW_COOKIE_STORE_KEY } from './support/mock-session';
 
 // Fake values from testing/fixtures/foundation.ts (the mocked API's sign-in).
@@ -34,6 +35,7 @@ test('AC-FE-FND-15: reload and a new tab stay signed in; without the cookie a ne
   context,
 }) => {
   const problems = collectConsoleProblems(page);
+  const expectNoSensitiveData = trackPrivacy(page);
   await page.goto('/campaigns');
   await expect(page).toHaveURL(/\/sign-in\?returnUrl=%2Fcampaigns$/);
   await expect(page.getByRole('status')).toHaveCount(0);
@@ -78,4 +80,6 @@ test('AC-FE-FND-15: reload and a new tab stay signed in; without the cookie a ne
   await expect(fresh.getByRole('button', { name: 'Sign in' })).toBeVisible();
   await expect(fresh.getByText('Your session has ended')).toHaveCount(0);
   expect(problems).toEqual([]);
+  // covers: AC-FE-FND-10
+  await expectNoSensitiveData();
 });

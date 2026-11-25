@@ -1,0 +1,141 @@
+/**
+ * Labels and badge tones for API enumerations, in one place (FE-FND-16). The labels are
+ * the ones the specs define; each feature task adds its own enumerations here. A value
+ * with no label shows its own words ("pending_review" → "Pending review"), so a screen is
+ * never blank (owner, 2026-11-26). Status is never shown by colour alone: the badge always
+ * carries the label.
+ */
+export type Tone = 'neutral' | 'info' | 'success' | 'warning' | 'error';
+
+export interface LabelEntry {
+  readonly label?: string;
+  readonly tone?: Tone;
+}
+
+type LabelTable = Readonly<Record<string, LabelEntry>>;
+
+const LABELS = {
+  // 02-campaigns (status tabs)
+  campaign_status: {
+    draft: { label: 'Draft', tone: 'neutral' },
+    scheduled: { label: 'Scheduled', tone: 'info' },
+    processing: { label: 'Running', tone: 'info' },
+    paused: { label: 'Paused', tone: 'warning' },
+    completed: { label: 'Completed', tone: 'success' },
+    cancelled: { label: 'Cancelled', tone: 'neutral' },
+    failed: { label: 'Failed', tone: 'error' },
+  },
+  // 01-foundation FE-FND-16 (other values use their own words)
+  delivery_status: {
+    pending: { tone: 'neutral' },
+    claimed: { tone: 'info' },
+    accepted: { tone: 'info' },
+    delivered: { tone: 'success' },
+    read: { tone: 'success' },
+    failed: { tone: 'error' },
+    failed_manual: { label: 'Marked failed', tone: 'error' },
+    skipped: { tone: 'neutral' },
+    cancelled: { tone: 'neutral' },
+    unknown_outcome: { label: 'Unknown result', tone: 'warning' },
+  },
+  // 02-campaigns FE-CMP-20
+  recipient_source: {
+    json: { label: 'Pasted' },
+    csv: { label: 'CSV' },
+    audience: { label: 'Audience' },
+    weather: { label: 'Weather alert' },
+  },
+  // 03-notifications FE-NTF-12
+  occurrence_status: {
+    scheduled: { label: 'Scheduled', tone: 'info' },
+    claimed: { label: 'Starting', tone: 'info' },
+    done: { label: 'Done', tone: 'success' },
+    missed: { label: 'Missed', tone: 'warning' },
+    skipped: { label: 'Skipped', tone: 'neutral' },
+  },
+  // 07-weather "Words used on screen"
+  weather_hazard: {
+    heatwave: { label: 'Heatwave' },
+    cold_wave: { label: 'Cold wave' },
+    heavy_rainfall: { label: 'Heavy rainfall' },
+    flood: { label: 'Flood' },
+    cyclone: { label: 'Cyclone' },
+    drought: { label: 'Drought' },
+  },
+  weather_level: {
+    yellow: { label: 'Yellow', tone: 'warning' },
+    orange: { label: 'Orange', tone: 'warning' },
+    red: { label: 'Red', tone: 'error' },
+  },
+  weather_alert_status: {
+    held: { label: 'Waiting to send', tone: 'warning' },
+    released: { label: 'Sending', tone: 'info' },
+    dispatched: { label: 'Sent', tone: 'success' },
+    cancelled: { label: 'Cancelled', tone: 'neutral' },
+  },
+  weather_source: {
+    forecast: { label: 'Forecast' },
+    imd: { label: 'IMD warning' },
+    staff: { label: 'Staff' },
+  },
+  weather_release_reason: {
+    approved: { label: 'Approved by {user}' },
+    hold_ended: { label: 'Sent automatically' },
+  },
+  weather_removed_reason: {
+    superseded: { label: 'Replaced by a higher alert' },
+    event_closed: { label: 'Event closed' },
+  },
+  weather_dispatch_outcome: {
+    created: { label: 'Campaign created', tone: 'success' },
+    skipped: { label: 'Not sent', tone: 'warning' },
+    no_recipients: { label: 'No members matched', tone: 'neutral' },
+  },
+  weather_check_outcome: {
+    crossed: { label: 'Threshold crossed', tone: 'warning' },
+    clear: { label: 'Below thresholds', tone: 'success' },
+    failed: { label: 'Check failed', tone: 'error' },
+    skipped: { label: 'Not checked', tone: 'neutral' },
+  },
+  weather_place_change: {
+    opened: { label: 'New alert' },
+    escalated: { label: 'Raised to this level' },
+    unchanged: { label: 'Already alerted' },
+  },
+  weather_work_setting: {
+    outdoor: { label: 'Outdoor' },
+    indoor: { label: 'Indoor' },
+    both: { label: 'Both' },
+  },
+  weather_advisory_target: {
+    settings: { label: 'By work setting' },
+    occupations: { label: 'By occupation' },
+    general: { label: 'Members with no mapped occupation' },
+  },
+} as const satisfies Readonly<Record<string, LabelTable>>;
+
+export type LabelKind = keyof typeof LABELS;
+
+/** "pending_review" → "Pending review". */
+export function humanise(value: string): string {
+  const words = value.replace(/[_-]+/g, ' ').trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+function entry(kind: LabelKind, value: string): LabelEntry | undefined {
+  return (LABELS[kind] as LabelTable)[value];
+}
+
+/** The on-screen words for an API value; `{name}` placeholders are filled from params. */
+export function labelFor(
+  kind: LabelKind,
+  value: string,
+  params: Readonly<Record<string, string>> = {},
+): string {
+  const label = entry(kind, value)?.label ?? humanise(value);
+  return label.replace(/\{(\w+)\}/g, (match, name: string) => params[name] ?? match);
+}
+
+export function toneFor(kind: LabelKind, value: string): Tone {
+  return entry(kind, value)?.tone ?? 'neutral';
+}

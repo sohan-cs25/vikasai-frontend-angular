@@ -3,6 +3,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, vi } from 'vitest';
 
 import { server } from './msw/node';
 import { clearRequests } from './msw/requests';
+import { findSensitive } from './privacy';
 
 // Date and time tests run in a fixed zone that is not India (test-strategy.md §1).
 // Node applies a change to TZ immediately, also to Intl. Stubbed for the whole run.
@@ -17,13 +18,21 @@ afterEach(() => {
 });
 afterAll(() => server.close());
 
-// A test fails on any console error or warning (test-strategy.md §1, §5).
+// A test fails on any console error or warning (test-strategy.md §1, §5), and on any
+// console output at all that contains a phone number, token, password or message
+// parameter (FE-FND-19, AC-FE-FND-10).
 const consoleProblems: string[] = [];
 beforeEach(() => {
   consoleProblems.length = 0;
-  for (const level of ['error', 'warn'] as const) {
+  for (const level of ['error', 'warn', 'log', 'info', 'debug'] as const) {
     vi.spyOn(console, level).mockImplementation((...args: unknown[]) => {
-      consoleProblems.push(`console.${level}: ${args.map(String).join(' ')}`.slice(0, 300));
+      const text = args.map(String).join(' ');
+      const sensitive = findSensitive(text);
+      if (sensitive) {
+        consoleProblems.push(`console.${level} wrote sensitive data (matches ${sensitive})`);
+      } else if (level === 'error' || level === 'warn') {
+        consoleProblems.push(`console.${level}: ${text}`.slice(0, 300));
+      }
     });
   }
 });

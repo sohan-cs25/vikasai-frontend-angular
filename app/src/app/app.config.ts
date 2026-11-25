@@ -1,5 +1,6 @@
 import {
   ApplicationConfig,
+  ErrorHandler,
   inject,
   provideAppInitializer,
   provideBrowserGlobalErrorListeners,
@@ -11,11 +12,13 @@ import { environment } from '../environments/environment';
 import { provideApiConfiguration } from './api/generated/api-configuration';
 import { appInterceptors } from './api/interceptors';
 import { routes } from './app.routes';
+import { PrivacyErrorHandler } from './core/privacy-error-handler';
 import { SessionService } from './core/session.service';
 
 export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
+    { provide: ErrorHandler, useClass: PrivacyErrorHandler },
     provideRouter(routes),
     provideHttpClient(withInterceptors(appInterceptors)),
     provideApiConfiguration(environment.apiBaseUrl),

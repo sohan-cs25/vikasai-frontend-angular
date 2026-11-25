@@ -44,6 +44,17 @@ html {
   --app-color-info-bg: var(--mat-sys-surface-container);
   --app-color-warning-bg: var(--mat-sys-error-container);
   --app-color-warning-text: var(--mat-sys-on-error-container);
+  // Status badges (FE-FND-16): always with their label, never colour alone.
+  --app-badge-neutral-bg: var(--mat-sys-surface-container-high);
+  --app-badge-neutral-text: var(--mat-sys-on-surface);
+  --app-badge-info-bg: var(--mat-sys-primary-container);
+  --app-badge-info-text: var(--mat-sys-on-primary-container);
+  --app-badge-success-bg: var(--mat-sys-tertiary-container);
+  --app-badge-success-text: var(--mat-sys-on-tertiary-container);
+  --app-badge-warning-bg: var(--mat-sys-secondary-container);
+  --app-badge-warning-text: var(--mat-sys-on-secondary-container);
+  --app-badge-error-bg: var(--mat-sys-error-container);
+  --app-badge-error-text: var(--mat-sys-on-error-container);
   // Navigation (app shell).
   --app-nav-bg: var(--mat-sys-surface-container);
   --app-nav-text: var(--mat-sys-on-surface);
@@ -75,4 +86,15 @@ body {
   margin: 0;
   height: 100%;
   min-width: var(--app-min-page-width);
+}
+
+// Text helpers (FE-FND-6): long words and non-Latin text wrap inside their container;
+// message bodies keep their line breaks.
+.app-text-wrap {
+  overflow-wrap: anywhere;
+}
+
+.app-preserve-lines {
+  overflow-wrap: anywhere;
+  white-space: pre-line;
 }

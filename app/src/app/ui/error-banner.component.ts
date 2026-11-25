@@ -71,18 +71,26 @@ export class ErrorBannerComponent {
   readonly item = input<string>('item');
   /** Set when the page can retry the same request (network failure, 5xx). */
   readonly canRetry = input(false);
+  /** Offer "Try again" for any error, for example when loading a page failed. */
+  readonly retryAlways = input(false);
+  /** A headline that replaces the mapped message, for example "Could not load campaigns." */
+  readonly headline = input<string | null>(null);
   readonly retry = output<void>();
 
   readonly #clipboard = inject(Clipboard);
   readonly copied = signal(false);
 
   readonly lines = computed(() => conflictLines(this.error()));
-  readonly message = computed(() =>
-    this.lines().length > 1
-      ? (this.error().message ?? '')
-      : messageFor(this.error(), { item: this.item() }),
+  readonly message = computed(
+    () =>
+      this.headline() ??
+      (this.lines().length > 1
+        ? this.error().message
+        : messageFor(this.error(), { item: this.item() })),
   );
-  readonly retryable = computed(() => this.canRetry() && isUnknownOutcome(this.error()));
+  readonly retryable = computed(
+    () => this.retryAlways() || (this.canRetry() && isUnknownOutcome(this.error())),
+  );
 
   copyReference(): void {
     const reference = this.error().requestId;
