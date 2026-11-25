@@ -30,7 +30,15 @@
                 "input": "public"
               }
             ],
-            "styles": ["src/styles.scss"]
+            "styles": [
+              "@fontsource/noto-sans/400.css",
+              "@fontsource/noto-sans/500.css",
+              "@fontsource/noto-sans/700.css",
+              "@fontsource/noto-sans-gujarati/400.css",
+              "@fontsource/noto-sans-gujarati/500.css",
+              "@fontsource/noto-sans-gujarati/700.css",
+              "src/styles/theme.scss"
+            ]
           },
           "configurations": {
             "production": {
@@ -54,7 +62,61 @@
             "development": {
               "optimization": false,
               "extractLicenses": false,
-              "sourceMap": true
+              "sourceMap": true,
+              "fileReplacements": [
+                {
+                  "replace": "src/environments/environment.ts",
+                  "with": "src/environments/environment.development.ts"
+                },
+                {
+                  "replace": "src/app/mock-api.ts",
+                  "with": "src/app/mock-api.mocked.ts"
+                }
+              ],
+              "assets": [
+                {
+                  "glob": "**/*",
+                  "input": "public"
+                },
+                {
+                  "glob": "mockServiceWorker.js",
+                  "input": "testing/msw/public"
+                }
+              ]
+            },
+            "e2e": {
+              "outputHashing": "all",
+              "fileReplacements": [
+                {
+                  "replace": "src/environments/environment.ts",
+                  "with": "src/environments/environment.development.ts"
+                },
+                {
+                  "replace": "src/app/mock-api.ts",
+                  "with": "src/app/mock-api.mocked.ts"
+                }
+              ],
+              "assets": [
+                {
+                  "glob": "**/*",
+                  "input": "public"
+                },
+                {
+                  "glob": "mockServiceWorker.js",
+                  "input": "testing/msw/public"
+                }
+              ]
+            },
+            "backend": {
+              "optimization": false,
+              "extractLicenses": false,
+              "sourceMap": true,
+              "fileReplacements": [
+                {
+                  "replace": "src/environments/environment.ts",
+                  "with": "src/environments/environment.backend.ts"
+                }
+              ]
             }
           },
           "defaultConfiguration": "production"
@@ -67,6 +129,12 @@
             },
             "development": {
               "buildTarget": "vikasai-frontend:build:development"
+            },
+            "e2e": {
+              "buildTarget": "vikasai-frontend:build:e2e"
+            },
+            "backend": {
+              "buildTarget": "vikasai-frontend:build:backend"
             }
           },
           "defaultConfiguration": "development"
@@ -74,13 +142,15 @@
         "test": {
           "builder": "@angular/build:unit-test",
           "options": {
-            "watch": false
+            "watch": false,
+            "setupFiles": ["testing/setup.ts"],
+            "include": ["**/*.spec.ts", "../testing/**/*.spec.ts"]
           }
         },
         "lint": {
           "builder": "@angular-eslint/builder:lint",
           "options": {
-            "lintFilePatterns": ["src/**/*.ts", "src/**/*.html"]
+            "lintFilePatterns": ["src/**/*.ts", "src/**/*.html", "testing/**/*.ts"]
           }
         }
       }

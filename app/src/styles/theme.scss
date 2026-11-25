@@ -1,0 +1,68 @@
+// The one theme definition (FE-FND-15, constitution §4.11): colours, fonts, spacing and the
+// logo placeholder. Screens use only these values (the --app-* custom properties below and
+// Angular Material's --mat-sys-* tokens), so branding can change here without touching them.
+@use '@angular/material' as mat;
+
+// Fonts are served from the app's own origin: the @fontsource CSS files listed before
+// this file in angular.json `styles` bundle Noto Sans and Noto Sans Gujarati into the
+// build (architecture.md §8). Noto Sans has no Gujarati glyphs, so the browser takes those
+// from Noto Sans Gujarati, character by character.
+$font-family: 'Noto Sans', 'Noto Sans Gujarati', sans-serif;
+// Phones are shown in a monospace style so masked digits line up (FE-FND-12). Local
+// system fonts only; nothing is fetched from another origin.
+$font-family-mono: ui-monospace, 'Cascadia Mono', 'Segoe UI Mono', 'DejaVu Sans Mono', monospace;
+
+// Desktop only: below this width the page scrolls sideways instead of reflowing
+// (FE-FND-15, architecture.md §8).
+$min-page-width: 1280px;
+
+html {
+  height: 100%;
+  // Neutral admin look until SEWA branding is decided (constitution §2).
+  @include mat.theme(
+    (
+      color: (
+        primary: mat.$azure-palette,
+        tertiary: mat.$blue-palette,
+      ),
+      typography: (
+        plain-family: $font-family,
+        brand-family: $font-family,
+      ),
+      density: 0,
+    )
+  );
+
+  // App-level tokens for shared UI (src/app/ui/). Colours map to Material's system tokens.
+  --app-font-family: #{$font-family};
+  --app-font-family-mono: #{$font-family-mono};
+  --app-color-text: var(--mat-sys-on-surface);
+  --app-color-text-muted: var(--mat-sys-on-surface-variant);
+  --app-color-background: var(--mat-sys-surface);
+  --app-color-border: var(--mat-sys-outline-variant);
+  --app-color-error: var(--mat-sys-error);
+  --app-space-1: 4px;
+  --app-space-2: 8px;
+  --app-space-3: 12px;
+  --app-space-4: 16px;
+  --app-space-5: 24px;
+  --app-space-6: 32px;
+  --app-min-page-width: #{$min-page-width};
+  // Logo placeholder: a neutral wordmark image served by the app (public/), replaced
+  // when branding is chosen.
+  --app-logo-url: url('/logo-placeholder.svg');
+  --app-logo-text: 'VikasAI';
+
+  overflow-x: auto;
+}
+
+body {
+  color-scheme: light;
+  background-color: var(--app-color-background);
+  color: var(--app-color-text);
+  font: var(--mat-sys-body-medium);
+  font-family: var(--app-font-family);
+  margin: 0;
+  height: 100%;
+  min-width: var(--app-min-page-width);
+}

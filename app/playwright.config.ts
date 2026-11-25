@@ -25,7 +25,7 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: `npx ng serve --configuration production --port ${port}`,
+    command: `npx ng serve --configuration e2e --port ${port}`,
     url: `http://localhost:${port}`,
     reuseExistingServer: !process.env['CI'],
     timeout: 180_000,

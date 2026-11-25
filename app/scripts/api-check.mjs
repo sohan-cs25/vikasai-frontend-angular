@@ -1,6 +1,11 @@
 // Regenerates the API client from contract/openapi.yaml into a temporary folder and
 // fails when it differs from the committed src/app/api/generated/ (architecture.md §2, §9).
 // Node only, so it runs the same on Windows, macOS and Linux.
+//
+// Usage: node scripts/api-check.mjs [--input <contract file>]
+// --input checks against another copy of the contract (for example an edited copy, to see
+// which generated files a contract change would touch). The default is the input in
+// ng-openapi-gen.json (../contract/openapi.yaml).
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -11,6 +16,17 @@ const appDir = resolve(fileURLToPath(import.meta.url), '..', '..');
 const committedDir = join(appDir, 'src', 'app', 'api', 'generated');
 const tempDir = mkdtempSync(join(tmpdir(), 'api-check-'));
 const generator = join(appDir, 'node_modules', 'ng-openapi-gen', 'lib', 'index.js');
+
+const inputFlag = process.argv.indexOf('--input');
+const inputArgs = [];
+if (inputFlag !== -1) {
+  const input = process.argv[inputFlag + 1];
+  if (!input) {
+    console.error('api:check: --input needs a file path.');
+    process.exit(2);
+  }
+  inputArgs.push('--input', resolve(input));
+}
 
 function listFiles(dir) {
   const out = [];
@@ -29,7 +45,7 @@ let failed = false;
 try {
   const result = spawnSync(
     process.execPath,
-    [generator, '--config', join(appDir, 'ng-openapi-gen.json'), '--output', tempDir],
+    [generator, '--config', join(appDir, 'ng-openapi-gen.json'), ...inputArgs, '--output', tempDir],
     { cwd: appDir, stdio: 'inherit' },
   );
   if (result.status !== 0) {
