@@ -1,0 +1,10 @@
+{
+  "$schema": "./node_modules/ng-openapi-gen/ng-openapi-gen-schema.json",
+  "input": "../contract/openapi.yaml",
+  "output": "src/app/api/generated",
+  "services": true,
+  "promises": false,
+  "removeStaleFiles": true,
+  "endOfLineStyle": "lf",
+  "silent": true
+}
