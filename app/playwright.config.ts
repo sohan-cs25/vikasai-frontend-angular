@@ -7,6 +7,10 @@ const port = 4300;
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: true,
+  // Two workers: Firefox can take several seconds to start the mock service worker when
+  // more browsers run at once.
+  workers: 2,
+  expect: { timeout: 15_000 },
   forbidOnly: !!process.env['CI'],
   retries: 0,
   reporter: 'list',
@@ -21,7 +25,13 @@ export default defineConfig({
     },
     {
       name: 'firefox',
-      use: { ...devices['Desktop Firefox'], viewport: { width: 1280, height: 800 } },
+      use: {
+        ...devices['Desktop Firefox'],
+        viewport: { width: 1280, height: 800 },
+        // Firefox warns that localhost "has been classified as a bounce tracker" after the
+        // sign-in redirect: a browser privacy notice about the test host, not app output.
+        launchOptions: { firefoxUserPrefs: { 'privacy.bounceTrackingProtection.mode': 0 } },
+      },
     },
   ],
   webServer: {

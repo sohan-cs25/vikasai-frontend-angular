@@ -40,11 +40,15 @@ export type PermissionCode = (typeof ALL_PERMISSION_CODES)[number];
 
 export const FAKE_ACCESS_TOKEN = 'fake-access-token-01';
 
+/** Sign-in for the mocked API (`npm start`, e2e). Fake values only. */
+export const FAKE_EMAIL = 'test.user01@example.test';
+export const FAKE_PASSWORD = 'fake-password-01';
+
 /** A fake signed-in user, as `GET /api/v1/auth/login` returns it inside `user`. */
 export function fakeUser(overrides: Partial<UserResponse> = {}): UserResponse {
   return {
     id: '00000000-0000-4000-8000-000000000001',
-    email: 'test.user01@example.test',
+    email: FAKE_EMAIL,
     full_name: 'Test User 01',
     role: 'administrator',
     is_active: true,
