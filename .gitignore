@@ -1,0 +1,39 @@
+# Agent scratch space
+.superpowers/
+# Python
+__pycache__/
+*.pyc
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+# Environment files (never commit secrets)
+.env
+.env.*
+!.env.example
+# Build and test output
+node_modules/
+dist/
+.angular/
+coverage/
+playwright-report/
+test-results/
+
+# Specs, docs and agent instructions: kept locally, not committed (owner, 2026-11-25).
+# The code repository holds the app (app/) and the API contract it is generated from
+# (contract/openapi.yaml). Remove a line here to start committing that path.
+/specs/
+/mockups/
+/scripts/check_spec_kit.py
+/tests/
+/AGENTS.md
+/CLAUDE.md
+/.claude/
+/.github/copilot-instructions.md
+/.github/prompts/
+/contract/README.md
+/contract/CHANGELOG.md
+# The current README.md is the spec kit's; replace it with a code README and remove
+# this line when the app needs one.
+/README.md
