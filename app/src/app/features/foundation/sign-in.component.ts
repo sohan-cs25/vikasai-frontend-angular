@@ -1,11 +1,4 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  DestroyRef,
-  computed,
-  inject,
-  signal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -13,6 +6,8 @@ import { MatInputModule } from '@angular/material/input';
 import { ActivatedRoute, Router } from '@angular/router';
 
 import { isApiError } from '../../core/api-error';
+import { Countdown, formatCountdown } from '../../core/countdown';
+import { SIGN_IN_FAILED_MESSAGE, messageFor } from '../../core/error-messages';
 import { SessionService, safeReturnUrl, type SignInNotice } from '../../core/session.service';
 
 export const SIGN_IN_NOTICES: Record<SignInNotice, string> = {
@@ -22,11 +17,6 @@ export const SIGN_IN_NOTICES: Record<SignInNotice, string> = {
 };
 
 const DEFAULT_PAGE = '/campaigns';
-
-function formatCountdown(seconds: number): string {
-  const s = Math.max(0, seconds);
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-}
 
 /** Sign-in screen (FE-FND-1, specs/api-usage.md §2). */
 @Component({
@@ -116,24 +106,18 @@ export class SignInComponent {
 
   readonly submitting = signal(false);
   readonly #failure = signal<string | null>(null);
-  /** Seconds left of a 429 `Retry-After` (AC-FE-FND-1). */
-  readonly #secondsLeft = signal(0);
-  readonly waiting = computed(() => this.#secondsLeft() > 0);
+  /** A 429 `Retry-After` countdown (AC-FE-FND-1). */
+  readonly #countdown = new Countdown();
+  readonly waiting = this.#countdown.active;
   readonly error = computed(() =>
     this.waiting()
-      ? `Too many attempts. Try again in ${formatCountdown(this.#secondsLeft())}.`
+      ? `Too many attempts. Try again in ${formatCountdown(this.#countdown.secondsLeft())}.`
       : this.#failure(),
   );
   readonly notice = computed(() => {
     const notice = this.#session.signInNotice();
     return notice ? SIGN_IN_NOTICES[notice] : null;
   });
-
-  #timer: ReturnType<typeof setInterval> | null = null;
-
-  constructor() {
-    inject(DestroyRef).onDestroy(() => this.#stopCountdown());
-  }
 
   async submit(): Promise<void> {
     if (this.submitting() || this.waiting()) return;
@@ -162,29 +146,13 @@ export class SignInComponent {
       return;
     }
     if (error.status === 401) {
-      this.#failure.set('Email or password is incorrect.');
+      this.#failure.set(SIGN_IN_FAILED_MESSAGE);
     } else if (error.status === 429 && error.retryAfter !== null && error.retryAfter > 0) {
-      this.#startCountdown(error.retryAfter);
+      this.#countdown.start(error.retryAfter);
     } else if (error.status === 429) {
       this.#failure.set('Too many attempts. Try again later.');
-    } else if (error.code === 'network') {
-      this.#failure.set('Could not reach the server. Check your connection and try again.');
     } else {
-      this.#failure.set(error.message);
+      this.#failure.set(messageFor(error));
     }
-  }
-
-  #startCountdown(seconds: number): void {
-    this.#stopCountdown();
-    this.#secondsLeft.set(seconds);
-    this.#timer = setInterval(() => {
-      this.#secondsLeft.update((s) => s - 1);
-      if (this.#secondsLeft() <= 0) this.#stopCountdown();
-    }, 1000);
-  }
-
-  #stopCountdown(): void {
-    if (this.#timer !== null) clearInterval(this.#timer);
-    this.#timer = null;
   }
 }

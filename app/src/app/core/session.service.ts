@@ -68,6 +68,7 @@ export class SessionService {
 
   #starting: Promise<boolean> | null = null;
   #refreshing: Observable<string> | null = null;
+  #reloadingPermissions: Promise<void> | null = null;
 
   /**
    * Session start: with no access token in memory, one refresh restores the session from
@@ -146,6 +147,20 @@ export class SessionService {
     this.#unsaved.discard();
     this.#clearLocal('password-changed');
     await this.#router.navigateByUrl(SIGN_IN);
+  }
+
+  /**
+   * Re-loads `/auth/me` once after a `403 permission_denied` (FE-FND-10): concurrent
+   * calls share one request. Actions gated by `*appCan` update from the new permissions.
+   * A failure keeps the current permissions.
+   */
+  reloadPermissions(): Promise<void> {
+    if (this.#status() !== 'signed-in') return Promise.resolve();
+    this.#reloadingPermissions ??= this.#loadMe()
+      .then(() => undefined)
+      .catch(() => undefined)
+      .finally(() => (this.#reloadingPermissions = null));
+    return this.#reloadingPermissions;
   }
 
   /** Session end during use (FE-FND-2, FE-FND-4). */

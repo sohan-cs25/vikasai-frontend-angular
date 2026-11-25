@@ -13,9 +13,10 @@ import { firstValueFrom } from 'rxjs';
 
 import { AuthenticationService } from '../../api/generated/services/authentication.service';
 import { isApiError } from '../../core/api-error';
+import { messageFor } from '../../core/error-messages';
+import { applyServerErrors } from '../../core/form-errors';
+import { ErrorSummaryComponent } from '../../ui/error-summary.component';
 import { SessionService } from '../../core/session.service';
-
-type PasswordField = 'current_password' | 'new_password';
 
 function newPasswordsMatch(group: AbstractControl): ValidationErrors | null {
   const value = group.value as { new_password?: string; repeat_password?: string };
@@ -29,7 +30,13 @@ function newPasswordsMatch(group: AbstractControl): ValidationErrors | null {
 @Component({
   selector: 'app-change-password',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, MatFormFieldModule, MatInputModule, MatButtonModule],
+  imports: [
+    ReactiveFormsModule,
+    MatFormFieldModule,
+    MatInputModule,
+    MatButtonModule,
+    ErrorSummaryComponent,
+  ],
   template: `
     <section class="page">
       <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
@@ -77,13 +84,7 @@ function newPasswordsMatch(group: AbstractControl): ValidationErrors | null {
           <p class="error" role="alert">The new passwords do not match.</p>
         }
 
-        @if (summary().length > 0) {
-          <div class="error" role="alert">
-            @for (line of summary(); track $index) {
-              <p>⚠ {{ line }}</p>
-            }
-          </div>
-        }
+        <app-error-summary [messages]="summary()" />
 
         <button mat-flat-button type="submit" [disabled]="submitting()">Change password</button>
       </form>
@@ -149,22 +150,14 @@ export class ChangePasswordComponent {
       this.summary.set(['Something went wrong. Try again.']);
       return;
     }
-    if (error.code === 'network') {
-      this.summary.set(['Could not reach the server. Check your connection and try again.']);
-      return;
-    }
-    const unplaced: string[] = [];
-    for (const detail of error.details) {
-      const field = detail.field as PasswordField | null;
-      const control = field ? this.form.controls[field] : undefined;
-      if (control) {
-        control.setErrors({ server: detail.message });
-        control.markAsTouched();
-      } else {
-        unplaced.push(detail.message);
-      }
-    }
+    const unplaced = applyServerErrors(this.form, error);
     // A wrong current password is a 400 without details: show error.message (FE-FND-7).
-    this.summary.set(error.details.length === 0 ? [error.message] : unplaced);
+    if (error.code === 'validation_error' && error.details.length === 0) {
+      this.summary.set([error.message]);
+    } else if (error.details.length === 0) {
+      this.summary.set([messageFor(error)]);
+    } else {
+      this.summary.set(unplaced);
+    }
   }
 }
