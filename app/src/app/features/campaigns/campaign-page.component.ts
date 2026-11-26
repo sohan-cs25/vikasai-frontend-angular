@@ -36,6 +36,7 @@ import {
   type HeaderAction,
 } from './campaign-layout';
 import { CampaignsData, type CampaignAction } from './campaigns.data';
+import { RecipientsTabComponent } from './recipients-tab.component';
 import { SetupTabComponent, type SetupDetails } from './setup-tab.component';
 
 export const STALE_MESSAGE = 'This campaign changed since you opened it. It has been refreshed.';
@@ -75,6 +76,7 @@ export function finalBanner(campaign: CampaignResponse): string | null {
     MatTabsModule,
     ErrorBannerComponent,
     ScreenStateComponent,
+    RecipientsTabComponent,
     SetupTabComponent,
     StatusBadgeComponent,
   ],
@@ -140,6 +142,9 @@ export function finalBanner(campaign: CampaignResponse): string | null {
         <mat-tab-nav-panel #panel>
           <div class="panel">
             @switch (currentTab()) {
+              @case ('recipients') {
+                <app-recipients-tab [campaign]="campaign" (stale)="refreshStale()" />
+              }
               @case ('setup') {
                 <app-setup-tab
                   [campaign]="campaign"

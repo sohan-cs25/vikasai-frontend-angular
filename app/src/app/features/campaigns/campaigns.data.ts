@@ -23,7 +23,7 @@ interface Page<T> {
 }
 
 /** Loads every page of a list, for pickers (page after page, until `count` is reached). */
-function allPages<T>(fetch: (page: number) => Observable<Page<T>>): Observable<T[]> {
+export function allPages<T>(fetch: (page: number) => Observable<Page<T>>): Observable<T[]> {
   return fetch(1).pipe(
     expand((last) =>
       last.page * last.page_size < last.count && last.results.length > 0

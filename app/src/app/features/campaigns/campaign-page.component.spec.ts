@@ -72,8 +72,8 @@ async function statusIs(label: string): Promise<void> {
 describe('Campaign page (FE-CMP-5)', () => {
   beforeAll(() => preloadCampaignPages(), 30_000);
 
-  // covers: AC-FE-CMP-2 (the tabs built so far and every action of the status table but
-  // Retry failed, which comes with T-205)
+  // covers: AC-FE-CMP-2 (the tabs built so far, Setup and Recipients, and every action of
+  // the status table but Retry failed, which comes with T-205)
   describe('tabs and actions by status (AC-FE-CMP-2)', () => {
     const table: [CampaignResponse['status'], string, string[]][] = [
       ['draft', 'Draft', ['Schedule…', 'Start now', 'Delete draft']],
@@ -86,10 +86,14 @@ describe('Campaign page (FE-CMP-5)', () => {
     ];
 
     for (const [status, label, actions] of table) {
-      it(`${status}: shows "${label}", the Setup tab and ${actions.join(', ') || 'no actions'}`, async () => {
+      it(`${status}: shows "${label}", its built tabs and ${actions.join(', ') || 'no actions'}`, async () => {
         await openCampaign(fakeCampaignIn(status));
         await statusIs(label);
-        expect(tabNames()).toEqual(['Setup']);
+        expect(tabNames()).toEqual(
+          ['draft', 'scheduled'].includes(status)
+            ? ['Setup', 'Recipients']
+            : ['Recipients', 'Setup'],
+        );
         expect(actionNames()).toEqual(actions);
       });
 

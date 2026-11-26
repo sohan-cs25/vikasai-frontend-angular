@@ -38,6 +38,12 @@ const LABELS = {
     cancelled: { tone: 'neutral' },
     unknown_outcome: { label: 'Unknown result', tone: 'warning' },
   },
+  // 02-campaigns FE-CMP-10
+  recipient_validation: {
+    valid: { label: 'Valid', tone: 'success' },
+    invalid: { label: 'Invalid', tone: 'error' },
+    duplicate: { label: 'Duplicate', tone: 'warning' },
+  },
   // 02-campaigns FE-CMP-20
   recipient_source: {
     json: { label: 'Pasted' },

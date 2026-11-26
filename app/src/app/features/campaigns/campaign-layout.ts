@@ -62,7 +62,7 @@ export const ACTION_PERMISSIONS: Readonly<Record<HeaderAction, PermissionCode>> 
  * Tabs this build has. Each later task adds its own (T-203 recipients, T-204 review,
  * T-205 progress and deliveries); until then the page shows only these.
  */
-export const BUILT_TABS: ReadonlySet<CampaignTab> = new Set<CampaignTab>(['setup']);
+export const BUILT_TABS: ReadonlySet<CampaignTab> = new Set<CampaignTab>(['setup', 'recipients']);
 
 /** Actions this build has; Retry failed comes with T-205. */
 export const BUILT_ACTIONS: ReadonlySet<HeaderAction> = new Set<HeaderAction>([

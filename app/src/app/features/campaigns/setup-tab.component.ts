@@ -141,8 +141,12 @@ export class SetupTabComponent {
   });
   readonly pickers = new CampaignPickers(this.form, this.#current);
 
+  /** Drafts only, with `campaigns.write`; weather campaigns are the system's (FE-CMP-20). */
   readonly editable = computed(
-    () => this.campaign().status === 'draft' && this.#permissions.can('campaigns.write'),
+    () =>
+      this.campaign().status === 'draft' &&
+      !this.campaign().weather_alert_id &&
+      this.#permissions.can('campaigns.write'),
   );
   readonly templateText = computed(() => {
     const campaign = this.campaign();

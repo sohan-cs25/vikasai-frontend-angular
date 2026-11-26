@@ -1,0 +1,37 @@
+import type { RecipientError } from '../../api/generated/models/recipient-error';
+import { humanise } from '../../core/labels';
+
+/**
+ * Names a recipient's parameter field in words (api-usage §3, owner 2026-11-26):
+ * `body.1` → "{{1}} in the body", `header.name` → "{{name}} in the header",
+ * `buttons.0` → "the link of button 1".
+ */
+export function placeholderName(field: string | null): string {
+  const match = /^(header|body|buttons?)\.(.+)$/.exec(field ?? '');
+  if (!match) return 'a placeholder';
+  const [, section, key] = match;
+  if (section.startsWith('button')) {
+    const index = Number(key);
+    return Number.isInteger(index) ? `the link of button ${index + 1}` : 'a button link';
+  }
+  return `{{${key}}} in the ${section}`;
+}
+
+/** The plain-English line for one validation error of a recipient row (FE-CMP-10). */
+export function recipientErrorMessage(error: RecipientError): string {
+  const placeholder = placeholderName(error.field);
+  switch (error.code) {
+    case 'invalid_phone':
+      return 'The phone number is not valid.';
+    case 'missing_parameter':
+      return `No value for ${placeholder}.`;
+    case 'empty_value':
+      return `The value for ${placeholder} is empty.`;
+    case 'too_long':
+      return `The value for ${placeholder} is too long.`;
+    case 'unexpected_parameter':
+      return `The template has no ${placeholder}.`;
+    default:
+      return humanise(error.code);
+  }
+}

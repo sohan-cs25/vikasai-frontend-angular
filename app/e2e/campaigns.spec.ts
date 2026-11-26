@@ -104,3 +104,57 @@ test('campaign page: unschedule, then cancel with a confirmation', async ({ page
   expect(problems).toEqual([]);
   await expectNoSensitiveData();
 });
+
+// covers: FE-CMP-9 (paste list and CSV upload through the real multipart request),
+// FE-CMP-10, AC-FE-CMP-13 (source labels)
+test('recipients: paste a list, upload a CSV, remove a recipient', async ({ page }) => {
+  const problems = collectConsoleProblems(page);
+  const expectNoSensitiveData = trackPrivacy(page);
+  await signIn(page);
+
+  await page.getByRole('link', { name: 'Test campaign 01' }).click();
+  await page.getByRole('tab', { name: 'Recipients' }).click();
+  await expect(page).toHaveURL(/\?tab=recipients$/);
+  const counts = page.locator('app-recipients-tab .counts');
+  await expect(counts).toContainText('Recipients 2');
+  await expect(counts).toContainText('max 10,000');
+  const table = page.getByRole('table', { name: 'Recipients' });
+  await expect(table.getByRole('row').filter({ hasText: 'Test Member 02' })).toContainText(
+    'The phone number is not valid.',
+  );
+
+  // Paste list
+  await page.getByRole('button', { name: 'Paste list' }).click();
+  const paste = page.getByRole('dialog', { name: 'Paste a list' });
+  await paste.getByRole('textbox', { name: 'Phone, row 1' }).fill('+15550100051');
+  await paste.getByRole('textbox', { name: 'Name, row 1' }).fill('Test Member 51');
+  await paste.getByRole('button', { name: 'Add recipients' }).click();
+  await expect(
+    page.getByText(/Added 1 recipient: 1 valid, 0 invalid, 0 duplicate\./),
+  ).toBeVisible();
+  await expect(counts).toContainText('Recipients 3');
+  await expect(table.getByRole('row').filter({ hasText: 'Test Member 51' })).toContainText(
+    'Pasted',
+  );
+
+  // Upload CSV: the file goes to the (mocked) backend as multipart with an idempotency key.
+  await page.getByRole('button', { name: 'Upload CSV' }).click();
+  const upload = page.getByRole('dialog', { name: 'Upload CSV' });
+  await upload.getByLabel('CSV file').setInputFiles({
+    name: 'recipients.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from('phone,name\n+15550100061,Test Member 61\n+15550100062,Test Member 62\n'),
+  });
+  await upload.getByRole('button', { name: 'Upload' }).click();
+  await expect(page.getByText(/Added 2 recipients: 2 valid/)).toBeVisible();
+  await expect(counts).toContainText('Recipients 5');
+  await expect(table.getByRole('row').filter({ hasText: 'Test Member 61' })).toContainText('CSV');
+
+  // Remove
+  await page.getByRole('button', { name: 'Remove recipient Test Member 61' }).click();
+  await expect(page.getByText('The recipient was removed.')).toBeVisible();
+  await expect(counts).toContainText('Recipients 4');
+
+  expect(problems).toEqual([]);
+  await expectNoSensitiveData();
+});
