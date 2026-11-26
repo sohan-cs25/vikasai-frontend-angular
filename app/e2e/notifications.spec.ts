@@ -64,3 +64,45 @@ test('rules: list, filter, and create a weekly schedule rule', async ({ page }) 
   expect(problems).toEqual([]);
   await expectNoSensitiveData();
 });
+
+// covers: FE-NTF-13, FE-NTF-14, FE-NTF-15, AC-FE-NTF-6
+test('executions: test runs excluded by default, open one, mark unknown failed, retry', async ({
+  page,
+}) => {
+  const problems = collectConsoleProblems(page);
+  const expectNoSensitiveData = trackPrivacy(page);
+  await page.goto('/sign-in');
+  await page.getByLabel('Email').fill(EMAIL);
+  await page.getByLabel('Password').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page).toHaveURL(/\/campaigns$/);
+
+  await page
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'Executions' })
+    .click();
+  const table = page.getByRole('table', { name: 'Executions' });
+  await expect(table.getByRole('row')).toHaveCount(4); // header + 3 runs, the test run left out
+  await expect(table).toContainText('Skipped: conditions not met');
+
+  await page.getByRole('combobox', { name: 'Test' }).click();
+  await page.getByRole('option', { name: 'Only' }).click();
+  await expect(page).toHaveURL(/test=only/);
+  await expect(table.getByRole('row')).toHaveCount(2);
+  await page.getByRole('button', { name: 'Clear filters' }).click();
+  await expect(table.getByRole('row')).toHaveCount(4);
+
+  await table.getByRole('link').first().click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Execution' })).toBeVisible();
+  const deliveries = page.getByRole('table', { name: 'Deliveries' });
+  await deliveries.getByRole('button', { name: /Mark unknown result as failed for/ }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Mark as failed' }).click();
+  await expect(deliveries).toContainText('Marked failed');
+
+  await page.getByRole('button', { name: 'Retry failed' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Retry failed' }).click();
+  await expect(page.getByText('1 message was given one more attempt.')).toBeVisible();
+
+  expect(problems).toEqual([]);
+  await expectNoSensitiveData();
+});

@@ -48,7 +48,7 @@ import {
 } from './add-from-audience.dialog';
 import { hasStarted } from './campaigns-list.component';
 import { PasteListDialogComponent } from './paste-list.dialog';
-import { recipientErrorMessage } from './recipient-errors';
+import { recipientErrorMessage } from '../../core/parameter-errors';
 import { refreshSummary } from './recipient-results';
 import {
   DELIVERY_STATUSES,

@@ -100,7 +100,8 @@ export const deliveriesHandlers = [
     apiPath('/deliveries/:id/resolve-unknown'),
     ({ params }) => {
       const delivery = findDelivery(params.id);
-      if (!delivery) return errorResponse(404, 'not_found', 'Delivery not found.');
+      // Not a campaign delivery: the notification execution handlers answer.
+      if (!delivery) return undefined;
       if (delivery.status !== 'unknown_outcome') {
         return errorResponse(409, 'invalid_state_transition', 'Not an unknown result.');
       }

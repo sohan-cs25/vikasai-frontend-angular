@@ -1,5 +1,5 @@
-import type { RecipientError } from '../../api/generated/models/recipient-error';
-import { humanise } from '../../core/labels';
+import type { RecipientError } from '../api/generated/models/recipient-error';
+import { humanise } from './labels';
 
 /**
  * Names a recipient's parameter field in words (api-usage §3, owner 2026-11-26):
@@ -17,7 +17,11 @@ export function placeholderName(field: string | null): string {
   return `{{${key}}} in the ${section}`;
 }
 
-/** The plain-English line for one validation error of a recipient row (FE-CMP-10). */
+/**
+ * The plain-English line for one parameter validation error (api-usage §3): campaign
+ * recipient rows (FE-CMP-10) and notification executions that failed validation
+ * (FE-NTF-13).
+ */
 export function recipientErrorMessage(error: RecipientError): string {
   const placeholder = placeholderName(error.field);
   switch (error.code) {

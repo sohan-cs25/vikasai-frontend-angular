@@ -1,5 +1,6 @@
 import { campaignsHandlers } from './campaigns';
 import { deliveriesHandlers } from './deliveries';
+import { executionsHandlers } from './executions';
 import { foundationHandlers } from './foundation';
 import { launchHandlers } from './launch';
 import { notificationsHandlers } from './notifications';
@@ -13,4 +14,5 @@ export const handlers = [
   ...launchHandlers,
   ...deliveriesHandlers,
   ...notificationsHandlers,
+  ...executionsHandlers,
 ];

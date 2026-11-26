@@ -29,9 +29,13 @@ export const APP_NAVIGATION: readonly NavSection[] = [
         label: 'Notifications',
         link: '/notifications/rules',
         permission: 'notifications.read',
-        // Executions joins with T-305 (only built areas are listed, owner 2026-11-25).
         children: [
           { label: 'Rules', link: '/notifications/rules', permission: 'notifications.read' },
+          {
+            label: 'Executions',
+            link: '/notifications/executions',
+            permission: 'notifications.read',
+          },
         ],
       },
     ],

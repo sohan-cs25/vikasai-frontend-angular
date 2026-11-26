@@ -51,6 +51,15 @@ const LABELS = {
     audience: { label: 'Audience' },
     weather: { label: 'Weather alert' },
   },
+  // 03-notifications FE-NTF-13 (owner, 2026-11-26)
+  execution_status: {
+    evaluating: { label: 'Checking', tone: 'info' },
+    queued: { label: 'Sending', tone: 'info' },
+    completed: { label: 'Completed', tone: 'success' },
+    skipped_condition: { label: 'Skipped: conditions not met', tone: 'neutral' },
+    validation_failed: { label: 'Not sent', tone: 'error' },
+    failed: { label: 'Failed', tone: 'error' },
+  },
   // 03-notifications FE-NTF-1
   trigger_type: {
     schedule: { label: 'Schedule' },

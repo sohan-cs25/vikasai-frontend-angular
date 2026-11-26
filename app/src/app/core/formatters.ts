@@ -283,3 +283,18 @@ export function timeZones(): readonly string[] {
   zones.add('UTC');
   return [...zones].sort();
 }
+
+/**
+ * A `YYYY-MM-DD` day in the browser's time zone, as the UTC instant where it starts or
+ * ends (FE-FND-13: what the user sees is local time; the API filters in UTC).
+ */
+export function localDayBoundary(day: string, edge: 'start' | 'end'): string | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
+  if (!match) return null;
+  const [year, month, date] = [Number(match[1]), Number(match[2]) - 1, Number(match[3])];
+  const instant =
+    edge === 'start'
+      ? new Date(year, month, date, 0, 0, 0, 0)
+      : new Date(year, month, date, 23, 59, 59, 999);
+  return Number.isNaN(instant.getTime()) ? null : instant.toISOString();
+}

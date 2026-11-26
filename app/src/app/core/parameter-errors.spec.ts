@@ -1,5 +1,5 @@
 // covers: FE-CMP-10 (plain-English validation errors per recipient row, api-usage §3)
-import { placeholderName, recipientErrorMessage } from './recipient-errors';
+import { placeholderName, recipientErrorMessage } from './parameter-errors';
 
 describe('Recipient row errors (FE-CMP-10)', () => {
   it('names fields as placeholders', () => {

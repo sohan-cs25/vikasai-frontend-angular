@@ -19,6 +19,7 @@ import { CampaignsService } from '../../api/generated/services/campaigns.service
 import { TemplatesService } from '../../api/generated/services/templates.service';
 import { WhatsAppAccountsService } from '../../api/generated/services/whats-app-accounts.service';
 import { MAX_PAGE_SIZE, allPages } from '../../core/all-pages';
+import { localDayBoundary } from '../../core/formatters';
 import { IdempotencyService, fingerprintOf } from '../../core/idempotency.service';
 
 /** URL filter keys of the campaigns list (FE-CMP-1). Dates are `YYYY-MM-DD` days. */
@@ -39,21 +40,6 @@ export const CAMPAIGN_STATUSES: readonly CampaignStatus[] = [
   'cancelled',
   'failed',
 ];
-
-/**
- * A `YYYY-MM-DD` day in the browser's time zone, as the UTC instant where it starts or
- * ends (FE-FND-13: what the user sees is local time; the API filters in UTC).
- */
-export function localDayBoundary(day: string, edge: 'start' | 'end'): string | null {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
-  if (!match) return null;
-  const [year, month, date] = [Number(match[1]), Number(match[2]) - 1, Number(match[3])];
-  const instant =
-    edge === 'start'
-      ? new Date(year, month, date, 0, 0, 0, 0)
-      : new Date(year, month, date, 23, 59, 59, 999);
-  return Number.isNaN(instant.getTime()) ? null : instant.toISOString();
-}
 
 export type CampaignAction = 'unschedule' | 'cancel' | 'pause' | 'resume';
 

@@ -13,5 +13,7 @@ export async function preloadPages(): Promise<void> {
     import('../src/app/features/campaigns/campaign-page.component'),
     import('../src/app/features/notifications/rules-list.component'),
     import('../src/app/features/notifications/rule-form.component'),
+    import('../src/app/features/notifications/executions-list.component'),
+    import('../src/app/features/notifications/execution-page.component'),
   ]);
 }

@@ -2,7 +2,10 @@ import type { Routes } from '@angular/router';
 
 import { withPermission } from '../../core/permission.guard';
 
-/** `/notifications/rules` (FE-NTF-1) and `/notifications/rules/new` (FE-NTF-2, FE-NTF-3). */
+/**
+ * `/notifications/rules` (FE-NTF-1), `/notifications/rules/new` (FE-NTF-2, FE-NTF-3),
+ * `/notifications/executions` (FE-NTF-13) and `/notifications/executions/:id` (FE-NTF-14).
+ */
 export const notificationsRoutes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'rules' },
   {
@@ -18,4 +21,18 @@ export const notificationsRoutes: Routes = [
     data: { heading: 'New rule' },
     loadComponent: () => import('./rule-form.component').then((m) => m.RuleFormComponent),
   }),
+  {
+    path: 'executions',
+    pathMatch: 'full',
+    title: 'Executions · VikasAI',
+    data: { heading: 'Executions' },
+    loadComponent: () =>
+      import('./executions-list.component').then((m) => m.ExecutionsListComponent),
+  },
+  {
+    path: 'executions/:id',
+    title: 'Execution · VikasAI',
+    data: { heading: 'Execution' },
+    loadComponent: () => import('./execution-page.component').then((m) => m.ExecutionPageComponent),
+  },
 ];
