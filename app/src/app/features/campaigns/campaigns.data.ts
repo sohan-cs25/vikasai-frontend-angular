@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import { EMPTY, Observable, expand, map, reduce } from 'rxjs';
+import type { Observable } from 'rxjs';
 
 import type { CampaignListResponse } from '../../api/generated/models/campaign-list-response';
 import type { CampaignPreviewResponse } from '../../api/generated/models/campaign-preview-response';
@@ -18,29 +18,8 @@ import { CampaignRecipientsService } from '../../api/generated/services/campaign
 import { CampaignsService } from '../../api/generated/services/campaigns.service';
 import { TemplatesService } from '../../api/generated/services/templates.service';
 import { WhatsAppAccountsService } from '../../api/generated/services/whats-app-accounts.service';
+import { MAX_PAGE_SIZE, allPages } from '../../core/all-pages';
 import { IdempotencyService, fingerprintOf } from '../../core/idempotency.service';
-
-/** The largest page the list endpoints accept (api-usage §5). */
-const MAX_PAGE_SIZE = 100;
-
-interface Page<T> {
-  readonly count: number;
-  readonly page: number;
-  readonly page_size: number;
-  readonly results: readonly T[];
-}
-
-/** Loads every page of a list, for pickers (page after page, until `count` is reached). */
-export function allPages<T>(fetch: (page: number) => Observable<Page<T>>): Observable<T[]> {
-  return fetch(1).pipe(
-    expand((last) =>
-      last.page * last.page_size < last.count && last.results.length > 0
-        ? fetch(last.page + 1)
-        : EMPTY,
-    ),
-    reduce<Page<T>, T[]>((all, page) => [...all, ...page.results], []),
-  );
-}
 
 /** URL filter keys of the campaigns list (FE-CMP-1). Dates are `YYYY-MM-DD` days. */
 export const CAMPAIGN_LIST_FILTERS = [
@@ -263,24 +242,5 @@ export class CampaignsData {
         page_size: MAX_PAGE_SIZE,
       }),
     );
-  }
-
-  /** Accounts a new campaign can use: only `active` ones (FE-CMP-3). */
-  activeAccounts(): Observable<WhatsAppAccountResponse[]> {
-    return allPages((page) =>
-      this.#accounts.listAccountsApiV1WhatsappAccountsGet({ page, page_size: MAX_PAGE_SIZE }),
-    ).pipe(map((accounts) => accounts.filter((account) => account.status === 'active')));
-  }
-
-  /** Templates of the account that can be sent now (FE-TPL-11): `sendable` true only. */
-  sendableTemplates(accountId: string): Observable<TemplateResponse[]> {
-    return allPages((page) =>
-      this.#templates.listTemplatesApiV1TemplatesGet({
-        account_id: accountId,
-        sendable: true,
-        page,
-        page_size: MAX_PAGE_SIZE,
-      }),
-    ).pipe(map((templates) => templates.filter((template) => template.sendable)));
   }
 }

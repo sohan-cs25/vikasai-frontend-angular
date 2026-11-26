@@ -23,7 +23,7 @@ import { seedCampaigns, templatesHandler } from '../../../../testing/msw/handler
 import { refreshSucceeds } from '../../../../testing/msw/handlers/foundation';
 import { server } from '../../../../testing/msw/node';
 import { requestsTo } from '../../../../testing/msw/requests';
-import { preloadCampaignPages } from '../../../../testing/preload';
+import { preloadPages } from '../../../../testing/preload';
 import { renderWithApp } from '../../../../testing/render';
 import { AppComponent } from '../../app.component';
 import { routes } from '../../app.routes';
@@ -105,7 +105,7 @@ function recordPatches(): UpdateCampaignRequest[] {
 }
 
 describe('Setup tab (FE-CMP-7)', () => {
-  beforeAll(() => preloadCampaignPages(), 30_000);
+  beforeAll(() => preloadPages(), 30_000);
 
   afterEach(() => {
     listening.abort();

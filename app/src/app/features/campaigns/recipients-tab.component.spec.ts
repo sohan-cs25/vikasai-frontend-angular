@@ -22,7 +22,7 @@ import { refreshSucceeds } from '../../../../testing/msw/handlers/foundation';
 import { seedRecipients, storedRecipients } from '../../../../testing/msw/handlers/recipients';
 import { server } from '../../../../testing/msw/node';
 import { requestsTo } from '../../../../testing/msw/requests';
-import { preloadCampaignPages } from '../../../../testing/preload';
+import { preloadPages } from '../../../../testing/preload';
 import { renderWithApp } from '../../../../testing/render';
 import { AppComponent } from '../../app.component';
 import { routes } from '../../app.routes';
@@ -112,7 +112,7 @@ function toolbarButtons(): string[] {
 }
 
 describe('Recipients tab (FE-CMP-10)', () => {
-  beforeAll(() => preloadCampaignPages(), 30_000);
+  beforeAll(() => preloadPages(), 30_000);
 
   it('shows the counts by validation status next to the 10,000 limit', async () => {
     await openRecipients();

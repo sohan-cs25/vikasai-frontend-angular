@@ -25,7 +25,7 @@ import { refreshSucceeds } from '../../../../testing/msw/handlers/foundation';
 import { seedRecipients } from '../../../../testing/msw/handlers/recipients';
 import { server } from '../../../../testing/msw/node';
 import { requestsTo } from '../../../../testing/msw/requests';
-import { preloadCampaignPages } from '../../../../testing/preload';
+import { preloadPages } from '../../../../testing/preload';
 import { renderWithApp } from '../../../../testing/render';
 import { AppComponent } from '../../app.component';
 import { routes } from '../../app.routes';
@@ -62,7 +62,7 @@ const rateLimited = () =>
   errorResponse(429, 'rate_limited', 'Too many requests.', { headers: { 'Retry-After': '30' } });
 
 describe('FM2 review follow-ups', () => {
-  beforeAll(() => preloadCampaignPages(), 30_000);
+  beforeAll(() => preloadPages(), 30_000);
 
   describe('FE-CMP-6 in every campaign action', () => {
     it('Paste list on a campaign started elsewhere closes and refreshes the page', async () => {

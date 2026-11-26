@@ -10,12 +10,12 @@ import { applyServerErrors } from '../../core/form-errors';
 import { UNSAVED_RESTORED_NOTICE, UnsavedInputService } from '../../core/unsaved-input.service';
 import { ErrorSummaryComponent } from '../../ui/error-summary.component';
 import { ScreenStateComponent } from '../../ui/screen-state.component';
-import { CampaignFieldsComponent } from './campaign-fields.component';
-import { CampaignPickers } from './campaign-pickers';
-import { campaignForm } from './campaign.form';
+import { SendSetupFieldsComponent } from '../../ui/send-setup/send-setup-fields.component';
+import { SendPickers } from '../../ui/send-setup/send-pickers';
+import { CAMPAIGN_NAME_MAX, campaignForm } from './campaign.form';
 import { CampaignsData } from './campaigns.data';
 
-export { templateOptionLabel } from './campaign-pickers';
+export { templateOptionLabel } from '../../ui/send-setup/send-pickers';
 
 /**
  * New campaign page (FE-CMP-3): name, an active WhatsApp account and a sendable template
@@ -29,7 +29,7 @@ export { templateOptionLabel } from './campaign-pickers';
     ReactiveFormsModule,
     RouterLink,
     MatButtonModule,
-    CampaignFieldsComponent,
+    SendSetupFieldsComponent,
     ErrorSummaryComponent,
     ScreenStateComponent,
   ],
@@ -49,7 +49,7 @@ export { templateOptionLabel } from './campaign-pickers';
       (retry)="pickers.reloadAccounts()"
     >
       <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
-        <app-campaign-fields [form]="form" [pickers]="pickers" />
+        <app-send-setup-fields [form]="form" [pickers]="pickers" [nameMax]="nameMax" />
 
         <app-error-summary [messages]="summary()" />
 
@@ -85,9 +85,10 @@ export class NewCampaignComponent {
   readonly #router = inject(Router);
 
   readonly form = campaignForm();
+  readonly nameMax = CAMPAIGN_NAME_MAX;
   readonly restored = inject(UnsavedInputService).register('new-campaign', this.form);
   readonly restoredNotice = UNSAVED_RESTORED_NOTICE;
-  readonly pickers = new CampaignPickers(this.form);
+  readonly pickers = new SendPickers(this.form);
 
   readonly submitting = signal(false);
   readonly summary = signal<readonly string[]>([]);

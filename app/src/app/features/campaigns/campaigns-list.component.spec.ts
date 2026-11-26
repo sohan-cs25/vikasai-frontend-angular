@@ -15,7 +15,7 @@ import { server } from '../../../../testing/msw/node';
 import { errorResponse } from '../../../../testing/msw/errors';
 import { apiPath } from '../../../../testing/msw/api';
 import { requestsTo } from '../../../../testing/msw/requests';
-import { preloadCampaignPages } from '../../../../testing/preload';
+import { preloadPages } from '../../../../testing/preload';
 import { renderWithApp } from '../../../../testing/render';
 import { http } from 'msw';
 import { AppComponent } from '../../app.component';
@@ -48,7 +48,7 @@ function lastListSearch(): URLSearchParams {
 }
 
 describe('Campaigns list (FE-CMP-1, FE-CMP-2)', () => {
-  beforeAll(() => preloadCampaignPages(), 30_000);
+  beforeAll(() => preloadPages(), 30_000);
 
   // covers: AC-FE-CMP-1
   it('is the landing page and shows "⚠ 3 unknown" for a campaign with 3 unknown results', async () => {

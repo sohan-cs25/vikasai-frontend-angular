@@ -51,6 +51,11 @@ const LABELS = {
     audience: { label: 'Audience' },
     weather: { label: 'Weather alert' },
   },
+  // 03-notifications FE-NTF-1
+  trigger_type: {
+    schedule: { label: 'Schedule' },
+    event: { label: 'Event' },
+  },
   // 03-notifications FE-NTF-12
   occurrence_status: {
     scheduled: { label: 'Scheduled', tone: 'info' },

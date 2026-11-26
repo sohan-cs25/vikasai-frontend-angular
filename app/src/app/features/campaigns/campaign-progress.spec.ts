@@ -20,7 +20,7 @@ import { seedDeliveries, storedDeliveries } from '../../../../testing/msw/handle
 import { refreshSucceeds } from '../../../../testing/msw/handlers/foundation';
 import { server } from '../../../../testing/msw/node';
 import { requestsTo } from '../../../../testing/msw/requests';
-import { preloadCampaignPages } from '../../../../testing/preload';
+import { preloadPages } from '../../../../testing/preload';
 import { renderWithApp } from '../../../../testing/render';
 import { AppComponent } from '../../app.component';
 import { routes } from '../../app.routes';
@@ -94,7 +94,7 @@ function badge(): string {
 }
 
 describe('Progress, deliveries and controls (T-205)', () => {
-  beforeAll(() => preloadCampaignPages(), 30_000);
+  beforeAll(() => preloadPages(), 30_000);
   afterEach(() => vi.useRealTimers());
 
   describe('Progress tab (FE-CMP-15)', () => {

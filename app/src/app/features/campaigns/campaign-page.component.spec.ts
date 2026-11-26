@@ -15,7 +15,7 @@ import { seedCampaigns, storedCampaign } from '../../../../testing/msw/handlers/
 import { refreshSucceeds } from '../../../../testing/msw/handlers/foundation';
 import { server } from '../../../../testing/msw/node';
 import { requestsTo } from '../../../../testing/msw/requests';
-import { preloadCampaignPages } from '../../../../testing/preload';
+import { preloadPages } from '../../../../testing/preload';
 import { renderWithApp } from '../../../../testing/render';
 import { AppComponent } from '../../app.component';
 import { routes } from '../../app.routes';
@@ -70,7 +70,7 @@ async function statusIs(label: string): Promise<void> {
 }
 
 describe('Campaign page (FE-CMP-5)', () => {
-  beforeAll(() => preloadCampaignPages(), 30_000);
+  beforeAll(() => preloadPages(), 30_000);
 
   // covers: AC-FE-CMP-2 (every tab and every action of the status table)
   describe('tabs and actions by status (AC-FE-CMP-2)', () => {

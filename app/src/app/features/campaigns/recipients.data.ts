@@ -11,7 +11,7 @@ import type { RecipientsRefreshResponse } from '../../api/generated/models/recip
 import { AudiencesService } from '../../api/generated/services/audiences.service';
 import { CampaignRecipientsService } from '../../api/generated/services/campaign-recipients.service';
 import { IdempotencyService, fingerprintOf } from '../../core/idempotency.service';
-import { allPages } from './campaigns.data';
+import { allPages } from '../../core/all-pages';
 
 /** The most recipients a campaign can have (FE-CMP-10; backend CMP limit). */
 export const MAX_RECIPIENTS = 10_000;

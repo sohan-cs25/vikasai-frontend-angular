@@ -16,7 +16,7 @@ import { overridePreview } from '../../../../testing/msw/handlers/launch';
 import { seedRecipients } from '../../../../testing/msw/handlers/recipients';
 import { server } from '../../../../testing/msw/node';
 import { requestsTo } from '../../../../testing/msw/requests';
-import { preloadCampaignPages } from '../../../../testing/preload';
+import { preloadPages } from '../../../../testing/preload';
 import { renderWithApp } from '../../../../testing/render';
 import { AppComponent } from '../../app.component';
 import { routes } from '../../app.routes';
@@ -95,7 +95,7 @@ function record(path: string) {
 }
 
 describe('Review, start and schedule (FE-CMP-11, FE-CMP-12, FE-CMP-4)', () => {
-  beforeAll(() => preloadCampaignPages(), 30_000);
+  beforeAll(() => preloadPages(), 30_000);
   afterEach(() => vi.useRealTimers());
 
   describe('Review tab (FE-CMP-12)', () => {

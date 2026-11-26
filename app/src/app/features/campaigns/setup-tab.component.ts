@@ -23,9 +23,9 @@ import { languageName } from '../../core/formatters';
 import { PermissionService } from '../../core/permission.service';
 import { UNSAVED_RESTORED_NOTICE, UnsavedInputService } from '../../core/unsaved-input.service';
 import { ErrorSummaryComponent } from '../../ui/error-summary.component';
-import { CampaignFieldsComponent } from './campaign-fields.component';
-import { CampaignPickers, type CurrentChoice } from './campaign-pickers';
-import { campaignForm } from './campaign.form';
+import { SendSetupFieldsComponent } from '../../ui/send-setup/send-setup-fields.component';
+import { SendPickers, type CurrentChoice } from '../../ui/send-setup/send-pickers';
+import { CAMPAIGN_NAME_MAX, campaignForm } from './campaign.form';
 import { CampaignsData } from './campaigns.data';
 
 export const TEMPLATE_CHANGE_WARNING =
@@ -46,14 +46,14 @@ export interface SetupDetails {
 @Component({
   selector: 'app-setup-tab',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, MatButtonModule, CampaignFieldsComponent, ErrorSummaryComponent],
+  imports: [ReactiveFormsModule, MatButtonModule, SendSetupFieldsComponent, ErrorSummaryComponent],
   template: `
     @if (editable()) {
       @if (restored()) {
         <p class="notice" role="status">ⓘ {{ restoredNotice }}</p>
       }
       <form [formGroup]="form" (ngSubmit)="save()" novalidate>
-        <app-campaign-fields [form]="form" [pickers]="pickers" />
+        <app-send-setup-fields [form]="form" [pickers]="pickers" [nameMax]="nameMax" />
         @if (templateChanged()) {
           <p class="warning" role="status">
             <span aria-hidden="true">⚠</span> {{ templateWarning }}
@@ -130,6 +130,7 @@ export class SetupTabComponent {
   readonly restoredNotice = UNSAVED_RESTORED_NOTICE;
 
   readonly form = campaignForm();
+  readonly nameMax = CAMPAIGN_NAME_MAX;
   readonly restored = inject(UnsavedInputService).register('setup', this.form);
 
   readonly #current = computed<CurrentChoice>(() => {
@@ -139,7 +140,7 @@ export class SetupTabComponent {
       template: { id: campaign.template_id, label: this.templateText() },
     };
   });
-  readonly pickers = new CampaignPickers(this.form, this.#current);
+  readonly pickers = new SendPickers(this.form, this.#current);
 
   /** Drafts only, with `campaigns.write`; weather campaigns are the system's (FE-CMP-20). */
   readonly editable = computed(

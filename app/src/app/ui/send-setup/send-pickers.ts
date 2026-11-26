@@ -2,12 +2,27 @@ import { DestroyRef, computed, inject, signal, type Signal } from '@angular/core
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { catchError, distinctUntilChanged, map, of, startWith, switchMap } from 'rxjs';
 
+import type { FormControl, FormGroup } from '@angular/forms';
+import { Observable } from 'rxjs';
+
 import type { TemplateResponse } from '../../api/generated/models/template-response';
+import type { WhatsAppAccountResponse } from '../../api/generated/models/whats-app-account-response';
+import { TemplatesService } from '../../api/generated/services/templates.service';
+import { WhatsAppAccountsService } from '../../api/generated/services/whats-app-accounts.service';
+import { MAX_PAGE_SIZE, allPages } from '../../core/all-pages';
 import { asApiError, type ApiError } from '../../core/api-error';
 import { humanise } from '../../core/labels';
-import type { ScreenStatus } from '../../ui/screen-state.component';
-import type { CampaignForm } from './campaign.form';
-import { CampaignsData } from './campaigns.data';
+import type { ScreenStatus } from '../screen-state.component';
+
+/**
+ * The part of a form that chooses what to send: a name, an active WhatsApp account and a
+ * sendable template of that account (campaigns FE-CMP-3/7, notification rules FE-NTF-2).
+ */
+export type SendSetupForm = FormGroup<{
+  name: FormControl<string>;
+  account_id: FormControl<string>;
+  template_id: FormControl<string>;
+}>;
 
 type Load<T> =
   | { readonly kind: 'loading' }
@@ -20,9 +35,9 @@ export interface PickerOption {
 }
 
 /**
- * What a saved campaign uses now. Its account may since have been disabled and its
- * template may no longer be sendable; they stay selectable so the Setup tab can show and
- * keep them, but nothing else that is not active or sendable is offered.
+ * What a saved campaign or rule uses now. Its account may since have been disabled and
+ * its template may no longer be sendable; they stay selectable so an edit form can show
+ * and keep them, but nothing else that is not active or sendable is offered.
  */
 export interface CurrentChoice {
   readonly account: PickerOption;
@@ -35,12 +50,13 @@ export function templateOptionLabel(template: TemplateResponse): string {
 }
 
 /**
- * The account and template pickers of a campaign form (FE-CMP-3, FE-CMP-7, FE-TPL-11):
- * active accounts, then the sendable templates of the chosen account. A chosen template
- * the new account does not offer is cleared. Create in an injection context.
+ * The account and template pickers (FE-CMP-3, FE-CMP-7, FE-NTF-2, FE-TPL-11): active
+ * accounts, then the sendable templates of the chosen account. A chosen template the new
+ * account does not offer is cleared. Create in an injection context.
  */
-export class CampaignPickers {
-  readonly #data = inject(CampaignsData);
+export class SendPickers {
+  readonly #accountsApi = inject(WhatsAppAccountsService);
+  readonly #templatesApi = inject(TemplatesService);
   readonly #destroyRef = inject(DestroyRef);
 
   readonly #accountsReload = signal(0);
@@ -78,7 +94,7 @@ export class CampaignPickers {
   });
 
   constructor(
-    private readonly form: CampaignForm,
+    private readonly form: SendSetupForm,
     private readonly current: Signal<CurrentChoice | null> = signal(null),
   ) {
     const account = form.controls.account_id;
@@ -98,6 +114,25 @@ export class CampaignPickers {
     this.#templatesReload.update((n) => n + 1);
   }
 
+  /** Accounts that can send: only `active` ones. */
+  #activeAccounts(): Observable<WhatsAppAccountResponse[]> {
+    return allPages((page) =>
+      this.#accountsApi.listAccountsApiV1WhatsappAccountsGet({ page, page_size: MAX_PAGE_SIZE }),
+    ).pipe(map((accounts) => accounts.filter((account) => account.status === 'active')));
+  }
+
+  /** Templates of the account that can be sent now (FE-TPL-11): `sendable` true only. */
+  #sendableTemplates(accountId: string): Observable<TemplateResponse[]> {
+    return allPages((page) =>
+      this.#templatesApi.listTemplatesApiV1TemplatesGet({
+        account_id: accountId,
+        sendable: true,
+        page,
+        page_size: MAX_PAGE_SIZE,
+      }),
+    ).pipe(map((templates) => templates.filter((template) => template.sendable)));
+  }
+
   #withCurrent(load: Load<PickerOption>, kind: 'account' | 'template'): readonly PickerOption[] {
     const items = load.kind === 'ready' ? load.items : [];
     const current = this.current();
@@ -112,7 +147,7 @@ export class CampaignPickers {
     toObservable(this.#accountsReload)
       .pipe(
         switchMap(() =>
-          this.#data.activeAccounts().pipe(
+          this.#activeAccounts().pipe(
             map((accounts): Load<PickerOption> => ({
               kind: 'ready',
               items: accounts.map((a) => ({ id: a.id, label: a.name })),
@@ -138,7 +173,7 @@ export class CampaignPickers {
       .pipe(
         switchMap(({ account }) => {
           if (!account) return of(null);
-          return this.#data.sendableTemplates(account).pipe(
+          return this.#sendableTemplates(account).pipe(
             map((templates): Load<PickerOption> => ({
               kind: 'ready',
               items: templates.map((t) => ({ id: t.id, label: templateOptionLabel(t) })),

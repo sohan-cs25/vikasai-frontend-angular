@@ -23,6 +23,13 @@ export const routes: Routes = [
         loadChildren: () =>
           import('./features/campaigns/campaigns.routes').then((m) => m.campaignsRoutes),
       }),
+      ...withPermission('notifications.read', {
+        path: 'notifications',
+        loadChildren: () =>
+          import('./features/notifications/notifications.routes').then(
+            (m) => m.notificationsRoutes,
+          ),
+      }),
       {
         path: '**',
         title: 'Page not found · VikasAI',

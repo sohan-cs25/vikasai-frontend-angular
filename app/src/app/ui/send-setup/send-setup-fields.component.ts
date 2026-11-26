@@ -5,15 +5,14 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 
-import type { CampaignPickers } from './campaign-pickers';
-import { CAMPAIGN_NAME_MAX, type CampaignForm } from './campaign.form';
+import type { SendPickers, SendSetupForm } from './send-pickers';
 
 /**
- * Name, WhatsApp account and template of a campaign (FE-CMP-3 on the New campaign page,
- * FE-CMP-7 on the Setup tab), with field errors from the form and from the server.
+ * Name, WhatsApp account and template (campaigns FE-CMP-3/7, notification rules
+ * FE-NTF-2), with field errors from the form and from the server.
  */
 @Component({
-  selector: 'app-campaign-fields',
+  selector: 'app-send-setup-fields',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     ReactiveFormsModule,
@@ -26,7 +25,7 @@ import { CAMPAIGN_NAME_MAX, type CampaignForm } from './campaign.form';
     <ng-container [formGroup]="form()">
       <mat-form-field appearance="outline">
         <mat-label>Name</mat-label>
-        <input matInput formControlName="name" [maxlength]="nameMax" />
+        <input matInput formControlName="name" [maxlength]="nameMax()" />
         @if (form().controls.name.hasError('required')) {
           <mat-error>Enter a name.</mat-error>
         } @else if (form().controls.name.hasError('server')) {
@@ -86,8 +85,9 @@ import { CAMPAIGN_NAME_MAX, type CampaignForm } from './campaign.form';
     }
   `,
 })
-export class CampaignFieldsComponent {
-  readonly form = input.required<CampaignForm>();
-  readonly pickers = input.required<CampaignPickers>();
-  readonly nameMax = CAMPAIGN_NAME_MAX;
+export class SendSetupFieldsComponent {
+  readonly form = input.required<SendSetupForm>();
+  readonly pickers = input.required<SendPickers>();
+  /** The contract's `maxLength` of the name. */
+  readonly nameMax = input.required<number>();
 }
