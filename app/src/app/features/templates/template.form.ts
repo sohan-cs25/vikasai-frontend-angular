@@ -24,7 +24,15 @@ export const FOOTER_MAX = 60;
 /** `CreateTemplateRequest.name` maxLength. */
 export const TEMPLATE_NAME_MAX = 512;
 
-export type HeaderType = 'none' | 'text';
+export type HeaderType = 'none' | 'text' | 'image' | 'video';
+
+/** The longest media link the backend accepts (05-templates "Backend contract (B-2)"). */
+export const MEDIA_LINK_MAX = 2000;
+
+/** True for an image or video header (FE-TPL-8). */
+export function isMediaHeader(type: HeaderType): type is 'image' | 'video' {
+  return type === 'image' || type === 'video';
+}
 export type ButtonType = 'QUICK_REPLY' | 'URL' | 'PHONE_NUMBER';
 export type EditorCategory = 'utility' | 'marketing';
 
@@ -85,9 +93,24 @@ function urlRules(group: AbstractControl): ValidationErrors | null {
   return null;
 }
 
-/** Header text: at most one variable, `{{1}}` (360dialog rule). */
+/**
+ * Header text: at most one variable, `{{1}}` (360dialog rule). A media header (FE-TPL-8):
+ * one absolute `https` link of at most 2,000 characters.
+ */
 function headerRules(group: AbstractControl): ValidationErrors | null {
-  const v = group.getRawValue() as { type: HeaderType; text: string; example: string };
+  const v = group.getRawValue() as {
+    type: HeaderType;
+    text: string;
+    example: string;
+    link: string;
+  };
+  if (isMediaHeader(v.type)) {
+    const link = v.link.trim();
+    if (!link) return { linkRequired: true };
+    if (link.length > MEDIA_LINK_MAX) return { linkTooLong: true };
+    if (!/^https:\/\/[^\s/]+\.[^\s]+$/.test(link)) return { linkHttps: true };
+    return null;
+  }
   if (v.type !== 'text') return null;
   const vars = variablesIn(v.text);
   if (vars.length > 1 || (vars.length === 1 && vars[0] !== 1)) return { headerVariables: true };
@@ -122,7 +145,7 @@ function newButton(fb: NonNullableFormBuilder, value: Partial<ButtonValue> = {})
  */
 export function templateForm() {
   const fb = inject(NonNullableFormBuilder);
-  return fb.group({
+  const form = fb.group({
     account_id: ['', Validators.required],
     name: [
       '',
@@ -135,6 +158,7 @@ export function templateForm() {
         type: fb.control<HeaderType>('none'),
         text: ['', maxCodePoints(HEADER_MAX)],
         example: '',
+        link: '',
       },
       { validators: headerRules },
     ),
@@ -143,6 +167,33 @@ export function templateForm() {
     footer: ['', [maxCodePoints(FOOTER_MAX), noPlaceholders]],
     buttons: fb.array([] as ReturnType<typeof newButton>[]),
   });
+  const header = form.controls.header.controls;
+  header.type.valueChanges.subscribe((type) => showHeaderFields(header, type));
+  showHeaderFields(header, header.type.value);
+  return form;
+}
+
+/**
+ * Only the fields of the chosen header type take part in validation: the others are
+ * disabled (their values are kept, so switching back restores them). Enabling a field
+ * re-runs its checks, which also drops a server error left from an earlier attempt, so a
+ * hidden field can never block Submit unseen.
+ */
+function showHeaderFields(
+  header: {
+    text: AbstractControl;
+    example: AbstractControl;
+    link: AbstractControl;
+  },
+  type: HeaderType,
+): void {
+  const set = (control: AbstractControl, on: boolean) => {
+    if (on) control.enable({ emitEvent: false });
+    else control.disable({ emitEvent: false });
+  };
+  set(header.text, type === 'text');
+  set(header.example, type === 'text');
+  set(header.link, isMediaHeader(type));
 }
 
 export type TemplateForm = ReturnType<typeof templateForm>;
@@ -171,7 +222,14 @@ export function resizeExamples(
 /** Every body variable needs an example (AC-FE-TPL-1). */
 export function missingExamples(value: TemplateFormValue): boolean {
   const count = variablesIn(value.body).length;
-  return value.examples.slice(0, count).some((e) => !e.trim()) || value.examples.length < count;
+  const header = value.header;
+  const headerMissing =
+    header.type === 'text' && variablesIn(header.text).length > 0 && !header.example.trim();
+  return (
+    headerMissing ||
+    value.examples.slice(0, count).some((e) => !e.trim()) ||
+    value.examples.length < count
+  );
 }
 
 /**
@@ -194,6 +252,14 @@ export function toComponents(value: TemplateFormValue): {
       ...(hasVar ? { example: { header_text: [value.header.example] } } : {}),
     });
     paths.push('header.text');
+  } else if (isMediaHeader(value.header.type)) {
+    // B-2: exactly one https link, sent as the example; no text.
+    components.push({
+      type: 'HEADER',
+      format: value.header.type.toUpperCase(),
+      example: { header_handle: [value.header.link.trim()] },
+    });
+    paths.push('header.link');
   }
   const bodyVars = variablesIn(value.body).length;
   components.push({
@@ -252,7 +318,10 @@ export function fromComponents(
     return null;
   }
   const header = of('HEADER');
-  if (header && str(header['format'] ?? 'TEXT').toUpperCase() !== 'TEXT') return null;
+  const headerFormat = header ? str(header['format'] ?? 'TEXT').toUpperCase() || 'TEXT' : null;
+  // Document headers cannot be made here (FE-TPL-8), so the editor cannot show them.
+  if (headerFormat !== null && !['TEXT', 'IMAGE', 'VIDEO'].includes(headerFormat)) return null;
+  const handles = isObject(header?.['example']) ? header['example']['header_handle'] : null;
   const headerExample = isObject(header?.['example']) ? header['example']['header_text'] : null;
   const body = of('BODY');
   const bodyExample = isObject(body?.['example']) ? body['example']['body_text'] : null;
@@ -285,13 +354,22 @@ export function fromComponents(
     } else return null;
   }
   return {
-    header: header
-      ? {
-          type: 'text',
-          text: str(header['text']),
-          example: Array.isArray(headerExample) ? str(headerExample[0]) : '',
-        }
-      : { type: 'none', text: '', example: '' },
+    header:
+      headerFormat === 'IMAGE' || headerFormat === 'VIDEO'
+        ? {
+            type: headerFormat === 'IMAGE' ? 'image' : 'video',
+            text: '',
+            example: '',
+            link: Array.isArray(handles) ? str(handles[0]) : '',
+          }
+        : header
+          ? {
+              type: 'text',
+              text: str(header['text']),
+              example: Array.isArray(headerExample) ? str(headerExample[0]) : '',
+              link: '',
+            }
+          : { type: 'none', text: '', example: '', link: '' },
     body: str(body?.['text']),
     examples:
       Array.isArray(bodyExample) && Array.isArray(bodyExample[0])

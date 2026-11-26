@@ -32,6 +32,7 @@ import { ErrorSummaryComponent } from '../../ui/error-summary.component';
 import { PageHeadingService } from '../../ui/page-heading.service';
 import { ScreenStateComponent, type ScreenStatus } from '../../ui/screen-state.component';
 import { WhatsAppPreviewComponent } from '../../ui/whatsapp-preview.component';
+import { MediaHeaderFieldsComponent } from './media-header-fields.component';
 import {
   BODY_MAX,
   FOOTER_MAX,
@@ -41,6 +42,7 @@ import {
   canEditTemplate,
   fromComponents,
   insertVariable,
+  isMediaHeader,
   missingExamples,
   renumber,
   resizeExamples,
@@ -56,7 +58,10 @@ export const RESUBMIT_NOTICE =
 export const AUDIO_NOTE =
   'Audio headers are not supported by WhatsApp. Use a video with voice narration.';
 export const EDITOR_CANNOT_SHOW =
-  'This template uses parts the editor cannot change yet (for example an image or video header).';
+  'This template uses parts the editor cannot change (for example a document header).';
+/** FE-TPL-8: `400 provider_rejected` on a media header. */
+export const MEDIA_REJECTED =
+  'WhatsApp could not use the file. Check that the link opens the file directly.';
 
 const LANGUAGE_SUGGESTIONS = 30;
 
@@ -88,6 +93,7 @@ type EditState =
     ErrorSummaryComponent,
     ScreenStateComponent,
     WhatsAppPreviewComponent,
+    MediaHeaderFieldsComponent,
   ],
   templateUrl: './template-editor.component.html',
   styleUrl: './template-editor.component.scss',
@@ -174,6 +180,11 @@ export class TemplateEditorComponent {
   });
 
   readonly bodyVariables = computed(() => variablesIn(this.#value().body));
+  readonly mediaKind = computed(() => {
+    const type = this.#value().header.type;
+    return isMediaHeader(type) ? type : null;
+  });
+  readonly submitted = signal(false);
   readonly headerHasVariable = computed(() => variablesIn(this.#value().header.text).length > 0);
   readonly headerCount = computed(() => codePointLength(this.#value().header.text));
   readonly bodyCount = computed(() => codePointLength(this.#value().body));
@@ -237,6 +248,7 @@ export class TemplateEditorComponent {
 
   async submit(): Promise<void> {
     if (this.submitting() || this.needsExamples()) return;
+    this.submitted.set(true);
     if (this.form.invalid) {
       this.form.markAllAsTouched();
       return;
@@ -320,6 +332,8 @@ export class TemplateEditorComponent {
     const toPath = (field: string | null): string | null => {
       if (!field) return field;
       const m = /^components\.(\d+)(?:\.buttons\.(\d+))?/.exec(field);
+      // B-2: link problems arrive on `components.<i>.example.header_handle`.
+      if (m && paths[Number(m[1])] === 'header.link') return 'header.link';
       if (!m) return field;
       const base = paths[Number(m[1])];
       if (base === 'buttons') return m[2] !== undefined ? `buttons.${m[2]}.text` : null;
@@ -334,6 +348,13 @@ export class TemplateEditorComponent {
       failure.retryAfter,
     );
     const unplaced = applyServerErrors(this.form, mapped);
+    if (
+      failure.code === 'provider_rejected' &&
+      isMediaHeader(this.form.controls.header.controls.type.value)
+    ) {
+      this.summary.set([MEDIA_REJECTED]);
+      return;
+    }
     if (failure.code === 'already_exists') {
       this.form.controls.name.setErrors({ server: messageFor(failure, { item: 'template' }) });
       this.form.controls.name.markAsTouched();

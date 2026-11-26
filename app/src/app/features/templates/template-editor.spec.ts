@@ -1,4 +1,4 @@
-// covers: FE-TPL-7, FE-TPL-9, AC-FE-TPL-1, AC-FE-TPL-2, AC-FE-TPL-5 (counter part), FE-FND-4
+// covers: FE-TPL-7, FE-TPL-8, FE-TPL-9, AC-FE-TPL-3, AC-FE-TPL-1, AC-FE-TPL-2, AC-FE-TPL-5 (counter part), FE-FND-4
 import { Location } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
 import { fireEvent, screen, within } from '@testing-library/angular';
@@ -27,7 +27,13 @@ import { AppComponent } from '../../app.component';
 import { routes } from '../../app.routes';
 import { SessionService } from '../../core/session.service';
 import { UNSAVED_RESTORED_NOTICE } from '../../core/unsaved-input.service';
-import { AUDIO_NOTE, RESUBMIT_NOTICE } from './template-editor.component';
+import {
+  AUDIO_NOTE,
+  EDITOR_CANNOT_SHOW,
+  MEDIA_REJECTED,
+  RESUBMIT_NOTICE,
+} from './template-editor.component';
+import { MEDIA_LINK_HELP } from './media-header-fields.component';
 import { NOT_EDITABLE } from './template.form';
 
 const ACCOUNT = '00000000-0000-4000-8000-0000000000a1';
@@ -181,6 +187,22 @@ describe('Template editor (FE-TPL-7)', () => {
     expect(await screen.findByRole('option', { name: 'Marathi (mr)' })).toBeTruthy();
   });
 
+  // covers: AC-FE-TPL-1 (header variable)
+  it('a header variable needs its example before Submit is enabled', async () => {
+    await open('/templates/new');
+    await fillBasics();
+    fireEvent.click(await screen.findByRole('radio', { name: 'Text' }));
+    type(await screen.findByRole('textbox', { name: 'Header text' }), 'Alert for {{1}}');
+    type(body(), 'Hello');
+    const example = await screen.findByRole('textbox', { name: /in the header/ });
+    await vi.waitFor(() => expect(submitButton().disabled).toBe(true));
+    expect(
+      screen.getByText('Give an example for the header variable before submitting.'),
+    ).toBeTruthy();
+    type(example, 'Kutch');
+    await vi.waitFor(() => expect(submitButton().disabled).toBe(false));
+  });
+
   it('checks the rules before sending', async () => {
     await open('/templates/new');
     await fillBasics('Bad Name');
@@ -306,6 +328,189 @@ describe('Template editor (FE-TPL-7)', () => {
   });
 });
 
+describe('Image and video headers (FE-TPL-8)', () => {
+  beforeAll(() => preloadPages(), 30_000);
+
+  const LINK = 'https://media.example.test/heat.jpg';
+
+  function linkField(name = 'Image link'): HTMLInputElement {
+    return screen.getByRole('textbox', { name }) as HTMLInputElement;
+  }
+
+  async function chooseHeader(kind: 'Image' | 'Video') {
+    fireEvent.click(await screen.findByRole('radio', { name: kind }));
+    await screen.findByRole('textbox', { name: `${kind} link` });
+  }
+
+  // covers: AC-FE-TPL-3
+  it('sends one https link in header_handle and says it must be a direct link', async () => {
+    const bodies: Record<string, unknown>[] = [];
+    server.use(
+      http.post(apiPath(`/whatsapp-accounts/${ACCOUNT}/templates`), async ({ request }) => {
+        bodies.push((await request.clone().json()) as Record<string, unknown>);
+        return undefined;
+      }),
+    );
+    await open('/templates/new');
+    await fillBasics();
+    await chooseHeader('Video');
+    expect(screen.getByText(MEDIA_LINK_HELP, { exact: false })).toBeTruthy();
+    await chooseHeader('Image');
+    type(linkField(), `  ${LINK} `);
+    type(body(), 'Hello');
+    fireEvent.click(submitButton());
+    await vi.waitFor(() => expect(bodies).toHaveLength(1), WAIT);
+    expect((bodies[0]!['components'] as unknown[])[0]).toEqual({
+      type: 'HEADER',
+      format: 'IMAGE',
+      example: { header_handle: [LINK] },
+    });
+  });
+
+  // covers: AC-FE-TPL-3
+  it('refuses a missing or non-https link before sending', async () => {
+    await open('/templates/new');
+    await fillBasics();
+    await chooseHeader('Image');
+    type(body(), 'Hello');
+    fireEvent.click(submitButton());
+    expect(await screen.findByText('Give the link to the image.')).toBeTruthy();
+    type(linkField(), 'http://media.example.test/heat.jpg');
+    expect(await screen.findByText('The link must be a full https:// link.')).toBeTruthy();
+    fireEvent.click(submitButton());
+    expect(requestsTo('POST', CREATE)).toHaveLength(0);
+  });
+
+  // covers: AC-FE-TPL-3
+  it("shows the backend's invalid_media_reference on the link field", async () => {
+    server.use(
+      http.post(apiPath(`/whatsapp-accounts/${ACCOUNT}/templates`), () =>
+        errorResponse(400, 'validation_error', 'x', {
+          details: [
+            {
+              field: 'components.0.example.header_handle',
+              code: 'invalid_media_reference',
+              message: 'x',
+            },
+          ],
+        }),
+      ),
+    );
+    await open('/templates/new');
+    await fillBasics();
+    await chooseHeader('Image');
+    type(linkField(), LINK);
+    type(body(), 'Hello');
+    fireEvent.click(submitButton());
+    // The shared detail wording (api-usage §3) replaces the backend's message.
+    const error = await screen.findByText(
+      'Use a direct https link to the file (at most 2,000 characters).',
+    );
+    expect(error.closest('app-media-header-fields')).toBeTruthy();
+  });
+
+  // covers: FE-TPL-7, FE-TPL-8 (no hidden field blocks Submit)
+  it('after a link error, switching to a text header still submits', async () => {
+    let calls = 0;
+    server.use(
+      http.post(apiPath(`/whatsapp-accounts/${ACCOUNT}/templates`), () => {
+        calls += 1;
+        if (calls > 1) return undefined;
+        return errorResponse(400, 'validation_error', 'x', {
+          details: [
+            {
+              field: 'components.0.example.header_handle',
+              code: 'invalid_media_reference',
+              message: 'x',
+            },
+          ],
+        });
+      }),
+    );
+    const path = await open('/templates/new');
+    await fillBasics();
+    await chooseHeader('Image');
+    type(linkField(), LINK);
+    type(body(), 'Hello');
+    fireEvent.click(submitButton());
+    await screen.findByText('Use a direct https link to the file (at most 2,000 characters).');
+    fireEvent.click(screen.getByRole('radio', { name: 'Text' }));
+    type(await screen.findByRole('textbox', { name: 'Header text' }), 'Alert');
+    fireEvent.click(submitButton());
+    await vi.waitFor(() => expect(path()).toBe(`/templates/${FAKE_NEW_TEMPLATE_ID}`), WAIT);
+    expect(calls).toBe(2);
+  });
+
+  // covers: FE-TPL-7, FE-TPL-8 (no hidden field blocks Submit)
+  it('a too long header text left behind does not block an image header', async () => {
+    const path = await open('/templates/new');
+    await fillBasics();
+    fireEvent.click(await screen.findByRole('radio', { name: 'Text' }));
+    type(await screen.findByRole('textbox', { name: 'Header text' }), 'x'.repeat(61));
+    await chooseHeader('Image');
+    type(linkField(), LINK);
+    type(body(), 'Hello');
+    fireEvent.click(submitButton());
+    await vi.waitFor(() => expect(path()).toBe(`/templates/${FAKE_NEW_TEMPLATE_ID}`), WAIT);
+  });
+
+  it('a link problem marks the input invalid and describes it', async () => {
+    await open('/templates/new');
+    await fillBasics();
+    await chooseHeader('Video');
+    type(linkField('Video link'), 'http://media.example.test/clip.mp4');
+    fireEvent.blur(linkField('Video link'));
+    const error = await screen.findByText('The link must be a full https:// link.');
+    const input = linkField('Video link');
+    await vi.waitFor(() => expect(input.getAttribute('aria-invalid')).toBe('true'));
+    expect(input.getAttribute('aria-describedby')).toContain(error.closest('mat-error')!.id);
+  });
+
+  it('a file WhatsApp could not use says so', async () => {
+    server.use(
+      http.post(apiPath(`/whatsapp-accounts/${ACCOUNT}/templates`), () =>
+        errorResponse(400, 'provider_rejected', 'x'),
+      ),
+    );
+    await open('/templates/new');
+    await fillBasics();
+    await chooseHeader('Video');
+    type(linkField('Video link'), 'https://media.example.test/clip.mp4');
+    type(body(), 'Hello');
+    fireEvent.click(submitButton());
+    expect(await screen.findByText(MEDIA_REJECTED)).toBeTruthy();
+  });
+
+  it('edits an image template: the link is shown and sent back', async () => {
+    const ID = '00000000-0000-4000-8000-0000000000b1';
+    seedTemplates([
+      fakeTemplate({
+        current_version: fakeTemplateVersion([
+          { type: 'HEADER', format: 'IMAGE', example: { header_handle: [LINK] } },
+          { type: 'BODY', text: 'Hello' },
+        ]),
+      }),
+    ]);
+    const patches: Record<string, unknown>[] = [];
+    server.use(
+      http.patch(apiPath(`/templates/${ID}`), async ({ request }) => {
+        patches.push((await request.clone().json()) as Record<string, unknown>);
+        return undefined;
+      }),
+    );
+    const path = await open(`/templates/${ID}/edit`);
+    await vi.waitFor(() => expect(linkField().value).toBe(LINK));
+    type(linkField(), 'https://media.example.test/heat2.jpg');
+    fireEvent.click(screen.getByRole('button', { name: 'Save and resubmit' }));
+    await vi.waitFor(() => expect(path()).toBe(`/templates/${ID}`), WAIT);
+    expect((patches[0]!['components'] as unknown[])[0]).toEqual({
+      type: 'HEADER',
+      format: 'IMAGE',
+      example: { header_handle: ['https://media.example.test/heat2.jpg'] },
+    });
+  });
+});
+
 describe('Edit a template (FE-TPL-9)', () => {
   beforeAll(() => preloadPages(), 30_000);
 
@@ -375,15 +580,15 @@ describe('Edit a template (FE-TPL-9)', () => {
         current_version: fakeTemplateVersion([
           {
             type: 'HEADER',
-            format: 'IMAGE',
-            example: { header_handle: ['https://media.example.test/a.jpg'] },
+            format: 'DOCUMENT',
+            example: { header_handle: ['https://media.example.test/a.pdf'] },
           },
           { type: 'BODY', text: 'x' },
         ]),
       }),
     ]);
     await open(`/templates/${ID}/edit`);
-    expect(await screen.findByText(/uses parts the editor cannot change yet/)).toBeTruthy();
+    expect(await screen.findByText(EDITOR_CANNOT_SHOW, { exact: false })).toBeTruthy();
   });
 
   it('a refused save shows the backend message', async () => {

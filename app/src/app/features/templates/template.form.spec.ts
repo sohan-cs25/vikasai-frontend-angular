@@ -16,7 +16,7 @@ function value(overrides: Partial<TemplateFormValue> = {}): TemplateFormValue {
     name: 'test_template',
     language: 'gu',
     category: 'utility',
-    header: { type: 'none', text: '', example: '' },
+    header: { type: 'none', text: '', example: '', link: '' },
     body: 'Hello',
     examples: [],
     footer: '',
@@ -51,7 +51,7 @@ describe('Template editor rules (FE-TPL-7)', () => {
   it('builds 360dialog components with examples, in order', () => {
     const { components, paths } = toComponents(
       value({
-        header: { type: 'text', text: 'Alert for {{1}}', example: 'Kutch' },
+        header: { type: 'text', text: 'Alert for {{1}}', example: 'Kutch', link: '' },
         body: 'Hello {{1}}',
         examples: ['Meena'],
         footer: 'SEWA',
@@ -100,7 +100,7 @@ describe('Template editor rules (FE-TPL-7)', () => {
 
   it('reads components back into the editor, and refuses parts it cannot show', () => {
     const v = value({
-      header: { type: 'text', text: 'Alert for {{1}}', example: 'Kutch' },
+      header: { type: 'text', text: 'Alert for {{1}}', example: 'Kutch', link: '' },
       body: 'Hello {{1}}',
       examples: ['Meena'],
       footer: 'SEWA',
@@ -123,11 +123,64 @@ describe('Template editor rules (FE-TPL-7)', () => {
     });
     expect(
       fromComponents([
-        { type: 'HEADER', format: 'IMAGE' },
+        { type: 'HEADER', format: 'DOCUMENT' },
         { type: 'BODY', text: 'x' },
       ]),
     ).toBeNull();
     expect(fromComponents([{ type: 'CAROUSEL' }])).toBeNull();
     expect(fromComponents('x')).toBeNull();
+  });
+
+  // covers: FE-TPL-8, AC-FE-TPL-3
+  it('an image or video header is sent as one https link in example.header_handle', () => {
+    const v = value({
+      header: {
+        type: 'image',
+        text: '',
+        example: '',
+        link: ' https://media.example.test/heat.jpg ',
+      },
+    });
+    const { components, paths } = toComponents(v);
+    expect(components[0]).toEqual({
+      type: 'HEADER',
+      format: 'IMAGE',
+      example: { header_handle: ['https://media.example.test/heat.jpg'] },
+    });
+    expect(paths[0]).toBe('header.link');
+    expect(
+      toComponents(
+        value({
+          header: {
+            type: 'video',
+            text: '',
+            example: '',
+            link: 'https://media.example.test/a.mp4',
+          },
+        }),
+      ).components[0],
+    ).toEqual({
+      type: 'HEADER',
+      format: 'VIDEO',
+      example: { header_handle: ['https://media.example.test/a.mp4'] },
+    });
+  });
+
+  it('reads an image header back into the editor', () => {
+    expect(
+      fromComponents([
+        {
+          type: 'HEADER',
+          format: 'IMAGE',
+          example: { header_handle: ['https://media.example.test/heat.jpg'] },
+        },
+        { type: 'BODY', text: 'x' },
+      ])?.header,
+    ).toEqual({
+      type: 'image',
+      text: '',
+      example: '',
+      link: 'https://media.example.test/heat.jpg',
+    });
   });
 });

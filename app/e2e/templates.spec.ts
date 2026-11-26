@@ -155,3 +155,58 @@ test('template editor: create with a variable, then edit an approved template', 
   expect(problems).toEqual([]);
   await expectNoSensitiveData();
 });
+
+// covers: FE-TPL-8, AC-FE-TPL-3
+test('template editor: an image header needs one https link, sent in header_handle', async ({
+  page,
+}) => {
+  const problems = collectConsoleProblems(page);
+  const expectNoSensitiveData = trackPrivacy(page);
+  const created: unknown[] = [];
+  page.on('request', (r) => {
+    if (
+      r.method() === 'POST' &&
+      /\/whatsapp-accounts\/[^/]+\/templates$/.test(new URL(r.url()).pathname)
+    ) {
+      created.push(r.postDataJSON());
+    }
+  });
+  await page.goto('/sign-in');
+  await page.getByLabel('Email').fill(EMAIL);
+  await page.getByLabel('Password').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page).toHaveURL(/\/campaigns$/);
+
+  await page
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'Templates' })
+    .click();
+  await page.getByRole('link', { name: 'New template' }).click();
+  await page.getByRole('combobox', { name: 'Account' }).click();
+  await page.getByRole('option', { name: 'Test account 01' }).click();
+  await page.getByRole('textbox', { name: 'Name' }).fill('test_template_image_e2e');
+  await page.getByRole('radio', { name: 'Image' }).check();
+  await expect(page.getByText(/Must be a direct link to the file/)).toBeVisible();
+  const link = page.getByRole('textbox', { name: 'Image link' });
+  await link.fill('http://media.example.test/heat.jpg');
+  await page.getByRole('textbox', { name: 'Body text' }).fill('Heat alert today.');
+  const submit = page.getByRole('button', { name: 'Submit for review' });
+  await submit.click();
+  await expect(page.getByText('The link must be a full https:// link.')).toBeVisible();
+  expect(created).toHaveLength(0);
+
+  await link.fill('https://media.example.test/heat.jpg');
+  await submit.click();
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'test_template_image_e2e' }),
+  ).toBeVisible();
+  expect(created).toHaveLength(1);
+  expect((created[0] as { components: unknown[] }).components[0]).toEqual({
+    type: 'HEADER',
+    format: 'IMAGE',
+    example: { header_handle: ['https://media.example.test/heat.jpg'] },
+  });
+
+  expect(problems).toEqual([]);
+  await expectNoSensitiveData();
+});

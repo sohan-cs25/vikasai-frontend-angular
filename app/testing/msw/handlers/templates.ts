@@ -148,6 +148,26 @@ export function startedSyncs(): number {
   return syncs.size;
 }
 
+/** B-2: a media header's `header_handle` must be an https link the backend can fetch. */
+function mediaLinkProblem(components: readonly Record<string, unknown>[]) {
+  const index = components.findIndex(
+    (c) => c['type'] === 'HEADER' && (c['format'] === 'IMAGE' || c['format'] === 'VIDEO'),
+  );
+  if (index < 0) return null;
+  const example = components[index]['example'] as { header_handle?: unknown[] } | undefined;
+  const link = example?.header_handle?.[0];
+  if (typeof link === 'string' && link.startsWith('https://')) return null;
+  return errorResponse(400, 'validation_error', 'The request is not valid.', {
+    details: [
+      {
+        field: `components.${index}.example.header_handle`,
+        code: 'invalid_media_reference',
+        message: 'The media link must be an https link.',
+      },
+    ],
+  });
+}
+
 export const templatesHandlers = [
   http.post<{ account: string }, never, TemplateSyncResponse | ErrorEnvelope>(
     apiPath('/whatsapp-accounts/:account/templates/sync'),
@@ -340,6 +360,8 @@ export const templatesHandlers = [
         return errorResponse(400, 'validation_error', 'Idempotency-Key is required.');
       }
       const body = await request.json();
+      const linkProblem = mediaLinkProblem(body.components as Record<string, unknown>[]);
+      if (linkProblem) return linkProblem;
       if (templates.some((t) => t.name === body.name && t.language === body.language)) {
         return errorResponse(
           409,
@@ -371,6 +393,8 @@ export const templatesHandlers = [
         return errorResponse(409, 'invalid_state_transition', `Template is ${template.status}.`);
       }
       const body = await request.json();
+      const linkProblem = mediaLinkProblem(body.components as Record<string, unknown>[]);
+      if (linkProblem) return linkProblem;
       const version = template.current_version?.version_no ?? 0;
       const updated: TemplateResponse = {
         ...template,

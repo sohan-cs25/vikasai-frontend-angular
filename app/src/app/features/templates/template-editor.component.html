@@ -80,7 +80,16 @@
           <mat-radio-group class="row" formControlName="type" aria-label="Header type">
             <mat-radio-button value="none">None</mat-radio-button>
             <mat-radio-button value="text">Text</mat-radio-button>
+            <mat-radio-button value="image">Image</mat-radio-button>
+            <mat-radio-button value="video">Video</mat-radio-button>
           </mat-radio-group>
+          @if (mediaKind(); as kind) {
+            <app-media-header-fields
+              [header]="form.controls.header"
+              [kind]="kind"
+              [showProblems]="submitted()"
+            />
+          }
           @if (form.controls.header.controls.type.value === 'text') {
             <mat-form-field appearance="outline">
               <mat-label>Header text</mat-label>
@@ -102,6 +111,11 @@
                 <mat-label>Example for {{ '{{' }}1{{ '}}' }} in the header</mat-label>
                 <input matInput formControlName="example" />
               </mat-form-field>
+              @if (!form.controls.header.controls.example.value.trim()) {
+                <p class="hint" role="status">
+                  Give an example for the header variable before submitting.
+                </p>
+              }
             }
           }
         </fieldset>
