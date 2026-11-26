@@ -5,8 +5,6 @@ import type { CampaignResponse } from '../../../src/app/api/generated/models/cam
 import type { CreateCampaignRequest } from '../../../src/app/api/generated/models/create-campaign-request';
 import type { ErrorEnvelope } from '../../../src/app/api/generated/models/error-envelope';
 import type { UpdateCampaignRequest } from '../../../src/app/api/generated/models/update-campaign-request';
-import type { TemplateListResponse } from '../../../src/app/api/generated/models/template-list-response';
-import type { TemplateResponse } from '../../../src/app/api/generated/models/template-response';
 import type { WhatsAppAccountListResponse } from '../../../src/app/api/generated/models/whats-app-account-list-response';
 import type { WhatsAppAccountResponse } from '../../../src/app/api/generated/models/whats-app-account-response';
 import {
@@ -14,10 +12,11 @@ import {
   fakeAccounts,
   fakeCampaign,
   fakeCampaigns,
-  fakeTemplate,
-  fakeTemplateVersion,
 } from '../../fixtures/campaigns';
 import { apiPath } from '../api';
+import { storedTemplates } from './templates';
+
+export { templatesHandler } from './templates';
 import { errorResponse } from '../errors';
 
 /**
@@ -75,27 +74,6 @@ export function accountsHandler(accounts: () => readonly WhatsAppAccountResponse
     const all = url.searchParams.get('include_disabled') === 'true';
     const listed = accounts().filter((a) => all || a.status !== 'disabled');
     return HttpResponse.json<WhatsAppAccountListResponse>(paged(listed, url));
-  });
-}
-
-/** `GET /templates`, filtered by account and `sendable`. */
-export function templatesHandler(
-  templates: () => readonly TemplateResponse[] = () => [fakeTemplate()],
-) {
-  return http.get(apiPath('/templates'), ({ request }) => {
-    const url = new URL(request.url);
-    const q = (k: string) => url.searchParams.get(k);
-    const search = q('q')?.toLowerCase();
-    const listed = templates().filter(
-      (t) =>
-        (!q('account_id') || t.account_id === q('account_id')) &&
-        (q('sendable') === null || String(t.sendable) === q('sendable')) &&
-        (!q('status') || t.status === q('status')) &&
-        (!q('category') || t.category === q('category')) &&
-        (!q('language') || t.language === q('language')) &&
-        (!search || t.name.toLowerCase().includes(search)),
-    );
-    return HttpResponse.json<TemplateListResponse>(paged(listed, url));
   });
 }
 
@@ -168,7 +146,7 @@ export const campaignItemHandlers = [
       if (campaign.status !== 'draft') return invalidTransition(campaign);
       const body = await request.json();
       const template = body.template_id
-        ? defaultTemplates().find((t) => t.id === body.template_id)
+        ? storedTemplates().find((t) => t.id === body.template_id)
         : undefined;
       const updated: CampaignResponse = {
         ...campaign,
@@ -209,56 +187,8 @@ export const campaignItemHandlers = [
   ),
 ];
 
-/** The default mocked templates: two sendable, one pending, one rejected (all fake). */
-export function defaultTemplates(): TemplateResponse[] {
-  return [
-    fakeTemplate({
-      current_version: fakeTemplateVersion([
-        {
-          type: 'HEADER',
-          format: 'IMAGE',
-          example: { header_handle: ['https://media.example.test/heat.jpg'] },
-        },
-        { type: 'BODY', text: 'Test body {{1}}' },
-      ]),
-    }),
-    fakeTemplate({
-      id: '00000000-0000-4000-8000-0000000000b2',
-      name: 'test_template_02',
-      language: 'en',
-      category: 'utility',
-      current_version: fakeTemplateVersion([
-        { type: 'HEADER', format: 'TEXT', text: 'Test header' },
-        { type: 'BODY', text: 'Test body' },
-      ]),
-    }),
-    fakeTemplate({
-      id: '00000000-0000-4000-8000-0000000000b5',
-      name: 'test_template_pending',
-      status: 'pending',
-      sendable: false,
-      current_version: fakeTemplateVersion([{ type: 'BODY', text: 'Pending body' }]),
-    }),
-    fakeTemplate({
-      id: '00000000-0000-4000-8000-0000000000b6',
-      name: 'test_template_rejected',
-      category: 'utility',
-      status: 'rejected',
-      sendable: false,
-      rejection_reason: 'Test rejection reason.',
-      current_version: fakeTemplateVersion([{ type: 'BODY', text: 'Rejected body' }]),
-    }),
-  ];
-}
-
-/** `GET /templates/{id}` and `GET /whatsapp-accounts/{id}` over the default fixtures. */
+/** `GET /whatsapp-accounts/{id}` over the default fixtures. */
 export const lookupHandlers = [
-  http.get<{ id: string }>(apiPath('/templates/:id'), ({ params }) => {
-    const template = defaultTemplates().find((t) => t.id === params.id);
-    return template
-      ? HttpResponse.json<TemplateResponse>(template)
-      : errorResponse(404, 'not_found', 'Template not found.');
-  }),
   http.get<{ id: string }>(apiPath('/whatsapp-accounts/:id'), ({ params }) => {
     const account = fakeAccounts().find((a) => a.id === params.id);
     return account
@@ -272,6 +202,5 @@ export const campaignsHandlers = [
   createCampaignHandler,
   ...campaignItemHandlers,
   accountsHandler(),
-  templatesHandler(defaultTemplates),
   ...lookupHandlers,
 ];

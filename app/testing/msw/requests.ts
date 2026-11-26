@@ -1,11 +1,13 @@
 /**
  * Request log for the mocked API (test-strategy.md §2), so tests can assert
- * "no request to …" and "exactly one request". It keeps only the method, path and
+ * "no request to …" and "exactly one request". It keeps only the method, host, path and
  * query string, in memory: never bodies or headers, which may hold tokens, passwords
  * or message parameters (constitution §4.6).
  */
 export interface LoggedRequest {
   readonly method: string;
+  /** The host, so a test can prove a host was not contacted (AC-FE-TPL-8). */
+  readonly host: string;
   readonly path: string;
   readonly search: string;
 }
@@ -20,7 +22,7 @@ const log: LoggedRequest[] = [];
 export function recordRequests(events: RequestEvents): void {
   events.on('request:start', ({ request }) => {
     const url = new URL(request.url);
-    log.push({ method: request.method, path: url.pathname, search: url.search });
+    log.push({ method: request.method, host: url.host, path: url.pathname, search: url.search });
   });
 }
 

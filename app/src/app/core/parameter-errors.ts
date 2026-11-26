@@ -10,6 +10,7 @@ export function placeholderName(field: string | null): string {
   const match = /^(header|body|buttons?)\.(.+)$/.exec(field ?? '');
   if (!match) return 'a placeholder';
   const [, section, key] = match;
+  if (key === 'link') return `the link in the ${section}`;
   if (section.startsWith('button')) {
     const index = Number(key);
     return Number.isInteger(index) ? `the link of button ${index + 1}` : 'a button link';
@@ -35,6 +36,8 @@ export function recipientErrorMessage(error: RecipientError): string {
       return `The value for ${placeholder} is too long.`;
     case 'unexpected_parameter':
       return `The template has no ${placeholder}.`;
+    case 'invalid_media_reference':
+      return 'Use a direct https link to the file (at most 2,000 characters).';
     default:
       return humanise(error.code);
   }

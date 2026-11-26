@@ -14,7 +14,7 @@ describe('mocked API request log', () => {
     });
   });
 
-  it('records each request through the generated client, with method, path and query only', async () => {
+  it('records each request through the generated client, with method, host, path and query only', async () => {
     const auth = TestBed.inject(AuthenticationService);
 
     const me = await firstValueFrom(auth.getCurrentUserApiV1AuthMeGet());
@@ -28,9 +28,9 @@ describe('mocked API request log', () => {
     expect(requestsTo('GET', '/api/v1/auth/me')).toHaveLength(1);
     expect(requestsTo('post', '/api/v1/auth/login')).toHaveLength(1);
     expect(requestsUnder('/api/v1/weather/')).toHaveLength(0);
-    // Nothing but method, path and query string is kept: no body, so no password.
+    // Nothing but method, host, path and query string is kept: no body, so no password.
     expect(JSON.stringify(requests())).not.toContain('fake-password-01');
-    expect(Object.keys(requests()[0]).sort()).toEqual(['method', 'path', 'search']);
+    expect(Object.keys(requests()[0]).sort()).toEqual(['host', 'method', 'path', 'search']);
   });
 
   it('starts empty after clearRequests()', () => {

@@ -1,7 +1,13 @@
 import { Injectable, inject } from '@angular/core';
-import type { Observable } from 'rxjs';
+import { type Observable, last, switchMap } from 'rxjs';
 
+import type { DeleteTemplateResponse } from '../../api/generated/models/delete-template-response';
+import type { PreviewResponse } from '../../api/generated/models/preview-response';
 import type { TemplateCategory } from '../../api/generated/models/template-category';
+import type { TemplateParameters } from '../../api/generated/models/template-parameters';
+import type { TemplateResponse } from '../../api/generated/models/template-response';
+import type { TemplateVersionListResponse } from '../../api/generated/models/template-version-list-response';
+import type { ValidateParametersResponse } from '../../api/generated/models/validate-parameters-response';
 import type { TemplateListResponse } from '../../api/generated/models/template-list-response';
 import type { TemplateStatus } from '../../api/generated/models/template-status';
 import type { TemplateSyncResponse } from '../../api/generated/models/template-sync-response';
@@ -10,6 +16,7 @@ import { TemplatesService } from '../../api/generated/services/templates.service
 import { WhatsAppAccountsService } from '../../api/generated/services/whats-app-accounts.service';
 import { MAX_PAGE_SIZE, allPages } from '../../core/all-pages';
 import { IdempotencyService, fingerprintOf } from '../../core/idempotency.service';
+import { pollWhile } from '../../core/polling';
 
 /** URL filter keys of the templates list (FE-TPL-1). */
 export const TEMPLATE_LIST_FILTERS = [
@@ -95,6 +102,62 @@ export class TemplatesData {
           context,
         ),
     );
+  }
+
+  /**
+   * Starts a sync and follows it every 5 seconds while the tab is visible until it is
+   * completed or failed (FE-TPL-4, FE-FND-18); emits the final state.
+   */
+  syncToEnd(accountId: string): Observable<TemplateSyncResponse> {
+    const isFinal = (sync: TemplateSyncResponse) =>
+      sync.status === 'completed' || sync.status === 'failed';
+    return this.startSync(accountId).pipe(
+      switchMap((started) =>
+        pollWhile(() => this.sync(accountId, started.id), isFinal, 5000).pipe(last()),
+      ),
+    );
+  }
+
+  template(templateId: string): Observable<TemplateResponse> {
+    return this.#templates.getTemplateApiV1TemplatesTemplateIdGet({ template_id: templateId });
+  }
+
+  /** Versions, newest first (FE-TPL-3). */
+  versions(templateId: string): Observable<TemplateVersionListResponse> {
+    return this.#templates.listVersionsApiV1TemplatesTemplateIdVersionsGet({
+      template_id: templateId,
+      page: 1,
+      page_size: MAX_PAGE_SIZE,
+    });
+  }
+
+  /** Parameter check (FE-TPL-6): typed errors, no side effects. */
+  validate(
+    templateId: string,
+    parameters: TemplateParameters,
+  ): Observable<ValidateParametersResponse> {
+    return this.#templates.validateTemplateParametersApiV1TemplatesTemplateIdValidateParametersPost(
+      {
+        template_id: templateId,
+        body: { parameters },
+      },
+    );
+  }
+
+  /** Approximate preview (FE-TPL-6), rendered locally by the backend. */
+  preview(templateId: string, parameters: TemplateParameters): Observable<PreviewResponse> {
+    return this.#templates.previewTemplateApiV1TemplatesTemplateIdPreviewPost({
+      template_id: templateId,
+      body: { parameters },
+    });
+  }
+
+  /** Delete one language or every language of the name (FE-TPL-10). */
+  remove(templateId: string, allLanguages: boolean): Observable<DeleteTemplateResponse> {
+    return this.#templates.deleteTemplateEndpointApiV1TemplatesTemplateIdDelete({
+      template_id: templateId,
+      all_languages: allLanguages,
+    });
   }
 
   sync(accountId: string, syncId: string): Observable<TemplateSyncResponse> {

@@ -16,5 +16,6 @@ export async function preloadPages(): Promise<void> {
     import('../src/app/features/notifications/executions-list.component'),
     import('../src/app/features/notifications/execution-page.component'),
     import('../src/app/features/templates/templates-list.component'),
+    import('../src/app/features/templates/template-page.component'),
   ]);
 }

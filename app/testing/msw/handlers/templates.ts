@@ -1,9 +1,108 @@
-import { http, HttpResponse } from 'msw';
+import { http, HttpResponse, type PathParams } from 'msw';
 
+import type { DeleteTemplateResponse } from '../../../src/app/api/generated/models/delete-template-response';
 import type { ErrorEnvelope } from '../../../src/app/api/generated/models/error-envelope';
+import type { PreviewResponse } from '../../../src/app/api/generated/models/preview-response';
+import type { TemplateListResponse } from '../../../src/app/api/generated/models/template-list-response';
+import type { TemplateParametersRequest } from '../../../src/app/api/generated/models/template-parameters-request';
+import type { TemplateResponse } from '../../../src/app/api/generated/models/template-response';
 import type { TemplateSyncResponse } from '../../../src/app/api/generated/models/template-sync-response';
+import type { TemplateVersionListResponse } from '../../../src/app/api/generated/models/template-version-list-response';
+import type { ValidateParametersResponse } from '../../../src/app/api/generated/models/validate-parameters-response';
+import { fakeTemplate, fakeTemplateVersion } from '../../fixtures/campaigns';
 import { apiPath } from '../api';
 import { errorResponse } from '../errors';
+
+/** The default mocked templates: two sendable, one pending, one rejected (all fake). */
+export function defaultTemplates(): TemplateResponse[] {
+  return [
+    fakeTemplate({
+      current_version: fakeTemplateVersion([
+        {
+          type: 'HEADER',
+          format: 'IMAGE',
+          example: { header_handle: ['https://media.example.test/heat.jpg'] },
+        },
+        { type: 'BODY', text: 'Test body {{1}}', example: { body_text: [['Test district']] } },
+        { type: 'FOOTER', text: 'SEWA' },
+      ]),
+    }),
+    fakeTemplate({
+      id: '00000000-0000-4000-8000-0000000000b2',
+      name: 'test_template_02',
+      language: 'en',
+      category: 'utility',
+      current_version: fakeTemplateVersion([
+        { type: 'HEADER', format: 'TEXT', text: 'Test header' },
+        { type: 'BODY', text: 'Test body' },
+      ]),
+    }),
+    fakeTemplate({
+      id: '00000000-0000-4000-8000-0000000000b5',
+      name: 'test_template_pending',
+      status: 'pending',
+      sendable: false,
+      current_version: fakeTemplateVersion([{ type: 'BODY', text: 'Pending body' }]),
+    }),
+    fakeTemplate({
+      id: '00000000-0000-4000-8000-0000000000b6',
+      name: 'test_template_rejected',
+      category: 'utility',
+      status: 'rejected',
+      sendable: false,
+      rejection_reason: 'Test rejection reason.',
+      current_version: fakeTemplateVersion([{ type: 'BODY', text: 'Rejected body' }]),
+    }),
+  ];
+}
+
+/** The mocked templates, kept between requests; `testing/setup.ts` resets them. */
+let templates: TemplateResponse[] = defaultTemplates();
+/** Templates that the backend would refuse to delete (`template_in_use`). */
+let inUse = new Set<string>();
+
+export function storedTemplates(): readonly TemplateResponse[] {
+  return templates;
+}
+
+export function seedTemplates(list: TemplateResponse[]): void {
+  templates = [...list];
+}
+
+export function markTemplateInUse(id: string): void {
+  inUse.add(id);
+}
+
+/** Serves one page of a list the way the API pages lists. */
+function paged<T>(items: readonly T[], url: URL) {
+  const page = Number(url.searchParams.get('page') ?? 1) || 1;
+  const pageSize = Number(url.searchParams.get('page_size') ?? 50) || 50;
+  return {
+    count: items.length,
+    page,
+    page_size: pageSize,
+    results: items.slice((page - 1) * pageSize, page * pageSize),
+  };
+}
+
+/** `GET /templates` with every filter the contract has. */
+export function templatesHandler(list: () => readonly TemplateResponse[] = storedTemplates) {
+  return http.get(apiPath('/templates'), ({ request }) => {
+    const url = new URL(request.url);
+    const q = (k: string) => url.searchParams.get(k);
+    const search = q('q')?.toLowerCase();
+    const listed = list().filter(
+      (t) =>
+        (!q('account_id') || t.account_id === q('account_id')) &&
+        (q('sendable') === null || String(t.sendable) === q('sendable')) &&
+        (!q('status') || t.status === q('status')) &&
+        (!q('category') || t.category === q('category')) &&
+        (!q('language') || t.language === q('language')) &&
+        (!search || t.name.toLowerCase().includes(search)),
+    );
+    return HttpResponse.json<TemplateListResponse>(paged(listed, url));
+  });
+}
 
 interface SyncParams {
   account: string;
@@ -25,6 +124,8 @@ export function resetSyncStore(): void {
   syncs = new Map();
   nextSync = 1;
   outcome = { status: 'completed', error_code: null };
+  templates = defaultTemplates();
+  inUse = new Set();
 }
 
 /** Makes the next syncs end as failed with the given code (tests). */
@@ -65,6 +166,14 @@ export const templatesHandlers = [
       if (!entry) return errorResponse(404, 'not_found', 'Sync not found.');
       entry.looks += 1;
       if (entry.looks >= 2 && entry.sync.status === 'running') {
+        if (outcome.status === 'completed') {
+          // WhatsApp's review results: pending templates of the account are now approved.
+          templates = templates.map((t) =>
+            t.account_id === params.account && t.status === 'pending'
+              ? { ...t, status: 'approved', sendable: true }
+              : t,
+          );
+        }
         entry.sync = {
           ...entry.sync,
           ...outcome,
@@ -76,6 +185,108 @@ export const templatesHandlers = [
         };
       }
       return HttpResponse.json<TemplateSyncResponse>(entry.sync);
+    },
+  ),
+  templatesHandler(),
+  http.get<{ id: string }, never, TemplateResponse | ErrorEnvelope>(
+    apiPath('/templates/:id'),
+    ({ params }) => {
+      const template = templates.find((t) => t.id === params.id);
+      return template
+        ? HttpResponse.json<TemplateResponse>(template)
+        : errorResponse(404, 'not_found', 'Template not found.');
+    },
+  ),
+  http.get<{ id: string }, never, TemplateVersionListResponse | ErrorEnvelope>(
+    apiPath('/templates/:id/versions'),
+    ({ params }) => {
+      const template = templates.find((t) => t.id === params.id);
+      if (!template) return errorResponse(404, 'not_found', 'Template not found.');
+      const current = template.current_version;
+      // The current version, and before it (when it is v2 or later) an older one the app
+      // cannot send, so the versions panel has something to show.
+      const results = current
+        ? [
+            current,
+            ...(current.version_no > 1
+              ? [
+                  {
+                    ...current,
+                    id: '00000000-0000-4000-8000-0000000000d0',
+                    version_no: current.version_no - 1,
+                    supported: false,
+                    created_at: '2026-10-01T09:00:00Z',
+                  },
+                ]
+              : []),
+          ]
+        : [];
+      return HttpResponse.json<TemplateVersionListResponse>({
+        count: results.length,
+        page: 1,
+        page_size: 100,
+        results,
+      });
+    },
+  ),
+  // Parameter check: every placeholder of the body needs a non-empty value (fake rule).
+  http.post<{ id: string }, TemplateParametersRequest, ValidateParametersResponse | ErrorEnvelope>(
+    apiPath('/templates/:id/validate-parameters'),
+    async ({ params, request }) => {
+      const template = templates.find((t) => t.id === params.id);
+      if (!template) return errorResponse(404, 'not_found', 'Template not found.');
+      const body = (await request.json()).parameters.body ?? {};
+      const errors = Object.entries(body)
+        .filter(([, value]) => !value.trim())
+        .map(([key]) => ({ code: 'empty_value', field: `body.${key}` }));
+      return HttpResponse.json<ValidateParametersResponse>({
+        valid: errors.length === 0,
+        errors,
+        parameter_spec: {},
+      });
+    },
+  ),
+  http.post<{ id: string }, TemplateParametersRequest, PreviewResponse | ErrorEnvelope>(
+    apiPath('/templates/:id/preview'),
+    async ({ params, request }) => {
+      const template = templates.find((t) => t.id === params.id);
+      if (!template) return errorResponse(404, 'not_found', 'Template not found.');
+      const values = (await request.json()).parameters.body ?? {};
+      const components = (template.current_version?.components ?? []) as {
+        type?: string;
+        text?: string;
+      }[];
+      const text = (type: string) => components.find((c) => c.type === type)?.text ?? '';
+      return HttpResponse.json<PreviewResponse>({
+        preview_only: true,
+        header: null,
+        body: text('BODY').replace(/\{\{(\w+)\}\}/g, (m, k: string) => values[k] ?? m),
+        footer: text('FOOTER') || null,
+        buttons: [],
+      });
+    },
+  ),
+  http.delete<PathParams<'id'>, never, DeleteTemplateResponse | ErrorEnvelope>(
+    apiPath('/templates/:id'),
+    ({ params, request }) => {
+      const template = templates.find((t) => t.id === params.id);
+      if (!template) return errorResponse(404, 'not_found', 'Template not found.');
+      if (inUse.has(template.id)) {
+        return errorResponse(
+          409,
+          'template_in_use',
+          'Template is used by a scheduled/running campaign or an active rule',
+        );
+      }
+      const all = new URL(request.url).searchParams.get('all_languages') === 'true';
+      const deleted = templates.filter((t) =>
+        all ? t.name === template.name : t.id === template.id,
+      );
+      templates = templates.filter((t) => !deleted.includes(t));
+      return HttpResponse.json<DeleteTemplateResponse>({
+        deleted: deleted.map((t) => t.id),
+        message: 'Deleted.',
+      });
     },
   ),
 ];

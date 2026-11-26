@@ -26,5 +26,11 @@ describe('Recipient row errors (FE-CMP-10)', () => {
       'The template has no {{3}} in the body.',
     );
     expect(recipientErrorMessage({ code: 'some_new_code', field: null })).toBe('Some new code');
+    expect(recipientErrorMessage({ code: 'invalid_media_reference', field: 'header.link' })).toBe(
+      'Use a direct https link to the file (at most 2,000 characters).',
+    );
+    expect(recipientErrorMessage({ code: 'missing_parameter', field: 'header.link' })).toBe(
+      'No value for the link in the header.',
+    );
   });
 });

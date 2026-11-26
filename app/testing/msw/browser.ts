@@ -4,6 +4,7 @@ import { setupWorker } from 'msw/browser';
 import { apiPath } from './api';
 
 import { handlers } from './handlers';
+import { requests } from './requests';
 import { recordRequests } from './requests';
 
 /**
@@ -23,8 +24,24 @@ function handleWorkerUpdateRejections(): void {
   };
 }
 
+/** A 1×1 transparent PNG for the fake media host of the mocked templates. */
+const PIXEL = Uint8Array.from(
+  atob(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+  ),
+  (c) => c.charCodeAt(0),
+);
+
+/**
+ * The mocked templates link their image headers to a fake host; the browser mock answers
+ * it so nothing real is contacted and e2e tests can count the requests (AC-FE-TPL-8).
+ */
+const mediaHandler = http.get('https://media.example.test/*', () =>
+  HttpResponse.arrayBuffer(PIXEL.buffer, { headers: { 'Content-Type': 'image/png' } }),
+);
+
 /** The mocked API in the browser: `npm start` and the e2e build (architecture.md §7). */
-export const worker = setupWorker(...handlers);
+export const worker = setupWorker(...handlers, mediaHandler);
 recordRequests(worker.events);
 
 /**
@@ -34,6 +51,8 @@ recordRequests(worker.events);
  */
 export interface MockApiHooks {
   failNextRequest(method: 'GET' | 'POST', path: `/${string}`): void;
+  /** How many requests reached a host since the page loaded (AC-FE-TPL-8). */
+  requestsToHost(host: string): number;
 }
 
 declare global {
@@ -47,6 +66,9 @@ function exposeTestHooks(): void {
     failNextRequest(method, path) {
       const handler = method === 'GET' ? http.get : http.post;
       worker.use(handler(apiPath(path), () => HttpResponse.error(), { once: true }));
+    },
+    requestsToHost(host) {
+      return requests().filter((r) => r.host === host).length;
     },
   };
 }
