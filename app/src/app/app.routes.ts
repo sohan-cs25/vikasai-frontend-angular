@@ -30,6 +30,11 @@ export const routes: Routes = [
             (m) => m.notificationsRoutes,
           ),
       }),
+      ...withPermission('templates.read', {
+        path: 'templates',
+        loadChildren: () =>
+          import('./features/templates/templates.routes').then((m) => m.templatesRoutes),
+      }),
       {
         path: '**',
         title: 'Page not found · VikasAI',

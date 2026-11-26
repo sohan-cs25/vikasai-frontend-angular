@@ -15,6 +15,7 @@ import {
   fakeCampaign,
   fakeCampaigns,
   fakeTemplate,
+  fakeTemplateVersion,
 } from '../../fixtures/campaigns';
 import { apiPath } from '../api';
 import { errorResponse } from '../errors';
@@ -83,12 +84,16 @@ export function templatesHandler(
 ) {
   return http.get(apiPath('/templates'), ({ request }) => {
     const url = new URL(request.url);
-    const account = url.searchParams.get('account_id');
-    const sendable = url.searchParams.get('sendable');
+    const q = (k: string) => url.searchParams.get(k);
+    const search = q('q')?.toLowerCase();
     const listed = templates().filter(
       (t) =>
-        (!account || t.account_id === account) &&
-        (sendable === null || String(t.sendable) === sendable),
+        (!q('account_id') || t.account_id === q('account_id')) &&
+        (q('sendable') === null || String(t.sendable) === q('sendable')) &&
+        (!q('status') || t.status === q('status')) &&
+        (!q('category') || t.category === q('category')) &&
+        (!q('language') || t.language === q('language')) &&
+        (!search || t.name.toLowerCase().includes(search)),
     );
     return HttpResponse.json<TemplateListResponse>(paged(listed, url));
   });
@@ -204,14 +209,44 @@ export const campaignItemHandlers = [
   ),
 ];
 
-function defaultTemplates(): TemplateResponse[] {
+/** The default mocked templates: two sendable, one pending, one rejected (all fake). */
+export function defaultTemplates(): TemplateResponse[] {
   return [
-    fakeTemplate(),
+    fakeTemplate({
+      current_version: fakeTemplateVersion([
+        {
+          type: 'HEADER',
+          format: 'IMAGE',
+          example: { header_handle: ['https://media.example.test/heat.jpg'] },
+        },
+        { type: 'BODY', text: 'Test body {{1}}' },
+      ]),
+    }),
     fakeTemplate({
       id: '00000000-0000-4000-8000-0000000000b2',
       name: 'test_template_02',
       language: 'en',
       category: 'utility',
+      current_version: fakeTemplateVersion([
+        { type: 'HEADER', format: 'TEXT', text: 'Test header' },
+        { type: 'BODY', text: 'Test body' },
+      ]),
+    }),
+    fakeTemplate({
+      id: '00000000-0000-4000-8000-0000000000b5',
+      name: 'test_template_pending',
+      status: 'pending',
+      sendable: false,
+      current_version: fakeTemplateVersion([{ type: 'BODY', text: 'Pending body' }]),
+    }),
+    fakeTemplate({
+      id: '00000000-0000-4000-8000-0000000000b6',
+      name: 'test_template_rejected',
+      category: 'utility',
+      status: 'rejected',
+      sendable: false,
+      rejection_reason: 'Test rejection reason.',
+      current_version: fakeTemplateVersion([{ type: 'BODY', text: 'Rejected body' }]),
     }),
   ];
 }

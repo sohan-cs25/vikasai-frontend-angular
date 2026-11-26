@@ -51,6 +51,21 @@ const LABELS = {
     audience: { label: 'Audience' },
     weather: { label: 'Weather alert' },
   },
+  // 05-templates FE-TPL-1 (the API's own words, but deleted_remote)
+  template_status: {
+    pending: { tone: 'info' },
+    approved: { tone: 'success' },
+    rejected: { tone: 'error' },
+    paused: { tone: 'warning' },
+    disabled: { tone: 'neutral' },
+    deleted_remote: { label: 'Removed on WhatsApp', tone: 'neutral' },
+    deleted: { tone: 'neutral' },
+  },
+  template_category: {
+    marketing: {},
+    utility: {},
+    authentication: {},
+  },
   // 03-notifications FE-NTF-13 (owner, 2026-11-26)
   execution_status: {
     evaluating: { label: 'Checking', tone: 'info' },

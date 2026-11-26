@@ -5,6 +5,7 @@ import { foundationHandlers } from './foundation';
 import { launchHandlers } from './launch';
 import { notificationsHandlers } from './notifications';
 import { recipientsHandlers } from './recipients';
+import { templatesHandlers } from './templates';
 
 /** Default handlers for every area; each feature task adds its own file here. */
 export const handlers = [
@@ -15,4 +16,5 @@ export const handlers = [
   ...deliveriesHandlers,
   ...notificationsHandlers,
   ...executionsHandlers,
+  ...templatesHandlers,
 ];

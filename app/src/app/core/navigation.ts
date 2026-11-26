@@ -38,6 +38,7 @@ export const APP_NAVIGATION: readonly NavSection[] = [
           },
         ],
       },
+      { label: 'Templates', link: '/templates', permission: 'templates.read' },
     ],
   },
 ];

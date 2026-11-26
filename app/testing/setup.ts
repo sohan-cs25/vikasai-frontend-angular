@@ -9,6 +9,7 @@ import { overridePreview } from './msw/handlers/launch';
 import { resetDeliveryStore } from './msw/handlers/deliveries';
 import { resetRuleStore } from './msw/handlers/notifications';
 import { executionPayloadVisible, resetExecutionStore } from './msw/handlers/executions';
+import { resetSyncStore } from './msw/handlers/templates';
 import { findSensitive } from './privacy';
 
 // Date and time tests run in a fixed zone that is not India (test-strategy.md §1).
@@ -28,6 +29,7 @@ afterEach(() => {
   resetRuleStore();
   resetExecutionStore();
   executionPayloadVisible(true);
+  resetSyncStore();
 });
 afterAll(() => server.close());
 

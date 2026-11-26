@@ -46,6 +46,22 @@ export function fakeAccounts(): WhatsAppAccountResponse[] {
   ];
 }
 
+/** A template version with the given 360dialog components (fake). */
+export function fakeTemplateVersion(
+  components: Record<string, unknown>[],
+): NonNullable<TemplateResponse['current_version']> {
+  return {
+    id: '00000000-0000-4000-8000-0000000000d1',
+    version_no: 1,
+    components,
+    content_hash: 'fake-hash-01',
+    parameter_format: 'positional',
+    provider_status_at_capture: 'APPROVED',
+    supported: true,
+    created_at: '2026-11-01T09:00:00Z',
+  };
+}
+
 export function fakeTemplate(overrides: Partial<TemplateResponse> = {}): TemplateResponse {
   return {
     id: FAKE_TEMPLATE_ID,

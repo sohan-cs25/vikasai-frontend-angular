@@ -6,6 +6,12 @@ import type { Page } from '@playwright/test';
  * Chromium logs "Failed to load resource" for the expected 401 of a session start
  * without a session (specs/api-usage.md §2); only that one is ignored.
  *
+ * Firefox also logs "downloadable font: download failed … status=2152398850" when a page
+ * change aborts a download of one of the app's own font files (NS_BINDING_ABORTED, for
+ * example the symbols part of Noto Sans Gujarati that ●, ✔ or ⚠ pull in). That is the
+ * browser cancelling a request, not app output; only that exact case is ignored, so a
+ * font that really fails to load (any other status) still fails the journey.
+ *
  * A journey that makes a request fail on purpose (journey 4: no response) names its path
  * in `expectedNetworkFailures`; the browser's own log of that failure is then ignored,
  * for that path only.
@@ -28,10 +34,17 @@ export function collectConsoleProblems(
         text.includes('A ServiceWorker passed an Error Response');
       return chromium || firefox;
     });
+  const isAbortedOwnFont = (text: string): boolean =>
+    text.includes('downloadable font: download failed') &&
+    text.includes('status=2152398850') &&
+    /source: https?:\/\/localhost:\d+\/media\/noto-sans-[a-z-]+-\d+-normal-[A-Z0-9]+\.woff2/.test(
+      text,
+    );
   page.on('console', (message) => {
     if (message.type() !== 'error' && message.type() !== 'warning') return;
     const source = message.location().url;
     if (isExpectedFailure(message.text(), source)) return;
+    if (isAbortedOwnFont(message.text())) return;
     const expectedNoSession =
       message
         .text()
