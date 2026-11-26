@@ -20,7 +20,11 @@ import { preloadPages } from '../../../../testing/preload';
 import { renderWithApp } from '../../../../testing/render';
 import { AppComponent } from '../../app.component';
 import { routes } from '../../app.routes';
-import { NAME_REUSE_WARNING } from './delete-template.dialog';
+import {
+  IN_USE_HEADLINE,
+  NAME_REUSE_WARNING,
+  WEATHER_ADVISORY_IN_USE,
+} from './delete-template.dialog';
 import { REVIEW_EXPLAINED, UNSUPPORTED_VERSION } from './template-page.component';
 
 const IMAGE = '00000000-0000-4000-8000-0000000000b1';
@@ -141,7 +145,43 @@ describe('Template page (FE-TPL-3)', () => {
       expect(await screen.findByText('These values can be sent.')).toBeTruthy();
       const previews = document.querySelectorAll('app-whatsapp-preview');
       expect(previews[1]?.textContent).toContain('Test body કચ્છ');
+      // The whole rendered message (B-6): footer, and the image header waiting for a click.
+      expect(previews[1]?.textContent).toContain('SEWA');
+      expect(
+        within(previews[1] as HTMLElement).getByRole('button', { name: 'Show preview' }),
+      ).toBeTruthy();
       expect(requestsTo('POST', `/api/v1/templates/${IMAGE}/preview`)).toHaveLength(1);
+    });
+
+    it('the approximate preview shows the text header and the buttons', async () => {
+      seedTemplates([
+        fakeTemplate({
+          current_version: fakeTemplateVersion([
+            { type: 'HEADER', format: 'TEXT', text: 'Alert for {{1}}' },
+            { type: 'BODY', text: 'Hello {{1}}' },
+            {
+              type: 'BUTTONS',
+              buttons: [
+                { type: 'QUICK_REPLY', text: 'Got it' },
+                { type: 'PHONE_NUMBER', text: 'Call us', phone_number: '+15550100001' },
+              ],
+            },
+          ]),
+        }),
+      ]);
+      await open(IMAGE);
+      fireEvent.input(await screen.findByRole('textbox', { name: '{{1}} in the body' }), {
+        target: { value: 'Test Member' },
+      });
+      fireEvent.input(screen.getByRole('textbox', { name: '{{1}} in the header' }), {
+        target: { value: 'Test district' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Check' }));
+      await screen.findByText('These values can be sent.');
+      const approximate = document.querySelectorAll('app-whatsapp-preview')[1] as HTMLElement;
+      expect(approximate.textContent).toContain('Hello Test Member');
+      expect(approximate.textContent).toContain('Got it');
+      expect(approximate.textContent).toContain('Call us');
     });
   });
 
@@ -177,18 +217,55 @@ describe('Template page (FE-TPL-3)', () => {
     });
 
     // covers: AC-FE-TPL-6
-    it('a template in use is refused with the template_in_use message and stays', async () => {
-      markTemplateInUse(IMAGE);
+    it('a template used by a scheduled campaign is refused, says so, and stays', async () => {
+      markTemplateInUse(IMAGE, ['campaign']);
+      await open(IMAGE);
+      fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+      const dialog = await screen.findByRole('dialog');
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Delete template' }));
+      expect(await within(dialog).findByText(IN_USE_HEADLINE, { exact: false })).toBeTruthy();
+      expect(dialog.textContent).toContain(
+        '1 scheduled, running or paused campaign uses this template',
+      );
+      expect(within(dialog).queryByRole('link', { name: 'Open Weather setup' })).toBeNull();
+      expect(storedTemplates().some((t) => t.id === IMAGE)).toBe(true);
+    });
+
+    // covers: AC-FE-TPL-9
+    it('a template used by a weather advisory shows the advisory message with a link, and stays', async () => {
+      markTemplateInUse(IMAGE, ['campaign', 'weather_advisory']);
       await open(IMAGE);
       fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
       const dialog = await screen.findByRole('dialog');
       fireEvent.click(within(dialog).getByRole('button', { name: 'Delete template' }));
       expect(
-        await within(dialog).findByText(
-          /This template is used by a running or scheduled campaign, an enabled rule or a weather advisory\./,
-        ),
+        await within(dialog).findByText(new RegExp(WEATHER_ADVISORY_IN_USE.slice(0, 40))),
       ).toBeTruthy();
+      expect(
+        within(dialog).getByRole('link', { name: 'Open Weather setup' }).getAttribute('href'),
+      ).toBe('/weather/setup/advisories');
+      // In the backend's order: campaigns first, then the advisory.
+      const items = within(dialog)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent ?? '');
+      expect(items[0]).toContain('campaign');
+      expect(items[1]).toContain('weather advisory');
       expect(storedTemplates().some((t) => t.id === IMAGE)).toBe(true);
+    });
+
+    it('without weather.read the advisory message has no link', async () => {
+      markTemplateInUse(IMAGE, ['weather_advisory']);
+      await open(
+        IMAGE,
+        ALL_PERMISSION_CODES.filter((c) => !c.startsWith('weather.')),
+      );
+      fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+      const dialog = await screen.findByRole('dialog');
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Delete template' }));
+      expect(
+        await within(dialog).findByText(new RegExp(WEATHER_ADVISORY_IN_USE.slice(0, 40))),
+      ).toBeTruthy();
+      expect(within(dialog).queryByRole('link', { name: 'Open Weather setup' })).toBeNull();
     });
   });
 

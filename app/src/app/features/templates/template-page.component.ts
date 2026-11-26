@@ -16,6 +16,7 @@ import { CanDirective } from '../../core/can.directive';
 import { formatDateTime, languageName } from '../../core/formatters';
 import { labelFor } from '../../core/labels';
 import { recipientErrorMessage } from '../../core/parameter-errors';
+import { renderedToPreview } from '../../core/rendered-preview';
 import { PermissionService } from '../../core/permission.service';
 import {
   componentsToPreview,
@@ -174,8 +175,7 @@ export function notSendableReason(template: TemplateResponse): string | null {
               </p>
               <app-whatsapp-preview [message]="okPreview()!" label="Approximate preview" />
               <p class="hint">
-                Approximate preview: header and buttons are shown once the backend describes them
-                (B-6).
+                Approximate preview, made by the app; WhatsApp may show it slightly differently.
               </p>
             }
             @case ('problems') {
@@ -436,11 +436,7 @@ export class TemplatePageComponent {
       const preview = await firstValueFrom(
         this.#data.preview(t.id, parameters as TemplateParameters),
       );
-      // Header and buttons of the preview are untyped until B-6: body and footer only.
-      this.checkResult.set({
-        kind: 'ok',
-        preview: { header: null, body: preview.body, footer: preview.footer, buttons: [] },
-      });
+      this.checkResult.set({ kind: 'ok', preview: renderedToPreview(preview) });
     } catch (failure) {
       this.checkError.set(asApiError(failure));
     } finally {

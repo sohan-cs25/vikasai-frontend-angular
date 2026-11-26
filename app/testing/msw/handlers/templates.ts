@@ -58,8 +58,9 @@ export function defaultTemplates(): TemplateResponse[] {
 
 /** The mocked templates, kept between requests; `testing/setup.ts` resets them. */
 let templates: TemplateResponse[] = defaultTemplates();
-/** Templates that the backend would refuse to delete (`template_in_use`). */
-let inUse = new Set<string>();
+/** Templates that the backend would refuse to delete, and what uses them (B-7). */
+type InUseKind = 'campaign' | 'notification_rule' | 'weather_advisory';
+let inUse = new Map<string, InUseKind[]>();
 
 export function storedTemplates(): readonly TemplateResponse[] {
   return templates;
@@ -69,9 +70,15 @@ export function seedTemplates(list: TemplateResponse[]): void {
   templates = [...list];
 }
 
-export function markTemplateInUse(id: string): void {
-  inUse.add(id);
+export function markTemplateInUse(id: string, kinds: InUseKind[] = ['campaign']): void {
+  inUse.set(id, kinds);
 }
+
+const IN_USE_MESSAGES: Readonly<Record<InUseKind, string>> = {
+  campaign: '1 scheduled, running or paused campaign uses this template',
+  notification_rule: '1 enabled notification rule uses this template',
+  weather_advisory: '1 enabled weather advisory uses this template',
+};
 
 /** Serves one page of a list the way the API pages lists. */
 function paged<T>(items: readonly T[], url: URL) {
@@ -125,7 +132,7 @@ export function resetSyncStore(): void {
   nextSync = 1;
   outcome = { status: 'completed', error_code: null };
   templates = defaultTemplates();
-  inUse = new Set();
+  inUse = new Map();
 }
 
 /** Makes the next syncs end as failed with the given code (tests). */
@@ -259,15 +266,34 @@ export const templatesHandlers = [
       const values = (await request.json()).parameters.body ?? {};
       const components = (template.current_version?.components ?? []) as {
         type?: string;
+        format?: string;
         text?: string;
+        example?: { header_handle?: string[] };
+        buttons?: { type?: string; text?: string; url?: string; phone_number?: string }[];
       }[];
-      const text = (type: string) => components.find((c) => c.type === type)?.text ?? '';
+      const find = (type: string) => components.find((c) => c.type === type);
+      const fill = (text: string) =>
+        text.replace(/\{\{(\w+)\}\}/g, (m, k: string) => values[k] ?? m);
+      const header = find('HEADER');
+      const format = (header?.format ?? 'TEXT').toLowerCase();
       return HttpResponse.json<PreviewResponse>({
         preview_only: true,
-        header: null,
-        body: text('BODY').replace(/\{\{(\w+)\}\}/g, (m, k: string) => values[k] ?? m),
-        footer: text('FOOTER') || null,
-        buttons: [],
+        header: !header
+          ? null
+          : format === 'text'
+            ? { type: 'text', text: fill(header.text ?? '') }
+            : {
+                type: format as 'image' | 'video' | 'document',
+                link: header.example?.header_handle?.[0] ?? '',
+              },
+        body: fill(find('BODY')?.text ?? ''),
+        footer: find('FOOTER')?.text ?? null,
+        buttons: (find('BUTTONS')?.buttons ?? []).map((b) => ({
+          type: (b.type ?? '').toLowerCase() as 'quick_reply' | 'url' | 'phone_number',
+          text: b.text ?? '',
+          ...(b.url ? { url: b.url } : {}),
+          ...(b.phone_number ? { phone_number: b.phone_number } : {}),
+        })),
       });
     },
   ),
@@ -276,11 +302,19 @@ export const templatesHandlers = [
     ({ params, request }) => {
       const template = templates.find((t) => t.id === params.id);
       if (!template) return errorResponse(404, 'not_found', 'Template not found.');
-      if (inUse.has(template.id)) {
+      const kinds = inUse.get(template.id);
+      if (kinds) {
+        // Contract 0.3.3 (B-7): one detail per kind, in this order, no `field`.
+        const order: InUseKind[] = ['campaign', 'notification_rule', 'weather_advisory'];
         return errorResponse(
           409,
           'template_in_use',
-          'Template is used by a scheduled/running campaign or an active rule',
+          'Template is used by a scheduled/running campaign, an enabled rule or an enabled weather advisory',
+          {
+            details: order
+              .filter((k) => kinds.includes(k))
+              .map((code) => ({ code, message: IN_USE_MESSAGES[code] })),
+          },
         );
       }
       const all = new URL(request.url).searchParams.get('all_languages') === 'true';
