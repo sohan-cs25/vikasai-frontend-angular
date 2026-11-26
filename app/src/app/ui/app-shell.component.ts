@@ -16,6 +16,7 @@ import { NAVIGATION, type NavItem, type NavSection } from '../core/navigation';
 import { PermissionService } from '../core/permission.service';
 import { SessionService } from '../core/session.service';
 import { NoticeAreaComponent } from './notice-area.component';
+import { PageHeadingService } from './page-heading.service';
 
 /** The page heading: the deepest `data.heading` of the active route. */
 function headingOf(root: ActivatedRouteSnapshot): string {
@@ -122,13 +123,16 @@ export class AppShellComponent {
       .filter((section) => section.items.length > 0);
   });
 
-  readonly heading = toSignal(
+  readonly #routeHeading = toSignal(
     this.#router.events.pipe(
       filter((event) => event instanceof NavigationEnd),
       map(() => headingOf(this.#router.routerState.snapshot.root)),
     ),
     { initialValue: headingOf(this.#router.routerState.snapshot.root) },
   );
+  readonly #pageHeading = inject(PageHeadingService);
+  /** The page's own heading (a campaign's name) or the route's. */
+  readonly heading = computed(() => this.#pageHeading.override() ?? this.#routeHeading());
 
   signOut(): void {
     void this.#session.signOut();

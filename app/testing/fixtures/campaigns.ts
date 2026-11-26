@@ -151,3 +151,24 @@ export function fakeCampaigns(): CampaignResponse[] {
     }),
   ];
 }
+
+export const FAKE_PAGE_CAMPAIGN_ID = '00000000-0000-4000-8000-0000000000e1';
+
+/** One campaign in the given status, with the timestamps that status implies. */
+export function fakeCampaignIn(
+  status: CampaignResponse['status'],
+  overrides: Partial<CampaignResponse> = {},
+): CampaignResponse {
+  const started = !['draft', 'scheduled'].includes(status);
+  const finished = ['completed', 'cancelled', 'failed'].includes(status);
+  return fakeCampaign({
+    id: FAKE_PAGE_CAMPAIGN_ID,
+    name: `Test campaign – ${status}`,
+    status,
+    scheduled_at: status === 'scheduled' ? '2026-11-18T03:30:00Z' : null,
+    schedule_timezone: status === 'scheduled' ? 'Asia/Kolkata' : null,
+    started_at: started ? '2026-11-17T10:05:00Z' : null,
+    completed_at: finished ? '2026-11-17T11:00:00Z' : null,
+    ...overrides,
+  });
+}

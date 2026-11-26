@@ -99,3 +99,15 @@ export function truncateGraphemes(text: string, max: number): { text: string; tr
     truncated: true,
   };
 }
+
+const languageNames = new Intl.DisplayNames(['en'], { type: 'language', fallback: 'code' });
+
+/** "gu" → "Gujarati", "en_US" → "American English"; an unknown code is shown as given. */
+export function languageName(code: string | null | undefined): string {
+  if (!code) return '';
+  try {
+    return languageNames.of(code.replace(/_/g, '-')) ?? code;
+  } catch {
+    return code;
+  }
+}

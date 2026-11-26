@@ -2,7 +2,7 @@ import type { Routes } from '@angular/router';
 
 import { withPermission } from '../../core/permission.guard';
 
-/** `/campaigns` (FE-CMP-1) and `/campaigns/new` (FE-CMP-3); the campaign page is T-202. */
+/** `/campaigns` (FE-CMP-1), `/campaigns/new` (FE-CMP-3) and `/campaigns/:id` (FE-CMP-5). */
 export const campaignsRoutes: Routes = [
   {
     path: '',
@@ -17,4 +17,11 @@ export const campaignsRoutes: Routes = [
     data: { heading: 'New campaign' },
     loadComponent: () => import('./new-campaign.component').then((m) => m.NewCampaignComponent),
   }),
+  {
+    // The page replaces this heading with the campaign's name once it has loaded.
+    path: ':id',
+    title: 'Campaign · VikasAI',
+    data: { heading: 'Campaign' },
+    loadComponent: () => import('./campaign-page.component').then((m) => m.CampaignPageComponent),
+  },
 ];

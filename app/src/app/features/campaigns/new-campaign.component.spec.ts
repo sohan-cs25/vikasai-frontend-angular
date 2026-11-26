@@ -25,6 +25,7 @@ import { accountsHandler, templatesHandler } from '../../../../testing/msw/handl
 import { refreshSucceeds } from '../../../../testing/msw/handlers/foundation';
 import { server } from '../../../../testing/msw/node';
 import { requestsTo } from '../../../../testing/msw/requests';
+import { preloadCampaignPages } from '../../../../testing/preload';
 import { renderWithApp } from '../../../../testing/render';
 import type { CreateCampaignRequest } from '../../api/generated/models/create-campaign-request';
 import { AppComponent } from '../../app.component';
@@ -98,6 +99,8 @@ function typeName(value: string): void {
 }
 
 describe('New campaign page (FE-CMP-3)', () => {
+  beforeAll(() => preloadCampaignPages(), 30_000);
+
   // covers: AC-FE-CMP-13
   it('opens as a page under the shell; Back and Cancel return to the list', async () => {
     const path = await openNew();

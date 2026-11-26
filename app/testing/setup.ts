@@ -3,6 +3,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, vi } from 'vitest';
 
 import { server } from './msw/node';
 import { clearRequests } from './msw/requests';
+import { resetCampaignStore } from './msw/handlers/campaigns';
 import { findSensitive } from './privacy';
 
 // Date and time tests run in a fixed zone that is not India (test-strategy.md §1).
@@ -15,6 +16,7 @@ beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
 afterEach(() => {
   server.resetHandlers();
   clearRequests();
+  resetCampaignStore();
 });
 afterAll(() => server.close());
 

@@ -1,42 +1,21 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatInputModule } from '@angular/material/input';
-import { MatSelectModule } from '@angular/material/select';
 import { Router, RouterLink } from '@angular/router';
-import {
-  catchError,
-  distinctUntilChanged,
-  firstValueFrom,
-  map,
-  of,
-  startWith,
-  switchMap,
-} from 'rxjs';
+import { firstValueFrom } from 'rxjs';
 
-import type { TemplateResponse } from '../../api/generated/models/template-response';
-import type { WhatsAppAccountResponse } from '../../api/generated/models/whats-app-account-response';
-import { isApiError, asApiError, type ApiError } from '../../core/api-error';
+import { isApiError } from '../../core/api-error';
 import { messageFor } from '../../core/error-messages';
 import { applyServerErrors } from '../../core/form-errors';
-import { humanise } from '../../core/labels';
 import { UNSAVED_RESTORED_NOTICE, UnsavedInputService } from '../../core/unsaved-input.service';
 import { ErrorSummaryComponent } from '../../ui/error-summary.component';
-import { ScreenStateComponent, type ScreenStatus } from '../../ui/screen-state.component';
-import { CAMPAIGN_NAME_MAX, campaignForm } from './campaign.form';
+import { ScreenStateComponent } from '../../ui/screen-state.component';
+import { CampaignFieldsComponent } from './campaign-fields.component';
+import { CampaignPickers } from './campaign-pickers';
+import { campaignForm } from './campaign.form';
 import { CampaignsData } from './campaigns.data';
 
-type Load<T> =
-  | { readonly kind: 'loading' }
-  | { readonly kind: 'ready'; readonly items: readonly T[] }
-  | { readonly kind: 'error'; readonly error: ApiError };
-
-/** "solar_pump_offer · gu · Marketing": name, language and category (FE-TPL-11). */
-export function templateOptionLabel(template: TemplateResponse): string {
-  return `${template.name} · ${template.language} · ${humanise(template.category)}`;
-}
+export { templateOptionLabel } from './campaign-pickers';
 
 /**
  * New campaign page (FE-CMP-3): name, an active WhatsApp account and a sendable template
@@ -50,9 +29,7 @@ export function templateOptionLabel(template: TemplateResponse): string {
     ReactiveFormsModule,
     RouterLink,
     MatButtonModule,
-    MatFormFieldModule,
-    MatInputModule,
-    MatSelectModule,
+    CampaignFieldsComponent,
     ErrorSummaryComponent,
     ScreenStateComponent,
   ],
@@ -64,60 +41,15 @@ export function templateOptionLabel(template: TemplateResponse): string {
     }
 
     <app-screen-state
-      [status]="screenStatus()"
+      [status]="pickers.accountsStatus()"
       loadingText="Loading WhatsApp accounts…"
       emptyText="There is no active WhatsApp account to send from. Ask an administrator to add or enable one."
       errorText="Could not load WhatsApp accounts."
-      [error]="accountsError()"
-      (retry)="reloadAccounts()"
+      [error]="pickers.accountsError()"
+      (retry)="pickers.reloadAccounts()"
     >
       <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
-        <mat-form-field appearance="outline">
-          <mat-label>Name</mat-label>
-          <input matInput formControlName="name" [maxlength]="nameMax" />
-          @if (form.controls.name.hasError('required')) {
-            <mat-error>Enter a name.</mat-error>
-          } @else if (form.controls.name.hasError('server')) {
-            <mat-error>{{ form.controls.name.getError('server') }}</mat-error>
-          }
-        </mat-form-field>
-
-        <mat-form-field appearance="outline">
-          <mat-label>WhatsApp account</mat-label>
-          <mat-select formControlName="account_id">
-            @for (account of accounts(); track account.id) {
-              <mat-option [value]="account.id">{{ account.name }}</mat-option>
-            }
-          </mat-select>
-          @if (form.controls.account_id.hasError('required')) {
-            <mat-error>Choose a WhatsApp account.</mat-error>
-          } @else if (form.controls.account_id.hasError('server')) {
-            <mat-error>{{ form.controls.account_id.getError('server') }}</mat-error>
-          }
-        </mat-form-field>
-
-        <mat-form-field appearance="outline">
-          <mat-label>Template</mat-label>
-          <mat-select formControlName="template_id">
-            @for (template of templates(); track template.id) {
-              <mat-option [value]="template.id">{{ optionLabel(template) }}</mat-option>
-            }
-          </mat-select>
-          @if (templateHint(); as hint) {
-            <mat-hint>{{ hint }}</mat-hint>
-          }
-          @if (form.controls.template_id.hasError('required')) {
-            <mat-error>Choose a template.</mat-error>
-          } @else if (form.controls.template_id.hasError('server')) {
-            <mat-error>{{ form.controls.template_id.getError('server') }}</mat-error>
-          }
-        </mat-form-field>
-        @if (templatesFailed()) {
-          <div class="templates-failed" role="alert">
-            <span><span aria-hidden="true">⚠</span> Could not load templates.</span>
-            <button mat-button type="button" (click)="reloadTemplates()">Try again</button>
-          </div>
-        }
+        <app-campaign-fields [form]="form" [pickers]="pickers" />
 
         <app-error-summary [messages]="summary()" />
 
@@ -142,12 +74,6 @@ export function templateOptionLabel(template: TemplateResponse): string {
       gap: var(--app-space-2);
       max-width: 560px;
     }
-    .templates-failed {
-      display: flex;
-      align-items: center;
-      gap: var(--app-space-2);
-      color: var(--app-color-error);
-    }
     .actions {
       display: flex;
       gap: var(--app-space-2);
@@ -161,68 +87,10 @@ export class NewCampaignComponent {
   readonly form = campaignForm();
   readonly restored = inject(UnsavedInputService).register('new-campaign', this.form);
   readonly restoredNotice = UNSAVED_RESTORED_NOTICE;
-  readonly nameMax = CAMPAIGN_NAME_MAX;
+  readonly pickers = new CampaignPickers(this.form);
 
   readonly submitting = signal(false);
   readonly summary = signal<readonly string[]>([]);
-
-  readonly #accountsReload = signal(0);
-  readonly #accounts = signal<Load<WhatsAppAccountResponse>>({ kind: 'loading' });
-  readonly accounts = computed(() => {
-    const load = this.#accounts();
-    return load.kind === 'ready' ? load.items : [];
-  });
-  readonly accountsError = computed(() => {
-    const load = this.#accounts();
-    return load.kind === 'error' ? load.error : null;
-  });
-  readonly screenStatus = computed<ScreenStatus>(() => {
-    const load = this.#accounts();
-    if (load.kind === 'loading') return 'loading';
-    if (load.kind === 'error') return load.error.status === 403 ? 'forbidden' : 'error';
-    return load.items.length === 0 ? 'empty' : 'ready';
-  });
-
-  readonly #templatesReload = signal(0);
-  readonly #accountId = toSignal(
-    this.form.controls.account_id.valueChanges.pipe(
-      startWith(this.form.controls.account_id.value),
-      distinctUntilChanged(),
-    ),
-    { requireSync: true },
-  );
-  readonly #templates = signal<Load<TemplateResponse> | null>(null);
-  readonly templates = computed(() => {
-    const load = this.#templates();
-    return load?.kind === 'ready' ? load.items : [];
-  });
-  readonly templatesFailed = computed(() => this.#templates()?.kind === 'error');
-  readonly templateHint = computed(() => {
-    const load = this.#templates();
-    if (!this.#accountId() || load === null) return 'Choose a WhatsApp account first.';
-    if (load.kind === 'loading') return 'Loading templates…';
-    if (load.kind === 'ready' && load.items.length === 0) {
-      return 'This account has no templates approved for sending.';
-    }
-    return null;
-  });
-
-  constructor() {
-    this.#watchAccounts();
-    this.#watchTemplates();
-  }
-
-  optionLabel(template: TemplateResponse): string {
-    return templateOptionLabel(template);
-  }
-
-  reloadAccounts(): void {
-    this.#accountsReload.update((n) => n + 1);
-  }
-
-  reloadTemplates(): void {
-    this.#templatesReload.update((n) => n + 1);
-  }
 
   async submit(): Promise<void> {
     if (this.submitting()) return;
@@ -256,52 +124,5 @@ export class NewCampaignComponent {
     this.summary.set(
       error.details.length === 0 ? [messageFor(error, { item: 'campaign' })] : unplaced,
     );
-  }
-
-  #watchAccounts(): void {
-    toObservable(this.#accountsReload)
-      .pipe(
-        switchMap(() =>
-          this.#data.activeAccounts().pipe(
-            map((items): Load<WhatsAppAccountResponse> => ({ kind: 'ready', items })),
-            catchError((error: unknown) =>
-              of<Load<WhatsAppAccountResponse>>({ kind: 'error', error: asApiError(error) }),
-            ),
-            startWith<Load<WhatsAppAccountResponse>>({ kind: 'loading' }),
-          ),
-        ),
-        takeUntilDestroyed(),
-      )
-      .subscribe((load) => this.#accounts.set(load));
-  }
-
-  /**
-   * Templates follow the chosen account. A template chosen earlier (or restored after a
-   * session end) stays only if the new account still offers it.
-   */
-  #watchTemplates(): void {
-    const template = this.form.controls.template_id;
-    toObservable(computed(() => ({ account: this.#accountId(), n: this.#templatesReload() })))
-      .pipe(
-        switchMap(({ account }) => {
-          if (!account) return of(null);
-          return this.#data.sendableTemplates(account).pipe(
-            map((items): Load<TemplateResponse> => ({ kind: 'ready', items })),
-            catchError((error: unknown) =>
-              of<Load<TemplateResponse>>({ kind: 'error', error: asApiError(error) }),
-            ),
-            startWith<Load<TemplateResponse>>({ kind: 'loading' }),
-          );
-        }),
-        takeUntilDestroyed(),
-      )
-      .subscribe((load) => {
-        this.#templates.set(load);
-        if (load?.kind === 'loading') return;
-        const offered = load?.kind === 'ready' ? load.items : [];
-        if (template.value && !offered.some((t) => t.id === template.value)) {
-          template.setValue('');
-        }
-      });
   }
 }

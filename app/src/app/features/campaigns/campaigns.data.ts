@@ -6,6 +6,7 @@ import type { CampaignResponse } from '../../api/generated/models/campaign-respo
 import type { CampaignStatus } from '../../api/generated/models/campaign-status';
 import type { CreateCampaignRequest } from '../../api/generated/models/create-campaign-request';
 import type { TemplateResponse } from '../../api/generated/models/template-response';
+import type { UpdateCampaignRequest } from '../../api/generated/models/update-campaign-request';
 import type { WhatsAppAccountResponse } from '../../api/generated/models/whats-app-account-response';
 import { CampaignsService } from '../../api/generated/services/campaigns.service';
 import { TemplatesService } from '../../api/generated/services/templates.service';
@@ -67,6 +68,8 @@ export function localDayBoundary(day: string, edge: 'start' | 'end'): string | n
   return Number.isNaN(instant.getTime()) ? null : instant.toISOString();
 }
 
+export type CampaignAction = 'unschedule' | 'cancel' | 'pause' | 'resume';
+
 /** A running campaign is re-fetched every 5 seconds (FE-FND-18). */
 export function isRunning(campaign: CampaignResponse): boolean {
   return campaign.status === 'processing';
@@ -105,6 +108,48 @@ export class CampaignsData {
 
   create(body: CreateCampaignRequest): Observable<CampaignResponse> {
     return this.#campaigns.createCampaignApiV1CampaignsPost({ body });
+  }
+
+  get(campaignId: string): Observable<CampaignResponse> {
+    return this.#campaigns.getCampaignApiV1CampaignsCampaignIdGet({ campaign_id: campaignId });
+  }
+
+  /** Draft only (FE-CMP-7); send only the fields that changed. */
+  update(campaignId: string, body: UpdateCampaignRequest): Observable<CampaignResponse> {
+    return this.#campaigns.updateCampaignApiV1CampaignsCampaignIdPatch({
+      campaign_id: campaignId,
+      body,
+    });
+  }
+
+  /** Draft only (FE-CMP-13). */
+  remove(campaignId: string): Observable<void> {
+    return this.#campaigns.deleteCampaignApiV1CampaignsCampaignIdDelete({
+      campaign_id: campaignId,
+    });
+  }
+
+  /** The lifecycle actions that send nothing (FE-CMP-13, FE-CMP-17). */
+  act(action: CampaignAction, campaignId: string): Observable<CampaignResponse> {
+    const params = { campaign_id: campaignId };
+    switch (action) {
+      case 'unschedule':
+        return this.#campaigns.unscheduleCampaignApiV1CampaignsCampaignIdUnschedulePost(params);
+      case 'cancel':
+        return this.#campaigns.cancelCampaignApiV1CampaignsCampaignIdCancelPost(params);
+      case 'pause':
+        return this.#campaigns.pauseCampaignApiV1CampaignsCampaignIdPausePost(params);
+      case 'resume':
+        return this.#campaigns.resumeCampaignApiV1CampaignsCampaignIdResumePost(params);
+    }
+  }
+
+  template(templateId: string): Observable<TemplateResponse> {
+    return this.#templates.getTemplateApiV1TemplatesTemplateIdGet({ template_id: templateId });
+  }
+
+  account(accountId: string): Observable<WhatsAppAccountResponse> {
+    return this.#accounts.getAccountApiV1WhatsappAccountsAccountIdGet({ account_id: accountId });
   }
 
   /** Every account, disabled ones too: the list filter must find older campaigns. */

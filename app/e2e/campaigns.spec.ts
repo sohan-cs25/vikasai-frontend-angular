@@ -46,7 +46,7 @@ test('campaigns: landing list, new campaign page, cancel and create a draft', as
   await page.getByRole('link', { name: 'Cancel' }).click();
   await expect(page).toHaveURL(/\/campaigns$/);
 
-  // Create a draft: it opens the campaign's Setup tab (the page itself comes in T-202).
+  // Create a draft: it opens the campaign page on its Setup tab.
   await page.getByRole('link', { name: 'New campaign' }).click();
   await page.getByRole('textbox', { name: 'Name' }).fill('Test campaign – e2e');
   await page.getByRole('combobox', { name: 'WhatsApp account' }).click();
@@ -56,6 +56,50 @@ test('campaigns: landing list, new campaign page, cancel and create a draft', as
   await page.getByRole('option', { name: 'test_template_01 · gu · Marketing' }).click();
   await page.getByRole('button', { name: 'Create draft' }).click();
   await expect(page).toHaveURL(new RegExp(`/campaigns/${CREATED_CAMPAIGN_ID}\\?tab=setup$`));
+  await expect(page.getByRole('heading', { level: 1, name: 'Test campaign – e2e' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Setup' })).toHaveAttribute('aria-selected', 'true');
+
+  // Rename it on the Setup tab, then delete the draft.
+  await page.getByRole('textbox', { name: 'Name' }).fill('Test campaign – e2e renamed');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Saved.')).toBeVisible();
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Test campaign – e2e renamed' }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Delete draft' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete draft' }).click();
+  await expect(page).toHaveURL(/\/campaigns$/);
+
+  expect(problems).toEqual([]);
+  await expectNoSensitiveData();
+});
+
+// covers: AC-FE-CMP-2 (scheduled layout), FE-CMP-13 (unschedule, cancel), FE-CMP-19
+test('campaign page: unschedule, then cancel with a confirmation', async ({ page }) => {
+  const problems = collectConsoleProblems(page);
+  const expectNoSensitiveData = trackPrivacy(page);
+  await signIn(page);
+
+  await page.getByRole('link', { name: 'Test campaign 03' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Test campaign 03' })).toBeVisible();
+  const actions = page.getByRole('group', { name: 'Campaign actions' });
+  await expect(actions.getByRole('button')).toHaveText(['Unschedule', 'Cancel']);
+  await expect(page.getByText('Unschedule to make changes.')).toBeVisible();
+
+  await actions.getByRole('button', { name: 'Unschedule' }).click();
+  await expect(actions.getByRole('button')).toHaveText(['Schedule…', 'Start now', 'Delete draft']);
+  await expect(page.getByRole('button', { name: 'Save' })).toBeVisible();
+
+  // Back to the list: the running campaign offers Pause and Cancel; cancel it.
+  // "← Campaigns": the arrow is hidden from screen readers, so its name is "Campaigns".
+  await page.getByRole('main').getByRole('link', { name: 'Campaigns', exact: true }).click();
+  await page.getByRole('link', { name: 'Test campaign 02' }).click();
+  await expect(actions.getByRole('button')).toHaveText(['Pause', 'Cancel']);
+  await actions.getByRole('button', { name: 'Cancel' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Cancel this campaign?' });
+  await dialog.getByRole('button', { name: 'Cancel campaign' }).click();
+  await expect(page.getByText(/This campaign was cancelled on/)).toBeVisible();
+  await expect(actions).toHaveCount(0);
 
   expect(problems).toEqual([]);
   await expectNoSensitiveData();
