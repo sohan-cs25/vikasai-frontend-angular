@@ -111,3 +111,175 @@ export function languageName(code: string | null | undefined): string {
     return code;
   }
 }
+
+// ---------------------------------------------------------------------------
+// Schedules in a chosen time zone (FE-CMP-4, constitution §4.9)
+// ---------------------------------------------------------------------------
+
+const MINUTE_MS = 60_000;
+
+interface LocalFields {
+  readonly year: number;
+  readonly month: number;
+  readonly day: number;
+  readonly hour: number;
+  readonly minute: number;
+}
+
+/** The wall-clock fields of an instant in a zone. */
+function localFields(instant: Date, timeZone: string): LocalFields {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone,
+    year: 'numeric',
+    month: 'numeric',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: 'numeric',
+    hourCycle: 'h23',
+  }).formatToParts(instant);
+  const get = (type: Intl.DateTimeFormatPartTypes) =>
+    Number(parts.find((part) => part.type === type)?.value);
+  return {
+    year: get('year'),
+    month: get('month'),
+    day: get('day'),
+    hour: get('hour'),
+    minute: get('minute'),
+  };
+}
+
+/** The zone's UTC offset at an instant, in minutes (India: +330). */
+export function zoneOffsetMinutes(instant: Date, timeZone: string): number {
+  const f = localFields(instant, timeZone);
+  const asUtc = Date.UTC(f.year, f.month - 1, f.day, f.hour, f.minute);
+  const truncated = Math.floor(instant.getTime() / MINUTE_MS) * MINUTE_MS;
+  return Math.round((asUtc - truncated) / MINUTE_MS);
+}
+
+/** "+05:30", "+01:00", "-04:00". */
+export function formatOffset(minutes: number): string {
+  const sign = minutes < 0 ? '-' : '+';
+  const abs = Math.abs(minutes);
+  const hh = String(Math.floor(abs / 60)).padStart(2, '0');
+  const mm = String(abs % 60).padStart(2, '0');
+  return `${sign}${hh}:${mm}`;
+}
+
+/** True when the browser knows the IANA zone name. */
+export function isKnownTimeZone(timeZone: string): boolean {
+  if (!timeZone) return false;
+  try {
+    new Intl.DateTimeFormat('en-GB', { timeZone });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export type ZonedTime =
+  | {
+      readonly kind: 'ok';
+      readonly instant: Date;
+      readonly offsetMinutes: number;
+      /** For `scheduled_at`: "2026-11-18T09:00:00+05:30". */
+      readonly iso: string;
+    }
+  | { readonly kind: 'nonexistent' }
+  | { readonly kind: 'invalid' };
+
+/**
+ * A date and time read **in the chosen zone**, not the browser's (FE-CMP-4). A local time
+ * the zone skips when clocks go forward is `nonexistent`; one that happens twice when
+ * clocks go back resolves to the earlier occurrence.
+ */
+export function zonedToInstant(date: string, time: string, timeZone: string): ZonedTime {
+  const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  const t = /^(\d{2}):(\d{2})$/.exec(time);
+  if (!d || !t || !isKnownTimeZone(timeZone)) return { kind: 'invalid' };
+  const wanted: LocalFields = {
+    year: Number(d[1]),
+    month: Number(d[2]),
+    day: Number(d[3]),
+    hour: Number(t[1]),
+    minute: Number(t[2]),
+  };
+  const asUtc = Date.UTC(wanted.year, wanted.month - 1, wanted.day, wanted.hour, wanted.minute);
+  if (Number.isNaN(asUtc) || new Date(asUtc).getUTCDate() !== wanted.day) {
+    return { kind: 'invalid' };
+  }
+  // Every offset the zone uses around that day; each gives one candidate instant.
+  const offsets = new Set<number>();
+  for (const hours of [-36, -12, 0, 12, 36]) {
+    offsets.add(zoneOffsetMinutes(new Date(asUtc + hours * 3_600_000), timeZone));
+  }
+  const matches = [...offsets]
+    .map((offset) => ({ offset, instant: new Date(asUtc - offset * MINUTE_MS) }))
+    .filter(({ instant }) => {
+      const f = localFields(instant, timeZone);
+      return (
+        f.year === wanted.year &&
+        f.month === wanted.month &&
+        f.day === wanted.day &&
+        f.hour === wanted.hour &&
+        f.minute === wanted.minute
+      );
+    })
+    .sort((a, b) => a.instant.getTime() - b.instant.getTime());
+  const first = matches[0];
+  if (!first) return { kind: 'nonexistent' };
+  return {
+    kind: 'ok',
+    instant: first.instant,
+    offsetMinutes: first.offset,
+    iso: `${date}T${time}:00${formatOffset(first.offset)}`,
+  };
+}
+
+/**
+ * "Wed 18 Nov 2026, 09:00 Asia/Kolkata (IST)": an instant in a named zone, for schedule
+ * confirmations (the zone is always named, FE-CMP-4).
+ */
+export function formatInZone(instant: Date, timeZone: string): string {
+  const text = new Intl.DateTimeFormat('en-GB', {
+    timeZone,
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  })
+    .format(instant)
+    .replace(/^(\w{3}),? /, '$1 ');
+  return `${text} ${timeZone} (${zoneAbbreviation(instant, timeZone)})`;
+}
+
+/** The browser's own IANA zone, for example "Europe/London". */
+export function browserTimeZone(): string {
+  return new Intl.DateTimeFormat().resolvedOptions().timeZone;
+}
+
+/** Old IANA names some runtimes still list, and their current names. */
+const CURRENT_ZONE_NAMES: Readonly<Record<string, string>> = {
+  'Asia/Calcutta': 'Asia/Kolkata',
+  'Asia/Katmandu': 'Asia/Kathmandu',
+  'Asia/Rangoon': 'Asia/Yangon',
+  'Asia/Saigon': 'Asia/Ho_Chi_Minh',
+  'Europe/Kiev': 'Europe/Kyiv',
+  'Atlantic/Faeroe': 'Atlantic/Faroe',
+  'America/Godthab': 'America/Nuuk',
+};
+
+/**
+ * Every IANA zone the browser knows, for the searchable list (FE-CMP-4), with current
+ * names (Asia/Kolkata, the default, even where the runtime lists Asia/Calcutta).
+ */
+export function timeZones(): readonly string[] {
+  const supported = (Intl as { supportedValuesOf?: (key: string) => string[] }).supportedValuesOf;
+  const listed = supported ? supported('timeZone') : [];
+  const zones = new Set(listed.map((zone) => CURRENT_ZONE_NAMES[zone] ?? zone));
+  zones.add('Asia/Kolkata');
+  zones.add('UTC');
+  return [...zones].sort();
+}

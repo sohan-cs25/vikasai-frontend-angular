@@ -72,7 +72,7 @@ async function statusIs(label: string): Promise<void> {
 describe('Campaign page (FE-CMP-5)', () => {
   beforeAll(() => preloadCampaignPages(), 30_000);
 
-  // covers: AC-FE-CMP-2 (the tabs built so far, Setup and Recipients, and every action of
+  // covers: AC-FE-CMP-2 (the tabs built so far: Setup, Recipients, Review; and every action of
   // the status table but Retry failed, which comes with T-205)
   describe('tabs and actions by status (AC-FE-CMP-2)', () => {
     const table: [CampaignResponse['status'], string, string[]][] = [
@@ -91,7 +91,7 @@ describe('Campaign page (FE-CMP-5)', () => {
         await statusIs(label);
         expect(tabNames()).toEqual(
           ['draft', 'scheduled'].includes(status)
-            ? ['Setup', 'Recipients']
+            ? ['Setup', 'Recipients', 'Review']
             : ['Recipients', 'Setup'],
         );
         expect(actionNames()).toEqual(actions);
@@ -118,7 +118,7 @@ describe('Campaign page (FE-CMP-5)', () => {
       expect(actionNames()).toEqual(['Unschedule']);
     });
 
-    it('on a draft, Start now and Schedule… are visible but disabled until launch checks (T-204)', async () => {
+    it('on a draft with no valid recipients, Start now and Schedule… are visible but disabled', async () => {
       await openCampaign(fakeCampaignIn('draft'));
       expect(action('Start now').disabled).toBe(true);
       expect(action('Schedule…').disabled).toBe(true);

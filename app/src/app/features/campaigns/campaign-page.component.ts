@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
+import { MatDialog } from '@angular/material/dialog';
 import { MatTabsModule } from '@angular/material/tabs';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import {
@@ -14,6 +15,7 @@ import {
   switchMap,
 } from 'rxjs';
 
+import type { CampaignPreviewResponse } from '../../api/generated/models/campaign-preview-response';
 import type { CampaignResponse } from '../../api/generated/models/campaign-response';
 import { asApiError, isApiError, type ApiError } from '../../core/api-error';
 import { formatDateTime, languageName } from '../../core/formatters';
@@ -36,7 +38,15 @@ import {
   type HeaderAction,
 } from './campaign-layout';
 import { CampaignsData, type CampaignAction } from './campaigns.data';
+import { launchBlockers, scheduleFailure, willSend } from './launch-checks';
 import { RecipientsTabComponent } from './recipients-tab.component';
+import { ReviewTabComponent } from './review-tab.component';
+import {
+  ScheduleDialogComponent,
+  type ScheduleDialogData,
+  type ScheduleDialogResult,
+} from './schedule.dialog';
+import { StartDialogComponent, type StartDialogData, type StartDialogResult } from './start.dialog';
 import { SetupTabComponent, type SetupDetails } from './setup-tab.component';
 
 export const STALE_MESSAGE = 'This campaign changed since you opened it. It has been refreshed.';
@@ -77,6 +87,7 @@ export function finalBanner(campaign: CampaignResponse): string | null {
     ErrorBannerComponent,
     ScreenStateComponent,
     RecipientsTabComponent,
+    ReviewTabComponent,
     SetupTabComponent,
     StatusBadgeComponent,
   ],
@@ -102,7 +113,7 @@ export function finalBanner(campaign: CampaignResponse): string | null {
               <button
                 mat-stroked-button
                 type="button"
-                [disabled]="busy() !== null || isLaunch(action)"
+                [disabled]="busy() !== null || launchDisabled(action)"
                 [attr.aria-describedby]="action === 'pause' ? 'pause-note' : null"
                 (click)="run(action)"
               >
@@ -113,6 +124,20 @@ export function finalBanner(campaign: CampaignResponse): string | null {
           @if (actions().includes('pause')) {
             <p id="pause-note" class="note">{{ pauseNote }}</p>
           }
+          @if (actions().includes('start') && blockers().length > 0) {
+            <div class="reasons" role="status">
+              <p><span aria-hidden="true">⚠</span> Start and Schedule are not available:</p>
+              <ul>
+                @for (reason of blockers(); track $index) {
+                  <li>{{ reason }}</li>
+                }
+              </ul>
+            </div>
+          }
+        }
+
+        @if (scheduleFailure(); as text) {
+          <div class="banner" role="alert"><span aria-hidden="true">⚠</span> {{ text }}</div>
         }
 
         @if (stale()) {
@@ -142,6 +167,13 @@ export function finalBanner(campaign: CampaignResponse): string | null {
         <mat-tab-nav-panel #panel>
           <div class="panel">
             @switch (currentTab()) {
+              @case ('review') {
+                <app-review-tab
+                  [preview]="preview()"
+                  [error]="previewError()"
+                  (retry)="reloadPreview()"
+                />
+              }
               @case ('recipients') {
                 <app-recipients-tab [campaign]="campaign" (stale)="refreshStale()" />
               }
@@ -199,6 +231,14 @@ export function finalBanner(campaign: CampaignResponse): string | null {
     .panel {
       padding-top: var(--app-space-4);
     }
+    .reasons {
+      color: var(--app-color-warning-text);
+      margin: 0 0 var(--app-space-3);
+    }
+    .reasons p,
+    .reasons ul {
+      margin: var(--app-space-1) 0;
+    }
   `,
 })
 export class CampaignPageComponent {
@@ -207,6 +247,7 @@ export class CampaignPageComponent {
   readonly #router = inject(Router);
   readonly #permissions = inject(PermissionService);
   readonly #dialogs = inject(DialogsService);
+  readonly #dialog = inject(MatDialog);
   readonly #setHeading = inject(PageHeadingService).use();
 
   readonly staleMessage = STALE_MESSAGE;
@@ -277,6 +318,29 @@ export class CampaignPageComponent {
     return campaign ? finalBanner(campaign) : null;
   });
 
+  /** The preview drives the Review tab and the launch checks (FE-CMP-12). */
+  readonly #previewReload = signal(0);
+  readonly #preview = signal<
+    | { kind: 'none' }
+    | { kind: 'ready'; preview: CampaignPreviewResponse }
+    | { kind: 'error'; error: ApiError }
+  >({ kind: 'none' });
+  readonly preview = computed(() => {
+    const load = this.#preview();
+    return load.kind === 'ready' ? load.preview : null;
+  });
+  readonly previewError = computed(() => {
+    const load = this.#preview();
+    return load.kind === 'error' ? load.error : null;
+  });
+  /** The latest launch refusal (409 details), shown until the page is fetched again. */
+  readonly #lastRefusal = signal<ApiError | null>(null);
+  readonly blockers = computed(() => launchBlockers(this.preview(), this.#lastRefusal()));
+  readonly scheduleFailure = computed(() => {
+    const campaign = this.campaign();
+    return campaign ? scheduleFailure(campaign) : null;
+  });
+
   readonly busy = signal<HeaderAction | null>(null);
   readonly stale = signal(false);
   readonly actionError = signal<ApiError | null>(null);
@@ -297,6 +361,7 @@ export class CampaignPageComponent {
       )
       .subscribe((state) => this.#setState(state));
     this.#loadDetails();
+    this.#loadPreview();
   }
 
   tabLabel(tab: CampaignTab): string {
@@ -307,9 +372,13 @@ export class CampaignPageComponent {
     return ACTION_LABELS[action];
   }
 
-  /** Start and Schedule wait for the launch checks of T-204. */
-  isLaunch(action: HeaderAction): boolean {
-    return LAUNCH_ACTIONS.has(action);
+  /** Start and Schedule wait for the preview and stay disabled while a check blocks them. */
+  launchDisabled(action: HeaderAction): boolean {
+    return LAUNCH_ACTIONS.has(action) && (this.preview() === null || this.blockers().length > 0);
+  }
+
+  reloadPreview(): void {
+    this.#previewReload.update((n) => n + 1);
   }
 
   reload(): void {
@@ -323,9 +392,11 @@ export class CampaignPageComponent {
 
   async run(action: HeaderAction): Promise<void> {
     const campaign = this.campaign();
-    if (!campaign || this.busy() !== null || this.isLaunch(action)) return;
+    if (!campaign || this.busy() !== null || this.launchDisabled(action)) return;
     if (action === 'delete') return this.#deleteDraft(campaign);
-    if (action === 'retry' || action === 'schedule' || action === 'start') return;
+    if (action === 'start') return this.#start(campaign);
+    if (action === 'schedule') return this.#schedule(campaign);
+    if (action === 'retry') return;
     if (action === 'cancel' && !(await this.#confirmCancel())) return;
 
     this.busy.set(action);
@@ -345,6 +416,55 @@ export class CampaignPageComponent {
   async refreshStale(): Promise<void> {
     await this.#refresh();
     this.stale.set(true);
+  }
+
+  /** Start now (FE-CMP-11): the dialog sends; on `202` the page shows Running. */
+  async #start(campaign: CampaignResponse): Promise<void> {
+    const preview = this.preview();
+    if (!preview) return;
+    this.busy.set('start');
+    this.stale.set(false);
+    this.actionError.set(null);
+    try {
+      const ref = this.#dialog.open<StartDialogComponent, StartDialogData, StartDialogResult>(
+        StartDialogComponent,
+        {
+          width: '520px',
+          data: {
+            campaignId: campaign.id,
+            templateName: campaign.template_name,
+            toSend: willSend(preview),
+            invalid: preview.counts.invalid,
+            duplicate: preview.counts.duplicate,
+            onRefused: (error) => this.#lastRefusal.set(error),
+          },
+        },
+      );
+      const result = await firstValueFrom(ref.afterClosed());
+      if (result && 'started' in result) this.show(result.started);
+      else if (result && 'stale' in result) await this.refreshStale();
+    } finally {
+      this.busy.set(null);
+    }
+  }
+
+  /** Schedule (FE-CMP-4). */
+  async #schedule(campaign: CampaignResponse): Promise<void> {
+    this.busy.set('schedule');
+    this.stale.set(false);
+    this.actionError.set(null);
+    try {
+      const ref = this.#dialog.open<
+        ScheduleDialogComponent,
+        ScheduleDialogData,
+        ScheduleDialogResult
+      >(ScheduleDialogComponent, { width: '560px', data: { campaignId: campaign.id } });
+      const result = await firstValueFrom(ref.afterClosed());
+      if (result && 'scheduled' in result) this.show(result.scheduled);
+      else if (result && 'stale' in result) await this.refreshStale();
+    } finally {
+      this.busy.set(null);
+    }
   }
 
   async #deleteDraft(campaign: CampaignResponse): Promise<void> {
@@ -403,7 +523,41 @@ export class CampaignPageComponent {
 
   #setState(state: PageState): void {
     this.#state.set(state);
-    if (state.kind === 'ready') this.#setHeading(state.campaign.name);
+    if (state.kind === 'ready') {
+      this.#setHeading(state.campaign.name);
+      // A fresh campaign ends the latest launch refusal (FE-CMP-12).
+      this.#lastRefusal.set(null);
+    }
+  }
+
+  /**
+   * The preview of drafts and scheduled campaigns, fetched again when the campaign changes
+   * or the Review tab is opened (recipients may have changed meanwhile).
+   */
+  #loadPreview(): void {
+    const key = computed(() => {
+      const campaign = this.campaign();
+      const reviewable = campaign && ['draft', 'scheduled'].includes(campaign.status);
+      return reviewable
+        ? `${campaign.id}|${campaign.status}|${campaign.updated_at}|${this.currentTab() === 'review'}|${this.#previewReload()}`
+        : null;
+    });
+    toObservable(key)
+      .pipe(
+        distinctUntilChanged(),
+        switchMap((k) => {
+          const campaign = this.campaign();
+          if (!k || !campaign) return of({ kind: 'none' as const });
+          return this.#data.preview(campaign.id).pipe(
+            map((preview) => ({ kind: 'ready' as const, preview })),
+            catchError((error: unknown) =>
+              of({ kind: 'error' as const, error: asApiError(error) }),
+            ),
+          );
+        }),
+        takeUntilDestroyed(),
+      )
+      .subscribe((load) => this.#preview.set(load));
   }
 
   /** The account's name and the template's category for the header; optional extras. */

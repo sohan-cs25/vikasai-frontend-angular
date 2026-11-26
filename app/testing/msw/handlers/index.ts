@@ -1,6 +1,12 @@
 import { campaignsHandlers } from './campaigns';
 import { foundationHandlers } from './foundation';
+import { launchHandlers } from './launch';
 import { recipientsHandlers } from './recipients';
 
 /** Default handlers for every area; each feature task adds its own file here. */
-export const handlers = [...foundationHandlers, ...campaignsHandlers, ...recipientsHandlers];
+export const handlers = [
+  ...foundationHandlers,
+  ...campaignsHandlers,
+  ...recipientsHandlers,
+  ...launchHandlers,
+];

@@ -5,6 +5,7 @@ import { server } from './msw/node';
 import { clearRequests } from './msw/requests';
 import { resetCampaignStore } from './msw/handlers/campaigns';
 import { resetRecipientStore } from './msw/handlers/recipients';
+import { overridePreview } from './msw/handlers/launch';
 import { findSensitive } from './privacy';
 
 // Date and time tests run in a fixed zone that is not India (test-strategy.md §1).
@@ -19,6 +20,7 @@ afterEach(() => {
   clearRequests();
   resetCampaignStore();
   resetRecipientStore();
+  overridePreview(null);
 });
 afterAll(() => server.close());
 

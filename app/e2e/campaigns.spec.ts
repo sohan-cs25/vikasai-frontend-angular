@@ -158,3 +158,46 @@ test('recipients: paste a list, upload a CSV, remove a recipient', async ({ page
   expect(problems).toEqual([]);
   await expectNoSensitiveData();
 });
+
+// covers: FE-CMP-12 (Review), FE-CMP-11, AC-FE-CMP-3 (acknowledgement), FE-CMP-4 (schedule)
+test('review, start with the acknowledgement, and schedule', async ({ page }) => {
+  const problems = collectConsoleProblems(page);
+  const expectNoSensitiveData = trackPrivacy(page);
+  await signIn(page);
+
+  // The default draft has 1 valid and 1 invalid recipient.
+  await page.getByRole('link', { name: 'Test campaign 01' }).click();
+  await page.getByRole('tab', { name: 'Review' }).click();
+  await expect(
+    page.getByRole('heading', { level: 2, name: 'Will send to 1 member' }),
+  ).toBeVisible();
+  await expect(page.getByText('1 invalid recipient will be skipped.')).toBeVisible();
+
+  // Schedule: tomorrow 09:00 in the default zone.
+  const actions = page.getByRole('group', { name: 'Campaign actions' });
+  await actions.getByRole('button', { name: 'Schedule…' }).click();
+  const schedule = page.getByRole('dialog', { name: 'Schedule campaign' });
+  await expect(schedule.getByRole('combobox', { name: 'Time zone' })).toHaveValue('Asia/Kolkata');
+  const tomorrow = new Date(Date.now() + 24 * 3_600_000).toISOString().slice(0, 10);
+  await schedule.getByLabel('Date').fill(tomorrow);
+  await schedule.getByLabel('Time', { exact: true }).fill('09:00');
+  await expect(schedule.getByText(/Asia\/Kolkata \(IST\)/)).toBeVisible();
+  await schedule.getByRole('button', { name: 'Schedule' }).click();
+  await expect(actions.getByRole('button')).toHaveText(['Unschedule', 'Cancel']);
+
+  // Back to draft, then start: the acknowledgement is required.
+  await actions.getByRole('button', { name: 'Unschedule' }).click();
+  await expect(actions.getByRole('button', { name: 'Start now' })).toBeEnabled();
+  await actions.getByRole('button', { name: 'Start now' }).click();
+  const start = page.getByRole('dialog', { name: 'Start sending now?' });
+  await expect(start.getByText('1 message will be sent using test_template_01.')).toBeVisible();
+  const confirm = start.getByRole('button', { name: 'Start sending' });
+  await expect(confirm).toBeDisabled();
+  await start.getByText('I understand invalid recipients will not receive the message').click();
+  await expect(confirm).toBeEnabled();
+  await confirm.click();
+  await expect(actions.getByRole('button')).toHaveText(['Pause', 'Cancel']);
+
+  expect(problems).toEqual([]);
+  await expectNoSensitiveData();
+});

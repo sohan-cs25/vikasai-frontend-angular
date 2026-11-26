@@ -2,15 +2,19 @@ import { Injectable, inject } from '@angular/core';
 import { EMPTY, Observable, expand, map, reduce } from 'rxjs';
 
 import type { CampaignListResponse } from '../../api/generated/models/campaign-list-response';
+import type { CampaignPreviewResponse } from '../../api/generated/models/campaign-preview-response';
+import type { ScheduleCampaignRequest } from '../../api/generated/models/schedule-campaign-request';
 import type { CampaignResponse } from '../../api/generated/models/campaign-response';
 import type { CampaignStatus } from '../../api/generated/models/campaign-status';
 import type { CreateCampaignRequest } from '../../api/generated/models/create-campaign-request';
 import type { TemplateResponse } from '../../api/generated/models/template-response';
 import type { UpdateCampaignRequest } from '../../api/generated/models/update-campaign-request';
 import type { WhatsAppAccountResponse } from '../../api/generated/models/whats-app-account-response';
+import { CampaignRecipientsService } from '../../api/generated/services/campaign-recipients.service';
 import { CampaignsService } from '../../api/generated/services/campaigns.service';
 import { TemplatesService } from '../../api/generated/services/templates.service';
 import { WhatsAppAccountsService } from '../../api/generated/services/whats-app-accounts.service';
+import { IdempotencyService, fingerprintOf } from '../../core/idempotency.service';
 
 /** The largest page the list endpoints accept (api-usage §5). */
 const MAX_PAGE_SIZE = 100;
@@ -70,6 +74,15 @@ export function localDayBoundary(day: string, edge: 'start' | 'end'): string | n
 
 export type CampaignAction = 'unschedule' | 'cancel' | 'pause' | 'resume';
 
+/** Idempotency action names (api-usage §4). */
+export function startAction(campaignId: string): string {
+  return `campaign-start:${campaignId}`;
+}
+
+export function scheduleAction(campaignId: string): string {
+  return `campaign-schedule:${campaignId}`;
+}
+
 /** A running campaign is re-fetched every 5 seconds (FE-FND-18). */
 export function isRunning(campaign: CampaignResponse): boolean {
   return campaign.status === 'processing';
@@ -81,6 +94,8 @@ export class CampaignsData {
   readonly #campaigns = inject(CampaignsService);
   readonly #templates = inject(TemplatesService);
   readonly #accounts = inject(WhatsAppAccountsService);
+  readonly #recipients = inject(CampaignRecipientsService);
+  readonly #idempotency = inject(IdempotencyService);
 
   /** One page of the list; `params` are the list's URL state (ListQuery). */
   list(params: Readonly<Record<string, string | number>>): Observable<CampaignListResponse> {
@@ -142,6 +157,44 @@ export class CampaignsData {
       case 'resume':
         return this.#campaigns.resumeCampaignApiV1CampaignsCampaignIdResumePost(params);
     }
+  }
+
+  /** The Review tab and the launch checks (FE-CMP-12): counts, warnings, up to 5 samples. */
+  preview(campaignId: string): Observable<CampaignPreviewResponse> {
+    return this.#recipients.previewCampaignApiV1CampaignsCampaignIdPreviewGet({
+      campaign_id: campaignId,
+      sample: 5,
+    });
+  }
+
+  /**
+   * Start now (FE-CMP-11) with an idempotency key: "Try again", or re-opening the
+   * confirmation unchanged after an unknown outcome, reuses it (AC-FE-CMP-11).
+   */
+  start(campaignId: string, acknowledgeInvalid: boolean): Observable<CampaignResponse> {
+    const body = acknowledgeInvalid ? { acknowledge_invalid: true } : null;
+    return this.#idempotency.run(
+      startAction(campaignId),
+      fingerprintOf({ campaignId, body }),
+      ({ key, context }) =>
+        this.#campaigns.startCampaignApiV1CampaignsCampaignIdStartPost(
+          { campaign_id: campaignId, 'Idempotency-Key': key, body },
+          context,
+        ),
+    );
+  }
+
+  /** Schedule (FE-CMP-4) with an idempotency key, like Start. */
+  schedule(campaignId: string, body: ScheduleCampaignRequest): Observable<CampaignResponse> {
+    return this.#idempotency.run(
+      scheduleAction(campaignId),
+      fingerprintOf({ campaignId, body }),
+      ({ key, context }) =>
+        this.#campaigns.scheduleCampaignApiV1CampaignsCampaignIdSchedulePost(
+          { campaign_id: campaignId, 'Idempotency-Key': key, body },
+          context,
+        ),
+    );
   }
 
   template(templateId: string): Observable<TemplateResponse> {
