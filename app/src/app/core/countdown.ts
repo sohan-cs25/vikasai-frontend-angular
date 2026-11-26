@@ -1,5 +1,7 @@
 import { DestroyRef, computed, inject, signal } from '@angular/core';
 
+import { isApiError } from './api-error';
+
 /** "0:42" from 42 seconds. */
 export function formatCountdown(seconds: number): string {
   const s = Math.max(0, Math.ceil(seconds));
@@ -28,6 +30,18 @@ export class Countdown {
       this.#secondsLeft.update((s) => s - 1);
       if (this.#secondsLeft() <= 0) this.stop();
     }, 1000);
+  }
+
+  /**
+   * For any action (api-usage §3): when the failure is `429 rate_limited` with a
+   * `Retry-After`, start the countdown so the action stays disabled meanwhile. Returns
+   * whether it did.
+   */
+  holdFor(error: unknown): boolean {
+    if (!isApiError(error) || error.code !== 'rate_limited') return false;
+    if (error.retryAfter === null || error.retryAfter <= 0) return false;
+    this.start(error.retryAfter);
+    return true;
   }
 
   stop(): void {

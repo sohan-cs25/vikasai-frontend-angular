@@ -7,6 +7,7 @@ import { firstValueFrom, map, startWith } from 'rxjs';
 
 import type { RecipientInput } from '../../api/generated/models/recipient-input';
 import { asApiError, type ApiError } from '../../core/api-error';
+import { Countdown } from '../../core/countdown';
 import { formatCount } from '../../core/formatters';
 import { ErrorBannerComponent } from '../../ui/error-banner.component';
 import type { RecipientDialogData, RecipientDialogResult } from './add-from-audience.dialog';
@@ -89,7 +90,7 @@ const FIRST_ROWS = 3;
     </mat-dialog-content>
     <mat-dialog-actions align="end">
       <button mat-button type="button" [disabled]="running()" (click)="close()">Cancel</button>
-      <button mat-flat-button type="button" [disabled]="running()" (click)="submit()">
+      <button mat-flat-button type="button" [disabled]="running() || waiting()" (click)="submit()">
         Add recipients
       </button>
     </mat-dialog-actions>
@@ -147,6 +148,9 @@ export class PasteListDialogComponent {
   readonly atLimit = computed(() => this.#length() >= MAX_PASTE_ROWS);
 
   readonly running = signal(false);
+  /** `429` `Retry-After`: the send button waits (api-usage §3). */
+  readonly #wait = new Countdown();
+  readonly waiting = this.#wait.active;
   readonly tooMany = signal(false);
   readonly nothing = signal(false);
   readonly error = signal<ApiError | null>(null);
@@ -165,7 +169,7 @@ export class PasteListDialogComponent {
   }
 
   async submit(): Promise<void> {
-    if (this.running()) return;
+    if (this.running() || this.waiting()) return;
     const recipients: RecipientInput[] = this.form.controls.rows
       .getRawValue()
       .filter((row) => row.phone.trim() !== '')
@@ -181,9 +185,15 @@ export class PasteListDialogComponent {
       const result = await firstValueFrom(this.#data.add(this.#input.campaignId, recipients));
       // Typed numbers and names are not kept after success (FE-CMP-9).
       this.form.controls.rows.clear();
-      this.#ref.close(addedSummary(result));
-    } catch (error) {
-      this.error.set(asApiError(error));
+      this.#ref.close({ summary: addedSummary(result) });
+    } catch (failure) {
+      const error = asApiError(failure);
+      if (error.code === 'invalid_state_transition') {
+        this.#ref.close({ stale: error });
+        return;
+      }
+      this.#wait.holdFor(error);
+      this.error.set(error);
     } finally {
       this.running.set(false);
       this.#ref.disableClose = false;

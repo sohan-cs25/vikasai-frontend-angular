@@ -219,9 +219,16 @@ test('progress and deliveries: review unknown results and mark one failed', asyn
   ).toBeVisible();
   await expect(page.getByText(/3 messages have an unknown result\./)).toBeVisible();
 
-  await page.getByRole('link', { name: 'Review in Deliveries' }).click();
-  await expect(page).toHaveURL(/tab=deliveries/);
-  await expect(page).toHaveURL(/status=unknown_outcome/);
+  // The page refreshes every 5 s while the campaign runs: wait for the link, then for the
+  // Deliveries tab itself, before looking at the URL.
+  const review = page.getByRole('link', { name: 'Review in Deliveries' });
+  await expect(review).toBeVisible();
+  await review.click();
+  await expect(page.getByRole('tab', { name: 'Deliveries' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await expect(page).toHaveURL(/\?tab=deliveries&status=unknown_outcome$/);
   const table = page.getByRole('table', { name: 'Deliveries' });
   await expect(table.getByRole('row')).toHaveCount(2); // header + the unknown result
   await expect(table).toContainText('send_result_unknown');

@@ -6,6 +6,7 @@ import { firstValueFrom } from 'rxjs';
 
 import type { CampaignResponse } from '../../api/generated/models/campaign-response';
 import { asApiError, type ApiError } from '../../core/api-error';
+import { Countdown } from '../../core/countdown';
 import { formatCount } from '../../core/formatters';
 import {
   IdempotencyService,
@@ -88,6 +89,9 @@ export class StartDialogComponent {
   readonly acknowledgeText = ACKNOWLEDGE_INVALID;
   readonly mayHaveGoneThroughText = MAY_HAVE_GONE_THROUGH;
   readonly running = signal(false);
+  /** `429` `Retry-After`: Start sending waits (api-usage §3). */
+  readonly #wait = new Countdown();
+  readonly waiting = this.#wait.active;
   readonly error = signal<ApiError | null>(null);
   readonly acknowledged = signal(false);
   /** Also set when the backend says the acknowledgement is missing. */
@@ -95,7 +99,8 @@ export class StartDialogComponent {
   readonly needsAcknowledgement = this.#ackRequired.asReadonly();
 
   readonly canStart = computed(
-    () => !this.running() && (!this.needsAcknowledgement() || this.acknowledged()),
+    () =>
+      !this.running() && !this.waiting() && (!this.needsAcknowledgement() || this.acknowledged()),
   );
   readonly skipped = computed(() => {
     const parts: string[] = [];
@@ -137,6 +142,7 @@ export class StartDialogComponent {
       } else {
         // Launch checks (409 conflict) are listed here and in the header (FE-CMP-11).
         if (error.code === 'conflict') this.data.onRefused?.(error);
+        this.#wait.holdFor(error);
         if (error.details.some((d) => d.code === 'invalid_recipients_not_acknowledged')) {
           this.#ackRequired.set(true);
         }

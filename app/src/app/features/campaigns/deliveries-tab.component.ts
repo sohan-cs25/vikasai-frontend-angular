@@ -46,6 +46,8 @@ type ListState =
   | { readonly kind: 'ready'; readonly response: DeliveryListResponse }
   | { readonly kind: 'error'; readonly error: ApiError };
 
+export const DELIVERY_CHANGED = 'This delivery changed since you opened it. It has been refreshed.';
+
 export const RESOLVE_UNKNOWN_WARNING =
   'Only do this if you are sure the member did not receive the message. This cannot be undone.';
 
@@ -263,10 +265,15 @@ export class DeliveriesTabComponent {
         cancelLabel: 'Keep unknown',
         item: 'delivery',
         action: () => this.#data.resolveUnknown(delivery.id),
+        // Resolved elsewhere meanwhile: close, reload and say so (FE-CMP-6).
+        stopOn: (error) => error.code === 'invalid_state_transition',
       });
-      if (outcome && outcome !== true) {
+      if (outcome && outcome !== true && 'result' in outcome) {
         this.#replace(outcome.result);
         this.notice.set(`The message to ${delivery.destination} is now marked failed.`);
+        this.reload();
+      } else if (outcome && outcome !== true && 'stopped' in outcome) {
+        this.notice.set(DELIVERY_CHANGED);
         this.reload();
       }
     } finally {

@@ -5,12 +5,33 @@ import type { Page } from '@playwright/test';
  * journey fails on any. One message is the browser's own network log, not app output:
  * Chromium logs "Failed to load resource" for the expected 401 of a session start
  * without a session (specs/api-usage.md §2); only that one is ignored.
+ *
+ * A journey that makes a request fail on purpose (journey 4: no response) names its path
+ * in `expectedNetworkFailures`; the browser's own log of that failure is then ignored,
+ * for that path only.
  */
-export function collectConsoleProblems(page: Page): string[] {
+export function collectConsoleProblems(
+  page: Page,
+  { expectedNetworkFailures = [] }: { expectedNetworkFailures?: readonly string[] } = {},
+): string[] {
   const problems: string[] = [];
+  const isExpectedFailure = (text: string, source: string): boolean =>
+    expectedNetworkFailures.some((path) => {
+      // Chromium: "Failed to load resource: net::ERR_FAILED" at the request's URL.
+      const chromium =
+        text.startsWith('Failed to load resource: net::ERR_FAILED') &&
+        source !== '' &&
+        new URL(source).pathname === `/api/v1${path}`;
+      // Firefox: "Failed to load ‘<url>’. A ServiceWorker passed an Error Response …".
+      const firefox =
+        text.includes(`/api/v1${path}’`) &&
+        text.includes('A ServiceWorker passed an Error Response');
+      return chromium || firefox;
+    });
   page.on('console', (message) => {
     if (message.type() !== 'error' && message.type() !== 'warning') return;
     const source = message.location().url;
+    if (isExpectedFailure(message.text(), source)) return;
     const expectedNoSession =
       message
         .text()

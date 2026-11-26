@@ -1,4 +1,7 @@
+import { http, HttpResponse } from 'msw';
 import { setupWorker } from 'msw/browser';
+
+import { apiPath } from './api';
 
 import { handlers } from './handlers';
 import { recordRequests } from './requests';
@@ -24,8 +27,33 @@ function handleWorkerUpdateRejections(): void {
 export const worker = setupWorker(...handlers);
 recordRequests(worker.events);
 
+/**
+ * A hook for end-to-end tests (mocked builds only, never production): make the next call
+ * to an API path fail with no response, as a network failure would (journey 4).
+ * `window.__mockApi.failNextRequest('POST', '/campaigns/<id>/start')`.
+ */
+export interface MockApiHooks {
+  failNextRequest(method: 'GET' | 'POST', path: `/${string}`): void;
+}
+
+declare global {
+  interface Window {
+    __mockApi?: MockApiHooks;
+  }
+}
+
+function exposeTestHooks(): void {
+  window.__mockApi = {
+    failNextRequest(method, path) {
+      const handler = method === 'GET' ? http.get : http.post;
+      worker.use(handler(apiPath(path), () => HttpResponse.error(), { once: true }));
+    },
+  };
+}
+
 export async function startMockApi(): Promise<void> {
   handleWorkerUpdateRejections();
+  exposeTestHooks();
   await worker.start({
     quiet: true,
     serviceWorker: { url: '/mockServiceWorker.js' },

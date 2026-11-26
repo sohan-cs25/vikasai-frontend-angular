@@ -30,6 +30,7 @@ import type { CampaignResponse } from '../../api/generated/models/campaign-respo
 import type { RecipientListResponse } from '../../api/generated/models/recipient-list-response';
 import type { RecipientResponse } from '../../api/generated/models/recipient-response';
 import { asApiError, isApiError, type ApiError } from '../../core/api-error';
+import { Countdown } from '../../core/countdown';
 import { formatCount } from '../../core/formatters';
 import { labelFor } from '../../core/labels';
 import { ListQuery } from '../../core/list-query';
@@ -100,16 +101,36 @@ type ListState =
 
     @if (editable()) {
       <div class="toolbar" role="group" aria-label="Add recipients">
-        <button mat-stroked-button type="button" [disabled]="busy()" (click)="open('audience')">
+        <button
+          mat-stroked-button
+          type="button"
+          [disabled]="busy() || waiting()"
+          (click)="open('audience')"
+        >
           Add from audience
         </button>
-        <button mat-stroked-button type="button" [disabled]="busy()" (click)="open('csv')">
+        <button
+          mat-stroked-button
+          type="button"
+          [disabled]="busy() || waiting()"
+          (click)="open('csv')"
+        >
           Upload CSV
         </button>
-        <button mat-stroked-button type="button" [disabled]="busy()" (click)="open('paste')">
+        <button
+          mat-stroked-button
+          type="button"
+          [disabled]="busy() || waiting()"
+          (click)="open('paste')"
+        >
           Paste list
         </button>
-        <button mat-stroked-button type="button" [disabled]="busy()" (click)="refresh()">
+        <button
+          mat-stroked-button
+          type="button"
+          [disabled]="busy() || waiting()"
+          (click)="refresh()"
+        >
           Refresh from audiences
         </button>
       </div>
@@ -197,7 +218,7 @@ type ListState =
             <button
               mat-button
               type="button"
-              [disabled]="busy()"
+              [disabled]="busy() || waiting()"
               [attr.aria-label]="
                 'Remove recipient ' + (row.display_name || row.phone || row.position)
               "
@@ -284,6 +305,9 @@ export class RecipientsTabComponent {
   ]);
 
   readonly busy = signal(false);
+  /** `429` `Retry-After`: Remove and Refresh wait (api-usage §3). */
+  readonly #wait = new Countdown();
+  readonly waiting = this.#wait.active;
   readonly result = signal<readonly string[]>([]);
   readonly actionError = signal<ApiError | null>(null);
   readonly counts = signal<RecipientCounts | null>(null);
@@ -370,11 +394,14 @@ export class RecipientsTabComponent {
       data: { campaignId: this.campaign().id },
       width: kind === 'paste' ? '640px' : '520px',
     });
-    const summary = await firstValueFrom(ref.afterClosed());
-    if (summary) {
+    const outcome = await firstValueFrom(ref.afterClosed());
+    if (outcome && 'summary' in outcome) {
       this.actionError.set(null);
-      this.result.set(summary);
+      this.result.set(outcome.summary);
       this.reload();
+    } else if (outcome && 'stale' in outcome) {
+      // The campaign changed elsewhere (for example it was started): the page refreshes.
+      this.stale.emit(outcome.stale);
     }
   }
 
@@ -393,7 +420,7 @@ export class RecipientsTabComponent {
   }
 
   async #act(action: () => Promise<void>): Promise<void> {
-    if (this.busy()) return;
+    if (this.busy() || this.waiting()) return;
     this.busy.set(true);
     this.actionError.set(null);
     this.result.set([]);
@@ -404,6 +431,7 @@ export class RecipientsTabComponent {
       if (isApiError(error) && error.code === 'invalid_state_transition') {
         this.stale.emit(error);
       } else {
+        this.#wait.holdFor(error);
         this.actionError.set(asApiError(error));
       }
     } finally {

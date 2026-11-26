@@ -9,6 +9,7 @@ import { EMPTY, catchError, firstValueFrom, map, of, startWith, switchMap } from
 
 import type { AudienceResponse } from '../../api/generated/models/audience-response';
 import { asApiError, type ApiError } from '../../core/api-error';
+import { Countdown } from '../../core/countdown';
 import { formatCount } from '../../core/formatters';
 import { ErrorBannerComponent } from '../../ui/error-banner.component';
 import { addedSummary, errorLines } from './recipient-results';
@@ -18,8 +19,12 @@ export interface RecipientDialogData {
   readonly campaignId: string;
 }
 
-/** Closes with the summary lines of what was added, or undefined when cancelled. */
-export type RecipientDialogResult = readonly string[] | undefined;
+/**
+ * Closes with the summary lines of what was added, with the refusal when the campaign
+ * changed elsewhere (the page refreshes, FE-CMP-6), or undefined when cancelled.
+ */
+export type RecipientDialogResult =
+  { readonly summary: readonly string[] } | { readonly stale: ApiError } | undefined;
 
 /**
  * Add from audience (FE-CMP-8): pick an audience (with its eligible count) and add its
@@ -84,7 +89,7 @@ export type RecipientDialogResult = readonly string[] | undefined;
       <button
         mat-flat-button
         type="button"
-        [disabled]="running() || !audience.value"
+        [disabled]="running() || waiting() || !audience.value"
         (click)="submit()"
       >
         Add recipients
@@ -105,6 +110,9 @@ export class AddFromAudienceDialogComponent {
 
   readonly audience = new FormControl('', { nonNullable: true });
   readonly running = signal(false);
+  /** `429` `Retry-After`: the send button waits (api-usage §3). */
+  readonly #wait = new Countdown();
+  readonly waiting = this.#wait.active;
   readonly error = signal<ApiError | null>(null);
   readonly errorText = computed(() => {
     const error = this.error();
@@ -167,7 +175,7 @@ export class AddFromAudienceDialogComponent {
 
   async submit(): Promise<void> {
     const audienceId = this.audience.value;
-    if (this.running() || !audienceId) return;
+    if (this.running() || this.waiting() || !audienceId) return;
     this.running.set(true);
     this.error.set(null);
     this.#ref.disableClose = true;
@@ -175,9 +183,15 @@ export class AddFromAudienceDialogComponent {
       const result = await firstValueFrom(
         this.#data.addFromAudience(this.#input.campaignId, audienceId),
       );
-      this.#ref.close(addedSummary(result));
-    } catch (error) {
-      this.error.set(asApiError(error));
+      this.#ref.close({ summary: addedSummary(result) });
+    } catch (failure) {
+      const error = asApiError(failure);
+      if (error.code === 'invalid_state_transition') {
+        this.#ref.close({ stale: error });
+        return;
+      }
+      this.#wait.holdFor(error);
+      this.error.set(error);
     } finally {
       this.running.set(false);
       this.#ref.disableClose = false;

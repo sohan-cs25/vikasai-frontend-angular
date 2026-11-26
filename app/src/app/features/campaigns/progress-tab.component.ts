@@ -74,11 +74,8 @@ export const UNKNOWN_EXPLAINED =
           {{ unknown() === 1 ? 'message has' : 'messages have' }} an unknown result.
           {{ unknownExplained }}
         </p>
-        <a
-          [routerLink]="[]"
-          [queryParams]="{ tab: 'deliveries', status: 'unknown_outcome', page: null }"
-          queryParamsHandling="merge"
-        >
+        <!-- Only these parameters: no paging or filters carried over from another tab. -->
+        <a [routerLink]="[]" [queryParams]="{ tab: 'deliveries', status: 'unknown_outcome' }">
           Review in Deliveries
         </a>
       </div>

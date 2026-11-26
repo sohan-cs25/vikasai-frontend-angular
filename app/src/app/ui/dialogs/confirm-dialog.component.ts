@@ -3,6 +3,9 @@ import { MatButtonModule } from '@angular/material/button';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import type { Observable } from 'rxjs';
 
+import type { ApiError } from '../../core/api-error';
+import { Countdown } from '../../core/countdown';
+
 import { ErrorBannerComponent } from '../error-banner.component';
 import { ActionRunner } from './action-runner';
 
@@ -22,10 +25,19 @@ export interface ConfirmDialogData<T = unknown> {
    * the dialog open, success closes it with `{ result }`.
    */
   readonly action?: () => Observable<T>;
+  /**
+   * Failures that end the dialog instead of showing a banner, for example
+   * `invalid_state_transition` so the page can refresh itself (FE-CMP-6).
+   */
+  readonly stopOn?: (error: ApiError) => boolean;
 }
 
-/** Result: `{ result }` after a successful action, `true` when confirmed without one, else undefined. */
-export type ConfirmDialogResult<T> = { readonly result: T } | true | undefined;
+/**
+ * Result: `{ result }` after a successful action, `{ stopped }` after a failure matched by
+ * `stopOn`, `true` when confirmed without an action, else undefined.
+ */
+export type ConfirmDialogResult<T> =
+  { readonly result: T } | { readonly stopped: ApiError } | true | undefined;
 
 /** Confirmation for consequential actions (FE-FND-17). */
 @Component({
@@ -55,7 +67,12 @@ export type ConfirmDialogResult<T> = { readonly result: T } | true | undefined;
       <button mat-button type="button" [disabled]="runner?.running()" (click)="cancel()">
         {{ data.cancelLabel ?? 'Cancel' }}
       </button>
-      <button mat-flat-button type="button" [disabled]="runner?.running()" (click)="confirm()">
+      <button
+        mat-flat-button
+        type="button"
+        [disabled]="runner?.running() || waiting()"
+        (click)="confirm()"
+      >
         {{ data.confirmLabel }}
       </button>
     </mat-dialog-actions>
@@ -66,16 +83,29 @@ export class ConfirmDialogComponent<T> {
   readonly #ref =
     inject<MatDialogRef<ConfirmDialogComponent<T>, ConfirmDialogResult<T>>>(MatDialogRef);
   readonly runner = this.data.action ? new ActionRunner(this.data.action) : null;
+  /** `429` `Retry-After`: the confirm button waits (api-usage §3). */
+  readonly #wait = new Countdown();
+  readonly waiting = this.#wait.active;
 
   async confirm(): Promise<void> {
     if (!this.runner) {
       this.#ref.close(true);
       return;
     }
+    if (this.waiting()) return;
     this.#ref.disableClose = true;
     const outcome = await this.runner.run();
     this.#ref.disableClose = false;
-    if (outcome) this.#ref.close(outcome);
+    if (outcome) {
+      this.#ref.close(outcome);
+      return;
+    }
+    const error = this.runner.error();
+    if (error && this.data.stopOn?.(error)) {
+      this.#ref.close({ stopped: error });
+      return;
+    }
+    this.#wait.holdFor(error);
   }
 
   cancel(): void {

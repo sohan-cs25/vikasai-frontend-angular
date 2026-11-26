@@ -10,6 +10,7 @@ import { firstValueFrom, startWith } from 'rxjs';
 
 import type { CampaignResponse } from '../../api/generated/models/campaign-response';
 import { asApiError, type ApiError } from '../../core/api-error';
+import { Countdown } from '../../core/countdown';
 import { detailMessage } from '../../core/error-messages';
 import {
   browserTimeZone,
@@ -111,7 +112,12 @@ const FIELD_OF: Readonly<Record<string, 'when' | 'timezone'>> = {
     </mat-dialog-content>
     <mat-dialog-actions align="end">
       <button mat-button type="button" [disabled]="running()" (click)="close()">Cancel</button>
-      <button mat-flat-button type="button" [disabled]="running()" (click)="schedule()">
+      <button
+        mat-flat-button
+        type="button"
+        [disabled]="running() || waiting()"
+        (click)="schedule()"
+      >
         Schedule
       </button>
     </mat-dialog-actions>
@@ -158,6 +164,9 @@ export class ScheduleDialogComponent {
   });
 
   readonly running = signal(false);
+  /** `429` `Retry-After`: Schedule waits (api-usage §3). */
+  readonly #wait = new Countdown();
+  readonly waiting = this.#wait.active;
   readonly error = signal<ApiError | null>(null);
   /** A field problem from the backend, until the inputs change. */
   readonly #serverProblem = signal<string | null>(null);
@@ -223,7 +232,7 @@ export class ScheduleDialogComponent {
   }
 
   async schedule(): Promise<void> {
-    if (this.running()) return;
+    if (this.running() || this.waiting()) return;
     this.#submitted.set(true);
     const resolved = this.resolved();
     if (this.problem() || !resolved) return;
@@ -245,6 +254,7 @@ export class ScheduleDialogComponent {
       if (onField) {
         this.#serverProblem.set(detailMessage(error.code, onField));
       } else {
+        this.#wait.holdFor(error);
         this.error.set(error);
       }
     } finally {

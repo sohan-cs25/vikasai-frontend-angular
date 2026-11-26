@@ -21,6 +21,7 @@ import {
 const DEFAULT_DRAFT_ID = '00000000-0000-4000-8000-0000000000c1';
 const DEFAULT_RUNNING_ID = '00000000-0000-4000-8000-0000000000c2';
 import { apiPath } from '../api';
+import { storedCampaign } from './campaigns';
 import { errorResponse } from '../errors';
 
 const LIMIT = 10_000;
@@ -139,6 +140,14 @@ function added(campaignId: string, rows: RecipientResponse[]): RecipientsAddedRe
   };
 }
 
+/** Recipients change only on drafts; anything else was changed elsewhere (FE-CMP-6). */
+function notDraft(campaignId: string) {
+  const campaign = storedCampaign(campaignId);
+  return campaign && campaign.status !== 'draft'
+    ? errorResponse(409, 'invalid_state_transition', `Campaign is ${campaign.status}.`)
+    : null;
+}
+
 function tooMany(campaignId: string, adding: number) {
   return recipientsOf(campaignId).length + adding > LIMIT
     ? errorResponse(400, 'validation_error', 'Too many recipients.', {
@@ -177,6 +186,8 @@ export const recipientsHandlers = [
   http.post<Id, AddRecipientsRequest, RecipientsAddedResponse | ErrorEnvelope>(
     apiPath('/campaigns/:id/recipients'),
     async ({ params, request }) => {
+      const changed = notDraft(params.id);
+      if (changed) return changed;
       const body = await request.json();
       const refused = tooMany(params.id, body.recipients.length);
       if (refused) return refused;
@@ -193,6 +204,8 @@ export const recipientsHandlers = [
       if (!request.headers.get('Idempotency-Key')) {
         return errorResponse(400, 'validation_error', 'Idempotency-Key is required.');
       }
+      const changed = notDraft(params.id);
+      if (changed) return changed;
       const form = await request.formData();
       const file = form.get('file');
       if (!(file instanceof Blob)) {
@@ -220,6 +233,8 @@ export const recipientsHandlers = [
   http.post<Id, AddFromAudienceRequest, RecipientsAddedResponse | ErrorEnvelope>(
     apiPath('/campaigns/:id/recipients/from-audience'),
     async ({ params, request }) => {
+      const changed = notDraft(params.id);
+      if (changed) return changed;
       const body = await request.json();
       const list = recipientsOf(params.id);
       if (list.some((r) => r.audience_source_id === body.audience_id)) {

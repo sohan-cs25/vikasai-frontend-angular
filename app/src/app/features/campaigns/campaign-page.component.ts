@@ -1,4 +1,14 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  computed,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
@@ -19,6 +29,7 @@ import {
 import type { CampaignPreviewResponse } from '../../api/generated/models/campaign-preview-response';
 import type { CampaignResponse } from '../../api/generated/models/campaign-response';
 import { asApiError, isApiError, type ApiError } from '../../core/api-error';
+import { Countdown } from '../../core/countdown';
 import { formatCount, formatDateTime, languageName } from '../../core/formatters';
 import {
   IdempotencyService,
@@ -114,7 +125,9 @@ export function finalBanner(campaign: CampaignResponse): string | null {
       (retry)="reload()"
     >
       @if (campaign(); as campaign) {
-        <div class="summary">
+        <!-- Focus lands here after an action changes the status: the button that was used
+             is usually gone then (constitution §4.12). -->
+        <div class="summary" #summary tabindex="-1" role="group" aria-label="Campaign status">
           <app-status-badge kind="campaign_status" [value]="campaign.status" />
           <p class="template">{{ summaryLine() }}</p>
         </div>
@@ -125,7 +138,7 @@ export function finalBanner(campaign: CampaignResponse): string | null {
               <button
                 mat-stroked-button
                 type="button"
-                [disabled]="busy() !== null || launchDisabled(action)"
+                [disabled]="busy() !== null || waiting() || launchDisabled(action)"
                 [attr.aria-describedby]="action === 'pause' ? 'pause-note' : null"
                 (click)="run(action)"
               >
@@ -136,7 +149,15 @@ export function finalBanner(campaign: CampaignResponse): string | null {
           @if (actions().includes('pause')) {
             <p id="pause-note" class="note">{{ pauseNote }}</p>
           }
-          @if (actions().includes('start') && blockers().length > 0) {
+          @if (actions().includes('start') && previewError()) {
+            <div class="reasons" role="status">
+              <p>
+                <span aria-hidden="true">⚠</span> Start and Schedule are not available: the launch
+                checks could not be loaded.
+              </p>
+              <button mat-button type="button" (click)="reloadPreview()">Try again</button>
+            </div>
+          } @else if (actions().includes('start') && blockers().length > 0) {
             <div class="reasons" role="status">
               <p><span aria-hidden="true">⚠</span> Start and Schedule are not available:</p>
               <ul>
@@ -173,7 +194,6 @@ export function finalBanner(campaign: CampaignResponse): string | null {
               mat-tab-link
               [routerLink]="[]"
               [queryParams]="{ tab }"
-              queryParamsHandling="merge"
               [active]="tab === currentTab()"
               >{{ tabLabel(tab) }}</a
             >
@@ -364,6 +384,11 @@ export class CampaignPageComponent {
   });
 
   readonly busy = signal<HeaderAction | null>(null);
+  /** `429` `Retry-After`: the header actions wait (api-usage §3). */
+  readonly #wait = new Countdown();
+  readonly waiting = this.#wait.active;
+  private readonly summaryEl = viewChild<ElementRef<HTMLElement>>('summary');
+  readonly #injector = inject(Injector);
   readonly stale = signal(false);
   readonly actionError = signal<ApiError | null>(null);
   /** What the last action did, for example how many messages Retry failed selected. */
@@ -431,6 +456,7 @@ export class CampaignPageComponent {
     try {
       await firstValueFrom(this.#data.act(action as CampaignAction, campaign.id));
       await this.#refresh();
+      this.#focusSummary();
     } catch (error) {
       await this.#handleFailure(error);
     } finally {
@@ -442,6 +468,7 @@ export class CampaignPageComponent {
   async refreshStale(): Promise<void> {
     await this.#refresh();
     this.stale.set(true);
+    this.#focusSummary();
   }
 
   /**
@@ -468,13 +495,17 @@ export class CampaignPageComponent {
         item: 'campaign',
         ...(pending ? { notice: MAY_HAVE_GONE_THROUGH } : {}),
         action: () => this.#data.retryFailed(campaign.id),
+        stopOn: (error) => error.code === 'invalid_state_transition',
       });
-      if (outcome && outcome !== true) {
+      if (outcome && outcome !== true && 'result' in outcome) {
         const n = outcome.result.selected;
         this.show(outcome.result.campaign);
+        this.#focusSummary();
         this.actionNotice.set(
           `${formatCount(n)} ${n === 1 ? 'message was' : 'messages were'} given one more attempt.`,
         );
+      } else if (outcome && outcome !== true && 'stopped' in outcome) {
+        await this.refreshStale();
       }
     } finally {
       this.busy.set(null);
@@ -504,8 +535,10 @@ export class CampaignPageComponent {
         },
       );
       const result = await firstValueFrom(ref.afterClosed());
-      if (result && 'started' in result) this.show(result.started);
-      else if (result && 'stale' in result) await this.refreshStale();
+      if (result && 'started' in result) {
+        this.show(result.started);
+        this.#focusSummary();
+      } else if (result && 'stale' in result) await this.refreshStale();
     } finally {
       this.busy.set(null);
     }
@@ -523,8 +556,10 @@ export class CampaignPageComponent {
         ScheduleDialogResult
       >(ScheduleDialogComponent, { width: '560px', data: { campaignId: campaign.id } });
       const result = await firstValueFrom(ref.afterClosed());
-      if (result && 'scheduled' in result) this.show(result.scheduled);
-      else if (result && 'stale' in result) await this.refreshStale();
+      if (result && 'scheduled' in result) {
+        this.show(result.scheduled);
+        this.#focusSummary();
+      } else if (result && 'stale' in result) await this.refreshStale();
     } finally {
       this.busy.set(null);
     }
@@ -567,7 +602,13 @@ export class CampaignPageComponent {
       await this.refreshStale();
       return;
     }
+    this.#wait.holdFor(error);
     this.actionError.set(asApiError(error));
+  }
+
+  /** After the status changed, focus the status line (constitution §4.12). */
+  #focusSummary(): void {
+    afterNextRender(() => this.summaryEl()?.nativeElement.focus(), { injector: this.#injector });
   }
 
   /** Fetches the campaign again without the loading state; a failure keeps the page. */

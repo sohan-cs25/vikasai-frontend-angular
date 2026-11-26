@@ -4,6 +4,7 @@ import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/materia
 import { firstValueFrom } from 'rxjs';
 
 import { asApiError, type ApiError } from '../../core/api-error';
+import { Countdown } from '../../core/countdown';
 import {
   IdempotencyService,
   MAY_HAVE_GONE_THROUGH,
@@ -57,7 +58,12 @@ import { RecipientsData, importAction } from './recipients.data';
     </mat-dialog-content>
     <mat-dialog-actions align="end">
       <button mat-button type="button" [disabled]="running()" (click)="close()">Cancel</button>
-      <button mat-flat-button type="button" [disabled]="running() || !file()" (click)="submit()">
+      <button
+        mat-flat-button
+        type="button"
+        [disabled]="running() || waiting() || !file()"
+        (click)="submit()"
+      >
         Upload
       </button>
     </mat-dialog-actions>
@@ -83,6 +89,9 @@ export class UploadCsvDialogComponent {
   readonly mayHaveGoneThroughText = MAY_HAVE_GONE_THROUGH;
   readonly file = signal<File | null>(null);
   readonly running = signal(false);
+  /** `429` `Retry-After`: the send button waits (api-usage §3). */
+  readonly #wait = new Countdown();
+  readonly waiting = this.#wait.active;
   readonly error = signal<ApiError | null>(null);
   readonly errorText = computed(() => {
     const error = this.error();
@@ -109,16 +118,22 @@ export class UploadCsvDialogComponent {
 
   async submit(): Promise<void> {
     const file = this.file();
-    if (this.running() || !file) return;
+    if (this.running() || this.waiting() || !file) return;
     this.running.set(true);
     this.error.set(null);
     this.#ref.disableClose = true;
     try {
       const result = await firstValueFrom(this.#data.importCsv(this.#input.campaignId, file));
       this.file.set(null);
-      this.#ref.close(addedSummary(result));
-    } catch (error) {
-      this.error.set(asApiError(error));
+      this.#ref.close({ summary: addedSummary(result) });
+    } catch (failure) {
+      const error = asApiError(failure);
+      if (error.code === 'invalid_state_transition') {
+        this.#ref.close({ stale: error });
+        return;
+      }
+      this.#wait.holdFor(error);
+      this.error.set(error);
     } finally {
       this.running.set(false);
       this.#ref.disableClose = false;
