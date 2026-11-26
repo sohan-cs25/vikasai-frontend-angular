@@ -92,3 +92,66 @@ test('template page: the image loads only on "Show preview"; check review status
   expect(problems).toEqual([]);
   await expectNoSensitiveData();
 });
+
+// covers: FE-TPL-7, FE-TPL-9, AC-FE-TPL-1, AC-FE-TPL-2
+test('template editor: create with a variable, then edit an approved template', async ({
+  page,
+}) => {
+  const problems = collectConsoleProblems(page);
+  const expectNoSensitiveData = trackPrivacy(page);
+  const keys: string[] = [];
+  page.on('request', (r) => {
+    if (
+      r.method() === 'POST' &&
+      /\/whatsapp-accounts\/[^/]+\/templates$/.test(new URL(r.url()).pathname)
+    ) {
+      keys.push(r.headers()['idempotency-key'] ?? '');
+    }
+  });
+  await page.goto('/sign-in');
+  await page.getByLabel('Email').fill(EMAIL);
+  await page.getByLabel('Password').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page).toHaveURL(/\/campaigns$/);
+
+  // Navigate inside the app (a full page load mid-request makes Firefox log aborted
+  // service-worker fetches).
+  await page
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'Templates' })
+    .click();
+  await page.getByRole('link', { name: 'New template' }).click();
+  await page.getByRole('combobox', { name: 'Account' }).click();
+  await page.getByRole('option', { name: 'Test account 01' }).click();
+  await page.getByRole('textbox', { name: 'Name' }).fill('test_template_e2e');
+  const body = page.getByRole('textbox', { name: 'Body text' });
+  await body.fill('નમસ્તે ');
+  await page.getByRole('button', { name: '+ Add variable' }).click();
+  await expect(body).toHaveValue('નમસ્તે {{1}}');
+  const submit = page.getByRole('button', { name: 'Submit for review' });
+  await expect(submit).toBeDisabled();
+  await page.getByRole('textbox', { name: 'Example for {{1}}' }).fill('મીનાબેન');
+  await expect(page.locator('aside')).toContainText('નમસ્તે મીનાબેન');
+  await submit.click();
+  await expect(page.getByRole('heading', { level: 1, name: 'test_template_e2e' })).toBeVisible();
+  await expect(page.locator('app-template-page app-status-badge')).toHaveText('Pending');
+  expect(keys).toHaveLength(1);
+  expect(keys[0]).not.toBe('');
+
+  // Edit an approved template: fixed fields read-only, saving resubmits it.
+  await page
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'Templates' })
+    .click();
+  await page.getByRole('link', { name: 'test_template_02' }).click();
+  await page.getByRole('link', { name: 'Edit' }).click();
+  await expect(page.getByText(/Saving resubmits the template for review/)).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Name' })).toHaveCount(0);
+  await page.getByRole('textbox', { name: 'Body text' }).fill('Test body, changed');
+  await page.getByRole('button', { name: 'Save and resubmit' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'test_template_02' })).toBeVisible();
+  await expect(page.locator('app-template-page app-status-badge')).toHaveText('Pending');
+
+  expect(problems).toEqual([]);
+  await expectNoSensitiveData();
+});

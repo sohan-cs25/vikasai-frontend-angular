@@ -128,6 +128,10 @@ test('recipients: paste a list, upload a CSV, remove a recipient', async ({ page
   const paste = page.getByRole('dialog', { name: 'Paste a list' });
   await paste.getByRole('textbox', { name: 'Phone, row 1' }).fill('+15550100051');
   await paste.getByRole('textbox', { name: 'Name, row 1' }).fill('Test Member 51');
+  // What is sent must be what was typed (an intermittent invalid row was seen once
+  // under heavy load; this pins down where it comes from if it happens again).
+  await expect(paste.getByRole('textbox', { name: 'Phone, row 1' })).toHaveValue('+15550100051');
+  await expect(paste.getByRole('textbox', { name: 'Name, row 1' })).toHaveValue('Test Member 51');
   await paste.getByRole('button', { name: 'Add recipients' }).click();
   await expect(
     page.getByText(/Added 1 recipient: 1 valid, 0 invalid, 0 duplicate\./),

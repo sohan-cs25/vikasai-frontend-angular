@@ -34,6 +34,7 @@ import {
   type DeleteTemplateResult,
 } from './delete-template.dialog';
 import { syncFailure } from './sync-button.component';
+import { NOT_EDITABLE, canEditTemplate } from './template.form';
 import { TemplatesData } from './templates.data';
 
 type PageState =
@@ -116,12 +117,15 @@ export function notSendableReason(template: TemplateResponse): string | null {
               Check review status
             </button>
           }
-          <a
-            *appCan="'templates.manage'"
-            mat-stroked-button
-            [routerLink]="['/templates', t.id, 'edit']"
-            >Edit</a
-          >
+          @if (canManage()) {
+            @if (editable()) {
+              <a mat-stroked-button [routerLink]="['/templates', t.id, 'edit']">Edit</a>
+            } @else {
+              <button mat-stroked-button type="button" disabled aria-describedby="edit-reason">
+                Edit
+              </button>
+            }
+          }
           <button
             *appCan="'templates.manage'"
             mat-stroked-button
@@ -134,6 +138,9 @@ export function notSendableReason(template: TemplateResponse): string | null {
         </div>
         @if (canSync()) {
           <p id="review-explained" class="hint">{{ reviewExplained }}</p>
+        }
+        @if (canManage() && !editable()) {
+          <p id="edit-reason" class="hint">{{ notEditable }}</p>
         }
         @if (checking()) {
           <p role="status">Checking with WhatsApp…</p>
@@ -313,6 +320,13 @@ export class TemplatePageComponent {
     return v ? componentsToPreview(v.components) : null;
   });
   readonly canSync = computed(() => this.#permissions.can('templates.sync'));
+  readonly canManage = computed(() => this.#permissions.can('templates.manage'));
+  /** FE-TPL-9: only approved or rejected templates can be edited. */
+  readonly editable = computed(() => {
+    const t = this.template();
+    return !!t && canEditTemplate(t);
+  });
+  readonly notEditable = NOT_EDITABLE;
 
   readonly placeholders = computed<readonly TemplatePlaceholder[]>(() =>
     templatePlaceholders(this.template()?.current_version?.components),

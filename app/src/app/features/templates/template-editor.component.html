@@ -1,0 +1,243 @@
+@if (isEdit && template(); as t) {
+  <a class="back" [routerLink]="['/templates', t.id]"
+    ><span aria-hidden="true">←</span> {{ t.name }}</a
+  >
+} @else {
+  <a class="back" routerLink="/templates"><span aria-hidden="true">←</span> Templates</a>
+}
+
+@if (restored()) {
+  <p class="notice" role="status">ⓘ {{ restoredNotice }}</p>
+}
+
+<app-screen-state
+  [status]="screenStatus()"
+  loadingText="Loading the template…"
+  errorText="Could not load this template."
+  [error]="loadError()"
+  listLink="/templates"
+  listLabel="Templates"
+>
+  @if (blocked(); as reason) {
+    <p class="blocked" role="status">ⓘ {{ reason }}</p>
+  } @else {
+    <div class="layout">
+      <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+        @if (isEdit) {
+          <p class="notice" role="note">ⓘ {{ resubmitNotice }}</p>
+          <dl class="fixed">
+            <dt>Account</dt>
+            <dd>{{ accountName() || '—' }}</dd>
+            <dt>Name</dt>
+            <dd>{{ form.controls.name.value }}</dd>
+            <dt>Language</dt>
+            <dd>{{ languageText(form.controls.language.value) }}</dd>
+            <dt>Category</dt>
+            <dd>{{ form.controls.category.value === 'marketing' ? 'Marketing' : 'Utility' }}</dd>
+          </dl>
+        } @else {
+          <mat-form-field appearance="outline">
+            <mat-label>Account</mat-label>
+            <mat-select formControlName="account_id">
+              @for (a of accounts(); track a.id) {
+                <mat-option [value]="a.id">{{ a.name }}</mat-option>
+              }
+            </mat-select>
+            @if (form.controls.account_id.hasError('required')) {
+              <mat-error>Choose an account.</mat-error>
+            }
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>Name</mat-label>
+            <input matInput formControlName="name" autocomplete="off" />
+            <mat-hint>Lower case letters, digits and _</mat-hint>
+            @if (form.controls.name.hasError('required')) {
+              <mat-error>Enter a name.</mat-error>
+            } @else if (form.controls.name.hasError('pattern')) {
+              <mat-error>Use only lower case letters, digits and _.</mat-error>
+            } @else if (form.controls.name.hasError('server')) {
+              <mat-error>{{ form.controls.name.getError('server') }}</mat-error>
+            }
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>Language</mat-label>
+            <input matInput formControlName="language" [matAutocomplete]="languages" />
+            <mat-autocomplete #languages="matAutocomplete">
+              @for (code of languageSuggestions(); track $index) {
+                <mat-option [value]="code">{{ languageText(code) }}</mat-option>
+              }
+            </mat-autocomplete>
+            <mat-hint>{{ languageText(form.controls.language.value) }}</mat-hint>
+          </mat-form-field>
+          <mat-radio-group class="row" formControlName="category" aria-label="Category">
+            <mat-radio-button value="utility">Utility</mat-radio-button>
+            <mat-radio-button value="marketing">Marketing</mat-radio-button>
+          </mat-radio-group>
+        }
+
+        <fieldset formGroupName="header">
+          <legend>Header</legend>
+          <mat-radio-group class="row" formControlName="type" aria-label="Header type">
+            <mat-radio-button value="none">None</mat-radio-button>
+            <mat-radio-button value="text">Text</mat-radio-button>
+          </mat-radio-group>
+          @if (form.controls.header.controls.type.value === 'text') {
+            <mat-form-field appearance="outline">
+              <mat-label>Header text</mat-label>
+              <input matInput formControlName="text" />
+              <mat-hint align="end">{{ headerCount() }} / {{ headerMax }}</mat-hint>
+              @if (form.controls.header.controls.text.hasError('tooLong')) {
+                <mat-error>At most {{ headerMax }} characters.</mat-error>
+              } @else if (form.controls.header.controls.text.hasError('server')) {
+                <mat-error>{{ form.controls.header.controls.text.getError('server') }}</mat-error>
+              }
+            </mat-form-field>
+            @if (form.controls.header.hasError('headerVariables')) {
+              <p class="problem" role="alert">
+                The header can have one variable, {{ '{{' }}1{{ '}}' }}.
+              </p>
+            }
+            @if (headerHasVariable()) {
+              <mat-form-field appearance="outline">
+                <mat-label>Example for {{ '{{' }}1{{ '}}' }} in the header</mat-label>
+                <input matInput formControlName="example" />
+              </mat-form-field>
+            }
+          }
+        </fieldset>
+
+        <fieldset>
+          <legend>Body</legend>
+          <mat-form-field appearance="outline" class="wide">
+            <mat-label>Body text</mat-label>
+            <textarea #bodyInput matInput rows="6" formControlName="body"></textarea>
+            <mat-hint align="end">{{ bodyCount() }} / {{ bodyMax }}</mat-hint>
+            @if (form.controls.body.hasError('required')) {
+              <mat-error>Enter the message text.</mat-error>
+            } @else if (form.controls.body.hasError('tooLong')) {
+              <mat-error>At most {{ bodyMax }} characters.</mat-error>
+            } @else if (form.controls.body.hasError('server')) {
+              <mat-error>{{ form.controls.body.getError('server') }}</mat-error>
+            }
+          </mat-form-field>
+          <button mat-button type="button" (click)="addVariable()">+ Add variable</button>
+          @if (bodyVariables().length > 0) {
+            <div class="examples" formArrayName="examples">
+              @for (n of bodyVariables(); track n; let i = $index) {
+                <mat-form-field appearance="outline">
+                  <mat-label>Example for {{ '{{' }}{{ n }}{{ '}}' }}</mat-label>
+                  <input matInput [formControlName]="i" />
+                </mat-form-field>
+              }
+            </div>
+            @if (needsExamples()) {
+              <p class="hint" role="status">
+                Give an example for every variable before submitting.
+              </p>
+            }
+          }
+        </fieldset>
+
+        <fieldset>
+          <legend>Footer (optional)</legend>
+          <mat-form-field appearance="outline" class="wide">
+            <mat-label>Footer text</mat-label>
+            <input matInput formControlName="footer" />
+            <mat-hint align="end">{{ footerCount() }} / {{ footerMax }}</mat-hint>
+            @if (form.controls.footer.hasError('tooLong')) {
+              <mat-error>At most {{ footerMax }} characters.</mat-error>
+            } @else if (form.controls.footer.hasError('placeholders')) {
+              <mat-error>The footer cannot have variables.</mat-error>
+            }
+          </mat-form-field>
+        </fieldset>
+
+        <fieldset>
+          <legend>Buttons (optional)</legend>
+          <div formArrayName="buttons">
+            @for (button of form.controls.buttons.controls; track button; let i = $index) {
+              <div class="button-row" [formGroupName]="i">
+                <mat-form-field appearance="outline">
+                  <mat-label>Button {{ i + 1 }} type</mat-label>
+                  <mat-select formControlName="type">
+                    @for (t of buttonTypes; track t.value) {
+                      <mat-option [value]="t.value">{{ t.label }}</mat-option>
+                    }
+                  </mat-select>
+                </mat-form-field>
+                <mat-form-field appearance="outline">
+                  <mat-label>Button {{ i + 1 }} text</mat-label>
+                  <input matInput formControlName="text" />
+                  @if (button.controls.text.hasError('required')) {
+                    <mat-error>Enter the button text.</mat-error>
+                  } @else if (button.controls.text.hasError('server')) {
+                    <mat-error>{{ button.controls.text.getError('server') }}</mat-error>
+                  }
+                </mat-form-field>
+                @if (button.controls.type.value === 'URL') {
+                  <mat-form-field appearance="outline" class="wide">
+                    <mat-label>Button {{ i + 1 }} link</mat-label>
+                    <input matInput formControlName="url" placeholder="https://…" />
+                    <mat-hint>One variable is allowed at the end: …/{{ '{{' }}1{{ '}}' }}</mat-hint>
+                  </mat-form-field>
+                  @if (button.controls.url.value.includes('{' + '{1}' + '}')) {
+                    <mat-form-field appearance="outline">
+                      <mat-label>Button {{ i + 1 }} example ending</mat-label>
+                      <input matInput formControlName="example" />
+                    </mat-form-field>
+                  }
+                }
+                @if (button.controls.type.value === 'PHONE_NUMBER') {
+                  <mat-form-field appearance="outline">
+                    <mat-label>Button {{ i + 1 }} phone number</mat-label>
+                    <input matInput type="tel" formControlName="phone" autocomplete="off" />
+                  </mat-form-field>
+                }
+                <button
+                  mat-button
+                  type="button"
+                  [attr.aria-label]="'Remove button ' + (i + 1)"
+                  (click)="removeButton(i)"
+                >
+                  ✕
+                </button>
+                @if (button.touched && button.hasError('url')) {
+                  <p class="problem" role="alert">The link must start with https://.</p>
+                } @else if (button.touched && button.hasError('urlVariable')) {
+                  <p class="problem" role="alert">
+                    A link can have one variable, {{ '{{' }}1{{ '}}' }}, at its end.
+                  </p>
+                } @else if (button.touched && button.hasError('urlExample')) {
+                  <p class="problem" role="alert">Give an example ending for the link.</p>
+                } @else if (button.touched && button.hasError('phone')) {
+                  <p class="problem" role="alert">Enter the phone number with country code.</p>
+                }
+              </div>
+            }
+          </div>
+          <button mat-button type="button" (click)="addButton()">+ Add button</button>
+        </fieldset>
+
+        <app-error-summary [messages]="summary()" />
+
+        <div class="actions">
+          <a mat-button [routerLink]="isEdit ? ['/templates', templateId] : ['/templates']"
+            >Cancel</a
+          >
+          <button mat-flat-button type="submit" [disabled]="submitting() || needsExamples()">
+            {{ isEdit ? 'Save and resubmit' : 'Submit for review' }}
+          </button>
+        </div>
+        <p class="hint">ⓘ {{ audioNote }}</p>
+      </form>
+
+      <aside class="preview" aria-label="Preview">
+        <h2>Preview</h2>
+        @if (preview(); as message) {
+          <app-whatsapp-preview [message]="message" label="Template preview" />
+        }
+        <p class="hint">Shown with the examples.</p>
+      </aside>
+    </div>
+  }
+</app-screen-state>

@@ -81,7 +81,6 @@ const DETAILS: Readonly<Record<string, Readonly<Record<string, string | null>>>>
     location_not_exposed: 'This place is not exposed to this hazard.',
     location_inactive: 'This place is switched off.',
     must_be_empty: 'A general advisory has no target values.',
-    invalid_value: 'Choose outdoor, indoor or both.',
     unknown_occupation: 'This occupation is not in the occupation mapping.',
     weather_account_not_set: 'Choose the weather WhatsApp account in Settings first.',
     template_account_mismatch: 'The template belongs to another WhatsApp account.',
@@ -122,6 +121,13 @@ function capitalise(text: string): string {
 function lookupDetail(parent: string, detail: ApiErrorDetail): string | null | undefined {
   const fieldSpecific = detail.field ? FIELD_SPECIFIC[detail.code]?.[detail.field] : undefined;
   if (fieldSpecific) return fieldSpecific;
+  // api-usage §3: this wording belongs to a weather advisory's target values only; any
+  // other `invalid_value` (for example a template component) keeps the backend's message.
+  if (detail.code === 'invalid_value') {
+    return detail.field?.startsWith('target.values')
+      ? 'Choose outdoor, indoor or both.'
+      : undefined;
+  }
   const thresholds = /^location_thresholds_exist:(.+)$/.exec(detail.code);
   if (parent === 'conflict' && thresholds) {
     return `Remove this place's ${thresholds[1].replace(/_/g, ' ')} thresholds first.`;

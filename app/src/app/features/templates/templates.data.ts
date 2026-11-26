@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { type Observable, last, switchMap } from 'rxjs';
 
+import type { CreateTemplateRequest } from '../../api/generated/models/create-template-request';
 import type { DeleteTemplateResponse } from '../../api/generated/models/delete-template-response';
 import type { PreviewResponse } from '../../api/generated/models/preview-response';
 import type { TemplateCategory } from '../../api/generated/models/template-category';
@@ -43,6 +44,11 @@ export const TEMPLATE_CATEGORIES: readonly TemplateCategory[] = [
   'utility',
   'authentication',
 ];
+
+/** The create action, for its idempotency key (api-usage §4). */
+export function createAction(accountId: string): string {
+  return `template-create:${accountId}`;
+}
 
 /** The sync action, for its idempotency key (api-usage §4). */
 export function syncAction(accountId: string): string {
@@ -149,6 +155,30 @@ export class TemplatesData {
     return this.#templates.previewTemplateApiV1TemplatesTemplateIdPreviewPost({
       template_id: templateId,
       body: { parameters },
+    });
+  }
+
+  /**
+   * Submit a new template for review (FE-TPL-7) with an idempotency key: "Try again"
+   * after no response reuses it, so a double submit cannot create two (AC-FE-TPL-2).
+   */
+  create(accountId: string, body: CreateTemplateRequest): Observable<TemplateResponse> {
+    return this.#idempotency.run(
+      createAction(accountId),
+      fingerprintOf({ accountId, body }),
+      ({ key, context }) =>
+        this.#templates.createTemplateEndpointApiV1WhatsappAccountsAccountIdTemplatesPost(
+          { account_id: accountId, 'Idempotency-Key': key, body },
+          context,
+        ),
+    );
+  }
+
+  /** Edit: new components, resubmitted for review (FE-TPL-9). */
+  update(templateId: string, components: Record<string, unknown>[]): Observable<TemplateResponse> {
+    return this.#templates.editTemplateEndpointApiV1TemplatesTemplateIdPatch({
+      template_id: templateId,
+      body: { components },
     });
   }
 

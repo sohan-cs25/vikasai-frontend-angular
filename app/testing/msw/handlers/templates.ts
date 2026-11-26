@@ -1,5 +1,7 @@
 import { http, HttpResponse, type PathParams } from 'msw';
 
+import type { CreateTemplateRequest } from '../../../src/app/api/generated/models/create-template-request';
+import type { UpdateTemplateRequest } from '../../../src/app/api/generated/models/update-template-request';
 import type { DeleteTemplateResponse } from '../../../src/app/api/generated/models/delete-template-response';
 import type { ErrorEnvelope } from '../../../src/app/api/generated/models/error-envelope';
 import type { PreviewResponse } from '../../../src/app/api/generated/models/preview-response';
@@ -69,6 +71,8 @@ export function storedTemplates(): readonly TemplateResponse[] {
 export function seedTemplates(list: TemplateResponse[]): void {
   templates = [...list];
 }
+
+export const FAKE_NEW_TEMPLATE_ID = '00000000-0000-4000-8000-0000000000b9';
 
 export function markTemplateInUse(id: string, kinds: InUseKind[] = ['campaign']): void {
   inUse.set(id, kinds);
@@ -326,6 +330,60 @@ export const templatesHandlers = [
         deleted: deleted.map((t) => t.id),
         message: 'Deleted.',
       });
+    },
+  ),
+  // Create (FE-TPL-7): Idempotency-Key required; a taken name answers already_exists.
+  http.post<{ account: string }, CreateTemplateRequest, TemplateResponse | ErrorEnvelope>(
+    apiPath('/whatsapp-accounts/:account/templates'),
+    async ({ params, request }) => {
+      if (!request.headers.get('Idempotency-Key')) {
+        return errorResponse(400, 'validation_error', 'Idempotency-Key is required.');
+      }
+      const body = await request.json();
+      if (templates.some((t) => t.name === body.name && t.language === body.language)) {
+        return errorResponse(
+          409,
+          'already_exists',
+          'A template with this name and language exists.',
+        );
+      }
+      const created = fakeTemplate({
+        id: FAKE_NEW_TEMPLATE_ID,
+        account_id: params.account,
+        name: body.name,
+        language: body.language,
+        category: body.category,
+        status: 'pending',
+        sendable: false,
+        current_version: fakeTemplateVersion(body.components as Record<string, unknown>[]),
+      });
+      templates = [...templates, created];
+      return HttpResponse.json<TemplateResponse>(created, { status: 201 });
+    },
+  ),
+  // Edit (FE-TPL-9): approved or rejected only; resubmitted, so pending again.
+  http.patch<{ id: string }, UpdateTemplateRequest, TemplateResponse | ErrorEnvelope>(
+    apiPath('/templates/:id'),
+    async ({ params, request }) => {
+      const template = templates.find((t) => t.id === params.id);
+      if (!template) return errorResponse(404, 'not_found', 'Template not found.');
+      if (template.status !== 'approved' && template.status !== 'rejected') {
+        return errorResponse(409, 'invalid_state_transition', `Template is ${template.status}.`);
+      }
+      const body = await request.json();
+      const version = template.current_version?.version_no ?? 0;
+      const updated: TemplateResponse = {
+        ...template,
+        status: 'pending',
+        sendable: false,
+        rejection_reason: null,
+        current_version: {
+          ...fakeTemplateVersion(body.components as Record<string, unknown>[]),
+          version_no: version + 1,
+        },
+      };
+      templates = templates.map((t) => (t.id === template.id ? updated : t));
+      return HttpResponse.json<TemplateResponse>(updated);
     },
   ),
 ];

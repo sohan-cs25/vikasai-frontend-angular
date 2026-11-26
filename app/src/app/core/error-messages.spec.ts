@@ -184,7 +184,6 @@ describe('detailMessage: detail codes (api-usage §3)', () => {
     ['validation_error', 'location_not_exposed', 'This place is not exposed to this hazard.'],
     ['validation_error', 'location_inactive', 'This place is switched off.'],
     ['validation_error', 'must_be_empty', 'A general advisory has no target values.'],
-    ['validation_error', 'invalid_value', 'Choose outdoor, indoor or both.'],
     ['validation_error', 'unknown_occupation', 'This occupation is not in the occupation mapping.'],
     [
       'validation_error',
@@ -279,5 +278,22 @@ describe('isUnknownOutcome', () => {
     expect(isUnknownOutcome(apiError(500, 'internal_error'))).toBe(true);
     expect(isUnknownOutcome(apiError(400, 'validation_error'))).toBe(false);
     expect(isUnknownOutcome(apiError(409, 'conflict'))).toBe(false);
+  });
+
+  it('invalid_value has the advisory wording only on target values (api-usage §3)', () => {
+    expect(
+      detailMessage('validation_error', {
+        field: 'target.values.0',
+        code: 'invalid_value',
+        message: 'x',
+      }),
+    ).toBe('Choose outdoor, indoor or both.');
+    expect(
+      detailMessage('validation_error', {
+        field: 'components.0.text',
+        code: 'invalid_value',
+        message: 'Body text is not valid.',
+      }),
+    ).toBe('Body text is not valid.');
   });
 });

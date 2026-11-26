@@ -5,6 +5,14 @@ import { Router } from '@angular/router';
 /** A form whose value can be kept and put back (`getRawValue` / `patchValue`). */
 export type RestorableForm = FormGroup | FormArray | FormControl;
 
+export interface RegisterOptions {
+  /**
+   * Called with the kept value before it is put back, so a form with lists (FormArray)
+   * can first grow them to the kept length; `patchValue` alone fills only existing items.
+   */
+  readonly prepare?: (value: unknown) => void;
+}
+
 /** Shown by a page whose form was restored (FE-FND-4). */
 export const UNSAVED_RESTORED_NOTICE = 'Your unsaved changes were restored. Review them and save.';
 
@@ -31,11 +39,17 @@ export class UnsavedInputService {
    * true when kept input was restored into the form, so the page shows
    * UNSAVED_RESTORED_NOTICE. Call from a component's injection context.
    */
-  register(key: string, form: RestorableForm, destroyRef = inject(DestroyRef)): Signal<boolean> {
+  register(
+    key: string,
+    form: RestorableForm,
+    destroyRef = inject(DestroyRef),
+    options: RegisterOptions = {},
+  ): Signal<boolean> {
     const fullKey = `${this.#router.url.split(/[?#]/)[0]}::${key}`;
     const restored = signal(false);
     const kept = this.#snapshot?.values;
     if (kept?.has(fullKey)) {
+      options.prepare?.(kept.get(fullKey));
       form.patchValue(kept.get(fullKey) as never);
       form.markAsDirty();
       kept.delete(fullKey);
