@@ -13,12 +13,19 @@ import {
   of,
   startWith,
   switchMap,
+  timer,
 } from 'rxjs';
 
 import type { CampaignPreviewResponse } from '../../api/generated/models/campaign-preview-response';
 import type { CampaignResponse } from '../../api/generated/models/campaign-response';
 import { asApiError, isApiError, type ApiError } from '../../core/api-error';
-import { formatDateTime, languageName } from '../../core/formatters';
+import { formatCount, formatDateTime, languageName } from '../../core/formatters';
+import {
+  IdempotencyService,
+  MAY_HAVE_GONE_THROUGH,
+  fingerprintOf,
+} from '../../core/idempotency.service';
+import { pollWhile } from '../../core/polling';
 import { humanise } from '../../core/labels';
 import { PermissionService } from '../../core/permission.service';
 import { DialogsService } from '../../ui/dialogs/dialogs.service';
@@ -37,8 +44,10 @@ import {
   type CampaignTab,
   type HeaderAction,
 } from './campaign-layout';
-import { CampaignsData, type CampaignAction } from './campaigns.data';
+import { CampaignsData, isLive, retryAction, type CampaignAction } from './campaigns.data';
+import { DeliveriesTabComponent } from './deliveries-tab.component';
 import { launchBlockers, scheduleFailure, willSend } from './launch-checks';
+import { ProgressTabComponent } from './progress-tab.component';
 import { RecipientsTabComponent } from './recipients-tab.component';
 import { ReviewTabComponent } from './review-tab.component';
 import {
@@ -51,6 +60,7 @@ import { SetupTabComponent, type SetupDetails } from './setup-tab.component';
 
 export const STALE_MESSAGE = 'This campaign changed since you opened it. It has been refreshed.';
 export const PAUSE_NOTE = 'Messages already being sent may still arrive.';
+const POLL_MS = 5000;
 
 type PageState =
   | { readonly kind: 'loading' }
@@ -86,6 +96,8 @@ export function finalBanner(campaign: CampaignResponse): string | null {
     MatTabsModule,
     ErrorBannerComponent,
     ScreenStateComponent,
+    DeliveriesTabComponent,
+    ProgressTabComponent,
     RecipientsTabComponent,
     ReviewTabComponent,
     SetupTabComponent,
@@ -148,6 +160,9 @@ export function finalBanner(campaign: CampaignResponse): string | null {
         @if (actionError(); as error) {
           <app-error-banner [error]="error" item="campaign" />
         }
+        @if (actionNotice(); as text) {
+          <div class="banner info" role="status">ⓘ {{ text }}</div>
+        }
         @if (final(); as text) {
           <div class="banner info" role="status">ⓘ {{ text }}</div>
         }
@@ -167,6 +182,12 @@ export function finalBanner(campaign: CampaignResponse): string | null {
         <mat-tab-nav-panel #panel>
           <div class="panel">
             @switch (currentTab()) {
+              @case ('progress') {
+                <app-progress-tab [campaign]="campaign" />
+              }
+              @case ('deliveries') {
+                <app-deliveries-tab [campaign]="campaign" />
+              }
               @case ('review') {
                 <app-review-tab
                   [preview]="preview()"
@@ -248,6 +269,7 @@ export class CampaignPageComponent {
   readonly #permissions = inject(PermissionService);
   readonly #dialogs = inject(DialogsService);
   readonly #dialog = inject(MatDialog);
+  readonly #idempotency = inject(IdempotencyService);
   readonly #setHeading = inject(PageHeadingService).use();
 
   readonly staleMessage = STALE_MESSAGE;
@@ -344,6 +366,8 @@ export class CampaignPageComponent {
   readonly busy = signal<HeaderAction | null>(null);
   readonly stale = signal(false);
   readonly actionError = signal<ApiError | null>(null);
+  /** What the last action did, for example how many messages Retry failed selected. */
+  readonly actionNotice = signal<string | null>(null);
 
   constructor() {
     toObservable(computed(() => ({ id: this.#id(), reload: this.#reload() })))
@@ -362,6 +386,7 @@ export class CampaignPageComponent {
       .subscribe((state) => this.#setState(state));
     this.#loadDetails();
     this.#loadPreview();
+    this.#pollWhileLive();
   }
 
   tabLabel(tab: CampaignTab): string {
@@ -396,12 +421,13 @@ export class CampaignPageComponent {
     if (action === 'delete') return this.#deleteDraft(campaign);
     if (action === 'start') return this.#start(campaign);
     if (action === 'schedule') return this.#schedule(campaign);
-    if (action === 'retry') return;
+    if (action === 'retry') return this.#retryFailed(campaign);
     if (action === 'cancel' && !(await this.#confirmCancel())) return;
 
     this.busy.set(action);
     this.stale.set(false);
     this.actionError.set(null);
+    this.actionNotice.set(null);
     try {
       await firstValueFrom(this.#data.act(action as CampaignAction, campaign.id));
       await this.#refresh();
@@ -416,6 +442,43 @@ export class CampaignPageComponent {
   async refreshStale(): Promise<void> {
     await this.#refresh();
     this.stale.set(true);
+  }
+
+  /**
+   * Retry failed (FE-CMP-18): a confirmation that explains which messages get one more
+   * attempt; the dialog sends with an idempotency key and shows refusals such as
+   * `nothing_to_retry` ("There is nothing to retry.").
+   */
+  async #retryFailed(campaign: CampaignResponse): Promise<void> {
+    this.busy.set('retry');
+    this.stale.set(false);
+    this.actionError.set(null);
+    this.actionNotice.set(null);
+    try {
+      const pending = this.#idempotency.mayHaveGoneThrough(
+        retryAction(campaign.id),
+        fingerprintOf({ campaignId: campaign.id }),
+      );
+      const outcome = await this.#dialogs.confirm({
+        title: 'Retry failed messages?',
+        message:
+          'Only messages that failed for a temporary reason get one more attempt. Messages with an unknown result are never retried.',
+        confirmLabel: 'Retry failed',
+        cancelLabel: 'Keep as it is',
+        item: 'campaign',
+        ...(pending ? { notice: MAY_HAVE_GONE_THROUGH } : {}),
+        action: () => this.#data.retryFailed(campaign.id),
+      });
+      if (outcome && outcome !== true) {
+        const n = outcome.result.selected;
+        this.show(outcome.result.campaign);
+        this.actionNotice.set(
+          `${formatCount(n)} ${n === 1 ? 'message was' : 'messages were'} given one more attempt.`,
+        );
+      }
+    } finally {
+      this.busy.set(null);
+    }
   }
 
   /** Start now (FE-CMP-11): the dialog sends; on `202` the page shows Running. */
@@ -528,6 +591,36 @@ export class CampaignPageComponent {
       // A fresh campaign ends the latest launch refusal (FE-CMP-12).
       this.#lastRefusal.set(null);
     }
+  }
+
+  /**
+   * FE-FND-18, FE-CMP-15: while the campaign is running or paused, fetch it again every 5
+   * seconds while the tab is visible; stop when it reaches a final status.
+   */
+  #pollWhileLive(): void {
+    const live = computed(() => {
+      const campaign = this.campaign();
+      return campaign && isLive(campaign) ? campaign.id : null;
+    });
+    toObservable(live)
+      .pipe(
+        distinctUntilChanged(),
+        switchMap((id) =>
+          id
+            ? timer(POLL_MS).pipe(
+                switchMap(() =>
+                  pollWhile(
+                    () => this.#data.get(id),
+                    (campaign) => !isLive(campaign),
+                    POLL_MS,
+                  ),
+                ),
+              )
+            : EMPTY,
+        ),
+        takeUntilDestroyed(),
+      )
+      .subscribe((campaign) => this.#state.set({ kind: 'ready', campaign }));
   }
 
   /**

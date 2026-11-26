@@ -58,17 +58,16 @@ export const ACTION_PERMISSIONS: Readonly<Record<HeaderAction, PermissionCode>> 
   retry: 'campaigns.control',
 };
 
-/**
- * Tabs this build has. Each later task adds its own (T-203 recipients, T-204 review,
- * T-205 progress and deliveries); until then the page shows only these.
- */
+/** Tabs this build has: all of the status table's (T-202 to T-205). */
 export const BUILT_TABS: ReadonlySet<CampaignTab> = new Set<CampaignTab>([
   'setup',
   'recipients',
   'review',
+  'progress',
+  'deliveries',
 ]);
 
-/** Actions this build has; Retry failed comes with T-205. */
+/** Actions this build has: the whole status table. */
 export const BUILT_ACTIONS: ReadonlySet<HeaderAction> = new Set<HeaderAction>([
   'schedule',
   'start',
@@ -77,6 +76,7 @@ export const BUILT_ACTIONS: ReadonlySet<HeaderAction> = new Set<HeaderAction>([
   'cancel',
   'pause',
   'resume',
+  'retry',
 ]);
 
 /**

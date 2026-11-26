@@ -3,6 +3,10 @@ import { EMPTY, Observable, expand, map, reduce } from 'rxjs';
 
 import type { CampaignListResponse } from '../../api/generated/models/campaign-list-response';
 import type { CampaignPreviewResponse } from '../../api/generated/models/campaign-preview-response';
+import type { DeliveryListResponse } from '../../api/generated/models/delivery-list-response';
+import type { DeliveryResponse } from '../../api/generated/models/delivery-response';
+import type { DeliveryStatus } from '../../api/generated/models/delivery-status';
+import type { RetryFailedResponse } from '../../api/generated/models/retry-failed-response';
 import type { ScheduleCampaignRequest } from '../../api/generated/models/schedule-campaign-request';
 import type { CampaignResponse } from '../../api/generated/models/campaign-response';
 import type { CampaignStatus } from '../../api/generated/models/campaign-status';
@@ -81,6 +85,15 @@ export function startAction(campaignId: string): string {
 
 export function scheduleAction(campaignId: string): string {
   return `campaign-schedule:${campaignId}`;
+}
+
+export function retryAction(campaignId: string): string {
+  return `campaign-retry-failed:${campaignId}`;
+}
+
+/** Running and paused campaigns are re-fetched every 5 seconds (FE-FND-18, FE-CMP-15). */
+export function isLive(campaign: CampaignResponse): boolean {
+  return campaign.status === 'processing' || campaign.status === 'paused';
 }
 
 /** A running campaign is re-fetched every 5 seconds (FE-FND-18). */
@@ -192,6 +205,42 @@ export class CampaignsData {
       ({ key, context }) =>
         this.#campaigns.scheduleCampaignApiV1CampaignsCampaignIdSchedulePost(
           { campaign_id: campaignId, 'Idempotency-Key': key, body },
+          context,
+        ),
+    );
+  }
+
+  /** Deliveries tab (FE-CMP-16): filters `status` and `error_code` from the list's URL. */
+  deliveries(
+    campaignId: string,
+    params: Readonly<Record<string, string | number>>,
+  ): Observable<DeliveryListResponse> {
+    const status = params['status'];
+    const errorCode = params['error_code'];
+    return this.#campaigns.listDeliveriesApiV1CampaignsCampaignIdDeliveriesGet({
+      campaign_id: campaignId,
+      status: typeof status === 'string' && status ? (status as DeliveryStatus) : null,
+      error_code: typeof errorCode === 'string' && errorCode ? errorCode : null,
+      page: Number(params['page']) || 1,
+      page_size: Number(params['page_size']) || 50,
+    });
+  }
+
+  /** Mark unknown result as failed (FE-CMP-16): the delivery becomes `failed_manual`. */
+  resolveUnknown(deliveryId: string): Observable<DeliveryResponse> {
+    return this.#campaigns.resolveUnknownApiV1DeliveriesDeliveryIdResolveUnknownPost({
+      delivery_id: deliveryId,
+    });
+  }
+
+  /** Retry failed (FE-CMP-18) with an idempotency key, like Start. */
+  retryFailed(campaignId: string): Observable<RetryFailedResponse> {
+    return this.#idempotency.run(
+      retryAction(campaignId),
+      fingerprintOf({ campaignId }),
+      ({ key, context }) =>
+        this.#campaigns.retryFailedApiV1CampaignsCampaignIdRetryFailedPost(
+          { campaign_id: campaignId, 'Idempotency-Key': key },
           context,
         ),
     );

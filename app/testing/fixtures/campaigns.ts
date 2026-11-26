@@ -172,3 +172,33 @@ export function fakeCampaignIn(
     ...overrides,
   });
 }
+
+/** A delivery of a campaign; destinations are masked as the backend returns them. */
+export function fakeDelivery(
+  overrides: Partial<
+    import('../../src/app/api/generated/models/delivery-response').DeliveryResponse
+  > = {},
+): import('../../src/app/api/generated/models/delivery-response').DeliveryResponse {
+  return {
+    id: '00000000-0000-4000-8000-000000000501',
+    source_type: 'campaign',
+    source_id: '00000000-0000-4000-8000-0000000000c2',
+    campaign_recipient_id: null,
+    contact_id: null,
+    position: 1,
+    destination: '+1••••••0001',
+    status: 'delivered',
+    attempt_count: 1,
+    last_error_code: null,
+    last_error_message: null,
+    provider_message_id: 'fake-provider-message-01',
+    next_attempt_at: null,
+    accepted_at: '2026-11-17T10:06:00Z',
+    delivered_at: '2026-11-17T10:07:00Z',
+    read_at: null,
+    failed_at: null,
+    created_at: '2026-11-17T10:05:00Z',
+    updated_at: '2026-11-17T10:07:00Z',
+    ...overrides,
+  };
+}

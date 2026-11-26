@@ -201,3 +201,39 @@ test('review, start with the acknowledgement, and schedule', async ({ page }) =>
   expect(problems).toEqual([]);
   await expectNoSensitiveData();
 });
+
+// covers: FE-CMP-15, FE-CMP-16, AC-FE-CMP-8
+test('progress and deliveries: review unknown results and mark one failed', async ({ page }) => {
+  const problems = collectConsoleProblems(page);
+  const expectNoSensitiveData = trackPrivacy(page);
+  await signIn(page);
+
+  await page.getByRole('link', { name: 'Test campaign 02' }).click();
+  // A running campaign opens on its Progress tab.
+  await expect(page.getByRole('tab', { name: 'Progress' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await expect(
+    page.getByText('Reached so far: accepted 812 · delivered 512 · read 112'),
+  ).toBeVisible();
+  await expect(page.getByText(/3 messages have an unknown result\./)).toBeVisible();
+
+  await page.getByRole('link', { name: 'Review in Deliveries' }).click();
+  await expect(page).toHaveURL(/tab=deliveries/);
+  await expect(page).toHaveURL(/status=unknown_outcome/);
+  const table = page.getByRole('table', { name: 'Deliveries' });
+  await expect(table.getByRole('row')).toHaveCount(2); // header + the unknown result
+  await expect(table).toContainText('send_result_unknown');
+
+  await table.getByRole('button', { name: /Mark unknown result as failed for/ }).click();
+  const dialog = page.getByRole('dialog', { name: 'Mark unknown result as failed?' });
+  await expect(dialog).toContainText('Only do this if you are sure the member did not receive');
+  await dialog.getByRole('button', { name: 'Mark as failed' }).click();
+  await expect(page.getByText(/is now marked failed\./)).toBeVisible();
+  // The filter shows unknown results only, so the resolved row leaves the list.
+  await expect(page.getByText('No deliveries match these filters.')).toBeVisible();
+
+  expect(problems).toEqual([]);
+  await expectNoSensitiveData();
+});
