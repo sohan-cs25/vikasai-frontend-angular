@@ -60,7 +60,18 @@ export function mockPreview(campaign: CampaignResponse): CampaignPreviewResponse
     sample: recipients
       .filter((r) => r.validation_status === 'valid' && r.phone)
       .slice(0, 5)
-      .map((r) => ({ recipient_id: r.id, phone: r.phone!, message: {} })),
+      .map((r) => ({
+        recipient_id: r.id,
+        phone: r.phone!,
+        // A contract-shaped local rendering (RenderedPreviewMessage, backend D-35).
+        message: {
+          preview_only: true,
+          header: null,
+          body: `Sample message from ${campaign.template_name}`,
+          footer: null,
+          buttons: [],
+        },
+      })),
   };
   return { ...base, ...(previewOverride ?? {}) };
 }

@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: vikasai-fastapi
   description: WhatsApp bulk messaging and notification service (Phase 1)
-  version: 0.3.1
+  version: 0.3.3
 paths:
   /health/live:
     get:
@@ -4599,7 +4599,9 @@ paths:
       tags:
       - Templates
       summary: Delete a template (one language, or all languages by name)
-      description: 'Refused with 409 `template_in_use` while in use. The template
+      description: 'Refused with 409 `template_in_use` while a scheduled, running
+        or paused campaign, an enabled notification rule or an enabled weather advisory
+        uses it; `details` says which kinds and how many (no names or ids). The template
         name cannot be reused for 30 days after deletion.
 
 
@@ -4633,9 +4635,27 @@ paths:
               schema:
                 $ref: '#/components/schemas/DeleteTemplateResponse'
         '409':
-          description: Conflict (`already_exists`, `conflict`, `invalid_state_transition`)
+          description: 'Conflict: `template_in_use` (TPL-15) with one `details` entry
+            per kind of user that blocks the delete — `campaign` (scheduled, running
+            or paused), `notification_rule` (enabled), `weather_advisory` (enabled),
+            in that order, with the count in `message`; or `conflict` (already deleted,
+            no provider id)'
           content:
             application/json:
+              example:
+                error:
+                  code: template_in_use
+                  message: Template is used by a scheduled, running or paused campaign,
+                    an enabled notification rule or an enabled weather advisory; see
+                    details
+                  details:
+                  - code: campaign
+                    message: 2 scheduled, running or paused campaigns use this template
+                  - code: notification_rule
+                    message: 1 enabled notification rule uses this template
+                  - code: weather_advisory
+                    message: 1 enabled weather advisory uses this template
+                  request_id: 3f0c2a9e-6b7d-4c1e-9a52-0d8e7f6a5b41
               schema:
                 $ref: '#/components/schemas/ErrorEnvelope'
         '503':
@@ -11623,6 +11643,64 @@ components:
       - gte
       - lte
       title: Comparison
+    ConditionAll:
+      properties:
+        all:
+          items:
+            $ref: '#/components/schemas/RuleCondition'
+          type: array
+          title: All
+          description: True when every condition is true
+      additionalProperties: false
+      type: object
+      required:
+      - all
+      title: ConditionAll
+    ConditionAny:
+      properties:
+        any:
+          items:
+            $ref: '#/components/schemas/RuleCondition'
+          type: array
+          title: Any
+          description: True when at least one condition is true
+      additionalProperties: false
+      type: object
+      required:
+      - any
+      title: ConditionAny
+    ConditionLeaf:
+      properties:
+        path:
+          type: string
+          title: Path
+          description: Dot path into the payload; array indexes as digits
+        op:
+          $ref: '#/components/schemas/ConditionOperator'
+        value:
+          title: Value
+          description: Required except for `exists` (optional boolean there); ≤ 1
+            KB
+      additionalProperties: false
+      type: object
+      required:
+      - path
+      - op
+      title: ConditionLeaf
+    ConditionOperator:
+      type: string
+      enum:
+      - eq
+      - neq
+      - in
+      - not_in
+      - exists
+      - gt
+      - gte
+      - lt
+      - lte
+      - contains
+      title: ConditionOperator
     ConsentEventResponse:
       properties:
         purpose:
@@ -11718,6 +11796,37 @@ components:
       - opted_out
       - unknown
       title: ConsentState
+    ContactAttributeSource:
+      properties:
+        source:
+          type: string
+          const: contact_attribute
+          title: Source
+        field:
+          type: string
+          title: Field
+          description: '`display_name`, `phone` or `attributes.<key>` of the recipient''s
+            contact'
+        transform:
+          anyOf:
+          - anyOf:
+            - $ref: '#/components/schemas/TextTransform'
+            - $ref: '#/components/schemas/DateFormatTransform'
+            description: Optional text change applied to the value (NTF-4)
+          - type: 'null'
+          title: Transform
+        fallback:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Fallback
+          description: Used when the value is missing
+      additionalProperties: false
+      type: object
+      required:
+      - source
+      - field
+      title: ContactAttributeSource
     ContactConsentResponse:
       properties:
         contact_id:
@@ -12308,19 +12417,20 @@ components:
           description: 'Event rules: the event type'
         conditions:
           anyOf:
-          - type: object
+          - $ref: '#/components/schemas/RuleCondition'
           - type: 'null'
           title: Conditions
           description: 'Event rules: restricted condition grammar (NTF-3); omitted
             = always'
         destination_mapping:
           anyOf:
-          - type: object
+          - $ref: '#/components/schemas/RuleDestinationMapping'
           - type: 'null'
           title: Destination Mapping
           description: 'Event rules: `{"source": "payload", "path": "customer.phone"}`'
         parameter_mapping:
-          type: object
+          allOf:
+          - $ref: '#/components/schemas/RuleParameterMapping'
           title: Parameter Mapping
           description: '`{header|body|buttons: {key: source}}` (NTF-4)'
         schedule_spec:
@@ -12657,6 +12767,35 @@ components:
         phone_number_id: '100000000000001'
         provider: dialog360
         waba_id: '200000000000001'
+    DateFormat:
+      type: string
+      enum:
+      - date
+      - date_long
+      - time
+      - date_time
+      title: DateFormat
+    DateFormatTransform:
+      properties:
+        name:
+          type: string
+          const: date_format
+          title: Name
+        format:
+          $ref: '#/components/schemas/DateFormat'
+          description: '`15/11/2026`, `15 Nov 2026`, `14:30` or `15 Nov 2026 14:30`'
+        timezone:
+          type: string
+          title: Timezone
+          description: IANA timezone
+      additionalProperties: false
+      type: object
+      required:
+      - name
+      - format
+      - timezone
+      title: DateFormatTransform
+      description: Format an ISO-8601 value (naive = UTC) in an IANA timezone (NTF-4).
     DeleteTemplateResponse:
       properties:
         deleted:
@@ -13607,6 +13746,22 @@ components:
       title: LinkRemoval
       description: Why a location left an alert that was not yet sent (decided in
         T-904).
+    LiteralSource:
+      properties:
+        source:
+          type: string
+          const: literal
+          title: Source
+        value:
+          type: string
+          title: Value
+          description: Fixed text, at most 1000 characters
+      additionalProperties: false
+      type: object
+      required:
+      - source
+      - value
+      title: LiteralSource
     LocationListResponse:
       properties:
         count:
@@ -13886,6 +14041,13 @@ components:
       - missed
       - skipped
       title: OccurrenceStatus
+    ParameterComponent:
+      type: string
+      enum:
+      - header
+      - body
+      - button
+      title: ParameterComponent
     ParameterErrorResponse:
       properties:
         field:
@@ -13902,6 +14064,21 @@ components:
       - field
       - code
       title: ParameterErrorResponse
+    ParameterFormat:
+      type: string
+      enum:
+      - positional
+      - named
+      - none
+      title: ParameterFormat
+    ParameterKind:
+      type: string
+      enum:
+      - text
+      - image
+      - video
+      - document
+      title: ParameterKind
     ParameterMapping:
       properties:
         header:
@@ -13943,6 +14120,36 @@ components:
         (per contact:
 
         `display_name`, `phone` or `attributes.<key>`).'
+    PayloadSource:
+      properties:
+        source:
+          type: string
+          const: payload
+          title: Source
+        path:
+          type: string
+          title: Path
+          description: Dot path into the event payload, at most 5 segments
+        transform:
+          anyOf:
+          - anyOf:
+            - $ref: '#/components/schemas/TextTransform'
+            - $ref: '#/components/schemas/DateFormatTransform'
+            description: Optional text change applied to the value (NTF-4)
+          - type: 'null'
+          title: Transform
+        fallback:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Fallback
+          description: Used when the value is missing
+      additionalProperties: false
+      type: object
+      required:
+      - source
+      - path
+      title: PayloadSource
     PreviewAdvisory:
       properties:
         advisory_id:
@@ -14020,6 +14227,37 @@ components:
         - change: unchanged
           current_level: red
           location_id: 3b4c5d6e-7f8a-4b9c-8d1e-2f3a4b5c6d7e
+    PreviewButton:
+      properties:
+        type:
+          $ref: '#/components/schemas/PreviewButtonType'
+        text:
+          type: string
+          title: Text
+        url:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Url
+          description: 'URL buttons: the link with the suffix filled in'
+        phone_number:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Phone Number
+          description: 'Phone buttons: the business''s number from the template'
+      type: object
+      required:
+      - type
+      - text
+      title: PreviewButton
+    PreviewButtonType:
+      type: string
+      enum:
+      - quick_reply
+      - url
+      - phone_number
+      title: PreviewButtonType
     PreviewCounts:
       properties:
         total:
@@ -14047,6 +14285,26 @@ components:
       - duplicate
       - blocked_by_consent
       title: PreviewCounts
+    PreviewMediaHeader:
+      properties:
+        type:
+          $ref: '#/components/schemas/PreviewMediaType'
+        link:
+          type: string
+          title: Link
+          description: The media link given as the header parameter
+      type: object
+      required:
+      - type
+      - link
+      title: PreviewMediaHeader
+    PreviewMediaType:
+      type: string
+      enum:
+      - image
+      - video
+      - document
+      title: PreviewMediaType
     PreviewResponse:
       properties:
         preview_only:
@@ -14056,9 +14314,11 @@ components:
           default: true
         header:
           anyOf:
-          - type: object
+          - $ref: '#/components/schemas/PreviewTextHeader'
+          - $ref: '#/components/schemas/PreviewMediaHeader'
           - type: 'null'
           title: Header
+          description: '`null`, a text header or a media header with its link'
         body:
           type: string
           title: Body
@@ -14069,10 +14329,9 @@ components:
           title: Footer
         buttons:
           items:
-            type: object
+            $ref: '#/components/schemas/PreviewButton'
           type: array
           title: Buttons
-      additionalProperties: true
       type: object
       required:
       - header
@@ -14080,6 +14339,18 @@ components:
       - footer
       - buttons
       title: PreviewResponse
+      description: 'The template preview: a `RenderedPreviewMessage` (TPL-7, D-35).'
+      examples:
+      - body: Namaste Asha, drink water often and rest in the shade at noon.
+        buttons:
+        - text: Advice
+          type: url
+          url: https://example.org/heat/kutch
+        footer: SEWA
+        header:
+          text: 'Heatwave: orange alert'
+          type: text
+        preview_only: true
     PreviewSample:
       properties:
         recipient_id:
@@ -14091,9 +14362,8 @@ components:
           title: Phone
           description: Masked
         message:
-          type: object
-          title: Message
-          description: 'Local rendering (`preview_only: true`)'
+          $ref: '#/components/schemas/RenderedPreviewMessage'
+          description: Local rendering (TPL-7)
       type: object
       required:
       - recipient_id
@@ -14154,6 +14424,20 @@ components:
       - sendable
       - reason
       title: PreviewTemplate
+    PreviewTextHeader:
+      properties:
+        type:
+          type: string
+          const: text
+          title: Type
+        text:
+          type: string
+          title: Text
+      type: object
+      required:
+      - type
+      - text
+      title: PreviewTextHeader
     PreviewWarning:
       properties:
         code:
@@ -14494,6 +14778,52 @@ components:
         removed_at: '2026-05-10T05:00:00Z'
         removed_reason: event_closed
         taluka: Bhachau
+    RenderedPreviewMessage:
+      properties:
+        preview_only:
+          type: boolean
+          const: true
+          title: Preview Only
+          default: true
+        header:
+          anyOf:
+          - $ref: '#/components/schemas/PreviewTextHeader'
+          - $ref: '#/components/schemas/PreviewMediaHeader'
+          - type: 'null'
+          title: Header
+          description: '`null`, a text header or a media header with its link'
+        body:
+          type: string
+          title: Body
+        footer:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Footer
+        buttons:
+          items:
+            $ref: '#/components/schemas/PreviewButton'
+          type: array
+          title: Buttons
+      type: object
+      required:
+      - header
+      - body
+      - footer
+      - buttons
+      title: RenderedPreviewMessage
+      description: Local approximation of a message (TPL-7); not rendered by the provider.
+      examples:
+      - body: Namaste Asha, drink water often and rest in the shade at noon.
+        buttons:
+        - text: Advice
+          type: url
+          url: https://example.org/heat/kutch
+        footer: SEWA
+        header:
+          text: 'Heatwave: orange alert'
+          type: text
+        preview_only: true
     ReplaceHazardsRequest:
       properties:
         hazards:
@@ -14603,6 +14933,34 @@ components:
 
 
         Per IDN-6: Fixed roles with permission matrix.'
+    RuleCondition:
+      anyOf:
+      - $ref: '#/components/schemas/ConditionAll'
+      - $ref: '#/components/schemas/ConditionAny'
+      - $ref: '#/components/schemas/ConditionLeaf'
+      title: RuleCondition
+      description: 'Restricted condition grammar (NTF-3): groups `all` / `any` or
+        a leaf; at most 20
+
+        leaves and 3 levels of groups.'
+    RuleDestinationMapping:
+      properties:
+        source:
+          type: string
+          const: payload
+          title: Source
+        path:
+          type: string
+          title: Path
+          description: Dot path into the event payload, at most 5 segments
+      additionalProperties: false
+      type: object
+      required:
+      - source
+      - path
+      title: RuleDestinationMapping
+      description: 'Event rules: the recipient''s phone number from the payload (NTF-4,
+        D-08).'
     RuleListResponse:
       properties:
         count:
@@ -14626,6 +14984,50 @@ components:
       - page_size
       - results
       title: RuleListResponse
+    RuleParameterMapping:
+      properties:
+        header:
+          anyOf:
+          - additionalProperties:
+              $ref: '#/components/schemas/RuleParameterSource'
+            type: object
+          - type: 'null'
+          title: Header
+        body:
+          anyOf:
+          - additionalProperties:
+              $ref: '#/components/schemas/RuleParameterSource'
+            type: object
+          - type: 'null'
+          title: Body
+        buttons:
+          anyOf:
+          - additionalProperties:
+              $ref: '#/components/schemas/RuleParameterSource'
+            type: object
+          - type: 'null'
+          title: Buttons
+          description: Keyed by button index (URL buttons)
+      additionalProperties: false
+      type: object
+      title: RuleParameterMapping
+      description: One source per template parameter key, per component (NTF-4).
+    RuleParameterSource:
+      oneOf:
+      - $ref: '#/components/schemas/LiteralSource'
+      - $ref: '#/components/schemas/ContactAttributeSource'
+      - $ref: '#/components/schemas/PayloadSource'
+      title: RuleParameterSource
+      description: 'Where one template parameter''s value comes from (NTF-4). Scheduled
+        rules cannot use
+
+        `payload`.'
+      discriminator:
+        propertyName: source
+        mapping:
+          contact_attribute: '#/components/schemas/ContactAttributeSource'
+          literal: '#/components/schemas/LiteralSource'
+          payload: '#/components/schemas/PayloadSource'
     RulePreviewError:
       properties:
         field:
@@ -14692,9 +15094,8 @@ components:
           title: Parameters
         rendered:
           anyOf:
-          - type: object
+          - $ref: '#/components/schemas/RenderedPreviewMessage'
           - type: 'null'
-          title: Rendered
         errors:
           items:
             $ref: '#/components/schemas/RulePreviewError'
@@ -14803,27 +15204,22 @@ components:
           title: Event Type
         conditions:
           anyOf:
-          - type: object
+          - $ref: '#/components/schemas/RuleCondition'
           - type: 'null'
-          title: Conditions
         destination_mapping:
           anyOf:
-          - type: object
+          - $ref: '#/components/schemas/RuleDestinationMapping'
           - type: 'null'
-          title: Destination Mapping
         parameter_mapping:
-          type: object
-          title: Parameter Mapping
+          $ref: '#/components/schemas/RuleParameterMapping'
         schedule_spec:
           anyOf:
-          - type: object
+          - $ref: '#/components/schemas/ScheduleSpec'
           - type: 'null'
-          title: Schedule Spec
         audience_spec:
           anyOf:
-          - type: object
+          - $ref: '#/components/schemas/AudienceSpec'
           - type: 'null'
-          title: Audience Spec
         created_by:
           anyOf:
           - type: string
@@ -15097,6 +15493,85 @@ components:
       - page_size
       - results
       title: TemplateListResponse
+    TemplateParameter:
+      properties:
+        component:
+          $ref: '#/components/schemas/ParameterComponent'
+        key:
+          type: string
+          title: Key
+          description: '"1".. or a name for header/body; "link" for media headers;
+            the button index for URL buttons'
+        index:
+          type: integer
+          title: Index
+          description: Position within its component (button index for buttons)
+        required:
+          type: boolean
+          title: Required
+        kind:
+          $ref: '#/components/schemas/ParameterKind'
+          description: '`text` for text values; the media type for a media header
+            link'
+      type: object
+      required:
+      - component
+      - key
+      - index
+      - required
+      - kind
+      title: TemplateParameter
+      description: One send-time parameter derived from the template components (TPL-4).
+    TemplateParameterSpec:
+      properties:
+        parameter_format:
+          $ref: '#/components/schemas/ParameterFormat'
+        parameters:
+          items:
+            $ref: '#/components/schemas/TemplateParameter'
+          type: array
+          title: Parameters
+          description: In send order
+        errors:
+          items:
+            type: string
+          type: array
+          title: Errors
+          description: Structural problems; the version is not sendable
+        unsupported:
+          items:
+            type: string
+          type: array
+          title: Unsupported
+          description: Components that cannot be sent yet (for example `button:otp`)
+      type: object
+      required:
+      - parameter_format
+      - parameters
+      - errors
+      - unsupported
+      title: TemplateParameterSpec
+      description: The parameter spec derived from a template version (TPL-4).
+      examples:
+      - errors: []
+        parameter_format: positional
+        parameters:
+        - component: header
+          index: 0
+          key: link
+          kind: image
+          required: true
+        - component: body
+          index: 1
+          key: '1'
+          kind: text
+          required: true
+        - component: body
+          index: 2
+          key: '2'
+          kind: text
+          required: true
+        unsupported: []
     TemplateParameters:
       properties:
         header:
@@ -15328,9 +15803,8 @@ components:
           title: Content Hash
         parameter_spec:
           anyOf:
-          - type: object
+          - $ref: '#/components/schemas/TemplateParameterSpec'
           - type: 'null'
-          title: Parameter Spec
           description: Derived parameters, errors and unsupported components (TPL-4)
         supported:
           anyOf:
@@ -15421,6 +15895,13 @@ components:
       - status
       - destination
       title: TestSendResponse
+    TextTransform:
+      type: string
+      enum:
+      - upper
+      - lower
+      - trim
+      title: TextTransform
     ThresholdListResponse:
       properties:
         count:
@@ -15922,20 +16403,20 @@ components:
           description: 'Event rules: the event type'
         conditions:
           anyOf:
-          - type: object
+          - $ref: '#/components/schemas/RuleCondition'
           - type: 'null'
           title: Conditions
           description: 'Event rules: restricted condition grammar (NTF-3); omitted
             = always'
         destination_mapping:
           anyOf:
-          - type: object
+          - $ref: '#/components/schemas/RuleDestinationMapping'
           - type: 'null'
           title: Destination Mapping
           description: 'Event rules: `{"source": "payload", "path": "customer.phone"}`'
         parameter_mapping:
           anyOf:
-          - type: object
+          - $ref: '#/components/schemas/RuleParameterMapping'
           - type: 'null'
           title: Parameter Mapping
           description: '`{header|body|buttons: {key: source}}` (NTF-4)'
@@ -16330,8 +16811,7 @@ components:
           type: array
           title: Errors
         parameter_spec:
-          type: object
-          title: Parameter Spec
+          $ref: '#/components/schemas/TemplateParameterSpec'
       additionalProperties: true
       type: object
       required:

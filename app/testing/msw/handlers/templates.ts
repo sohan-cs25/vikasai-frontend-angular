@@ -242,7 +242,12 @@ export const templatesHandlers = [
       return HttpResponse.json<ValidateParametersResponse>({
         valid: errors.length === 0,
         errors,
-        parameter_spec: {},
+        parameter_spec: template.current_version?.parameter_spec ?? {
+          parameter_format: 'none',
+          parameters: [],
+          errors: [],
+          unsupported: [],
+        },
       });
     },
   ),

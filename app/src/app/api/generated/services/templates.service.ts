@@ -245,7 +245,7 @@ export class TemplatesService extends BaseService {
   /**
    * Delete a template (one language, or all languages by name).
    *
-   * Refused with 409 `template_in_use` while in use. The template name cannot be reused for 30 days after deletion.
+   * Refused with 409 `template_in_use` while a scheduled, running or paused campaign, an enabled notification rule or an enabled weather advisory uses it; `details` says which kinds and how many (no names or ids). The template name cannot be reused for 30 days after deletion.
    *
    * **Required permission:** `templates.manage`
    *
@@ -262,7 +262,7 @@ export class TemplatesService extends BaseService {
   /**
    * Delete a template (one language, or all languages by name).
    *
-   * Refused with 409 `template_in_use` while in use. The template name cannot be reused for 30 days after deletion.
+   * Refused with 409 `template_in_use` while a scheduled, running or paused campaign, an enabled notification rule or an enabled weather advisory uses it; `details` says which kinds and how many (no names or ids). The template name cannot be reused for 30 days after deletion.
    *
    * **Required permission:** `templates.manage`
    *
