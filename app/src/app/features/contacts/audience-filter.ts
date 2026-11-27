@@ -18,40 +18,51 @@ export const AUDIENCE_DESCRIPTION_MAX = 1000;
 export const AUDIENCE_SEARCH_MAX = 100;
 export const ATTRIBUTE_CONDITIONS_MAX = 10;
 
-/** A saved attribute condition the single-value builder cannot edit (a list, or not text). */
-export interface KeptCondition {
-  readonly key: string;
-  readonly value: AttributeValue;
-}
+/** One attribute value, exactly as the API gives it (strings, numbers, booleans). */
+export type AttributeScalar = string | number | boolean;
 
-type Scalar = string | number | boolean;
-type AttributeValue = Scalar | Scalar[];
+/** At most this many values in one attribute condition (CON-14, `too_many_values`). */
+export const ATTRIBUTE_VALUES_MAX = 50;
 
-/** "any of Kutch, Banaskantha" for a kept condition (edited with T-407's value picker). */
-export function keptText(value: AttributeValue): string {
-  return Array.isArray(value) ? `any of ${value.map(String).join(', ')}` : `is ${String(value)}`;
+/** The same value: equal and of the same type (`12` and `"12"` differ). */
+export function sameValue(a: AttributeScalar, b: AttributeScalar): boolean {
+  return typeof a === typeof b && a === b;
 }
 
 function conditionRules(group: AbstractControl): ValidationErrors | null {
-  const { key, value } = group.getRawValue() as { key: string; value: string };
-  if (!key.trim() && !value.trim()) return null; // empty rows are not sent
+  const { key, values } = group.getRawValue() as { key: string; values: AttributeScalar[] };
+  if (!key.trim() && values.length === 0) return null; // empty rows are not sent
   if (!key.trim()) return { keyRequired: true };
   if (codePointLength(key.trim()) > ATTRIBUTE_KEY_MAX) return { keyTooLong: true };
-  if (!value.trim()) return { valueRequired: true };
-  if (codePointLength(value) > ATTRIBUTE_VALUE_MAX) return { valueTooLong: true };
+  if (values.length === 0) return { valuesRequired: true };
+  if (values.length > ATTRIBUTE_VALUES_MAX) return { tooManyValues: true };
+  if (values.some((v) => typeof v === 'string' && codePointLength(v) > ATTRIBUTE_VALUE_MAX)) {
+    return { valueTooLong: true };
+  }
+  if (values.some((v, i) => values.findIndex((w) => sameValue(v, w)) !== i)) {
+    return { duplicateValue: true };
+  }
   return null;
 }
 
-export function conditionRow(fb: NonNullableFormBuilder, key = '', value = '') {
-  return fb.group({ key, value }, { validators: conditionRules });
+/** One attribute condition: the field and the values it may have ("is any of"). */
+export function conditionRow(
+  fb: NonNullableFormBuilder,
+  key = '',
+  values: readonly AttributeScalar[] = [],
+) {
+  return fb.group(
+    { key, values: fb.control<AttributeScalar[]>([...values]) },
+    { validators: conditionRules },
+  );
 }
 
 export type ConditionRowGroup = ReturnType<typeof conditionRow>;
 
 /**
  * The filter audience's form (FE-CON-14): name, description, tags any/all, one consent
- * condition, attribute conditions with one exact text value (T-407 adds lists and value
- * pickers), and search text. Call in an injection context with a builder.
+ * condition, attribute conditions with one or more values each (FE-CON-15), and search
+ * text. Call in an injection context with a builder.
  */
 export function audienceForm(fb: NonNullableFormBuilder) {
   return fb.group({
@@ -62,7 +73,7 @@ export function audienceForm(fb: NonNullableFormBuilder) {
     consentOn: false,
     consentPurpose: fb.control<ConsentPurpose>('marketing'),
     consentState: fb.control<ConsentState>('opted_in'),
-    attributes: fb.array<ConditionRowGroup>([]),
+    attributes: fb.array<ConditionRowGroup>([], conditionListRules),
     q: ['', Validators.maxLength(AUDIENCE_SEARCH_MAX)],
   });
 }
@@ -70,18 +81,15 @@ export function audienceForm(fb: NonNullableFormBuilder) {
 export type AudienceForm = ReturnType<typeof audienceForm>;
 export type AudienceFormValue = ReturnType<AudienceForm['getRawValue']>;
 
-/** A saved filter as the form's values, and the conditions it keeps unchanged. */
+/** A saved filter as the form's values and attribute rows. */
 export function filterValues(filter: AudienceFilter | null | undefined): {
   value: Omit<AudienceFormValue, 'name' | 'description' | 'attributes'>;
-  rows: { key: string; value: string }[];
-  kept: KeptCondition[];
+  rows: { key: string; values: AttributeScalar[] }[];
 } {
-  const rows: { key: string; value: string }[] = [];
-  const kept: KeptCondition[] = [];
-  for (const [key, value] of Object.entries(filter?.attributes ?? {})) {
-    if (typeof value === 'string') rows.push({ key, value });
-    else kept.push({ key, value: value as AttributeValue });
-  }
+  const rows = Object.entries(filter?.attributes ?? {}).map(([key, value]) => ({
+    key,
+    values: (Array.isArray(value) ? [...value] : [value]) as AttributeScalar[],
+  }));
   return {
     value: {
       tagsAny: [...(filter?.tags?.any_of ?? [])],
@@ -92,12 +100,14 @@ export function filterValues(filter: AudienceFilter | null | undefined): {
       q: filter?.q ?? '',
     },
     rows,
-    kept,
   };
 }
 
-/** The form as the contract's `AudienceFilter`; empty parts are left out (AND across parts). */
-export function toFilter(v: AudienceFormValue, kept: readonly KeptCondition[]): AudienceFilter {
+/**
+ * The form as the contract's `AudienceFilter`; empty parts are left out (AND across
+ * parts). One value is sent as itself, several as a list; values keep their type.
+ */
+export function toFilter(v: AudienceFormValue): AudienceFilter {
   const filter: AudienceFilter = {};
   if (v.tagsAny.length > 0 || v.tagsAll.length > 0) {
     filter.tags = {};
@@ -107,21 +117,20 @@ export function toFilter(v: AudienceFormValue, kept: readonly KeptCondition[]): 
   if (v.consentOn) filter.consent = { purpose: v.consentPurpose, state: v.consentState };
   const attributes: NonNullable<AudienceFilter['attributes']> = {};
   for (const row of v.attributes) {
-    if (row.key.trim() && row.value.trim()) attributes[row.key.trim()] = row.value.trim();
+    const key = row.key.trim();
+    if (!key || row.values.length === 0) continue;
+    attributes[key] = row.values.length === 1 ? row.values[0]! : [...row.values];
   }
-  for (const k of kept) attributes[k.key] = k.value;
   if (Object.keys(attributes).length > 0) filter.attributes = attributes;
   if (v.q.trim()) filter.q = v.q.trim();
   return filter;
 }
 
-/** Each field once (with the kept ones), and at most 10 conditions in all. */
-export function conditionListRules(kept: () => readonly KeptCondition[]) {
-  return (array: AbstractControl): ValidationErrors | null => {
-    const rows = (array as FormArray<ConditionRowGroup>).getRawValue();
-    const keys = [...rows.map((r) => r.key.trim()).filter(Boolean), ...kept().map((k) => k.key)];
-    if (new Set(keys).size !== keys.length) return { duplicateKey: true };
-    if (rows.length + kept().length > ATTRIBUTE_CONDITIONS_MAX) return { tooMany: true };
-    return null;
-  };
+/** Each field once, and at most 10 conditions in all. */
+export function conditionListRules(array: AbstractControl): ValidationErrors | null {
+  const rows = (array as FormArray<ConditionRowGroup>).getRawValue();
+  const keys = rows.map((r) => r.key.trim()).filter(Boolean);
+  if (new Set(keys).size !== keys.length) return { duplicateKey: true };
+  if (rows.length > ATTRIBUTE_CONDITIONS_MAX) return { tooMany: true };
+  return null;
 }

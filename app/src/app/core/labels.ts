@@ -93,6 +93,41 @@ const LABELS = {
     active: { label: 'Active', tone: 'success' },
     archived: { label: 'Archived', tone: 'neutral' },
   },
+  // 06-admin FE-ADM-1..3
+  user_role: {
+    administrator: { label: 'Administrator' },
+    operator: { label: 'Operator' },
+    viewer: { label: 'Viewer' },
+  },
+  // 06-admin FE-ADM-3: the roles matrix (weather wording from the spec)
+  permission: {
+    'campaigns.read': { label: 'View campaigns' },
+    'campaigns.write': { label: 'Create and edit campaigns' },
+    'campaigns.launch': { label: 'Launch campaigns' },
+    'campaigns.control': { label: 'Pause, resume and cancel campaigns' },
+    'notifications.read': { label: 'View notification rules and runs' },
+    'notifications.manage': { label: 'Change notification rules' },
+    'contacts.read': { label: 'View contacts' },
+    'contacts.write': { label: 'Add, edit and import contacts' },
+    'contacts.export': { label: 'Export and erase contacts' },
+    'audiences.read': { label: 'View audiences' },
+    'audiences.manage': { label: 'Change audiences' },
+    'templates.read': { label: 'View templates' },
+    'templates.manage': { label: 'Create and edit templates' },
+    'templates.sync': { label: 'Sync templates from WhatsApp' },
+    'whatsapp_accounts.read': { label: 'View WhatsApp accounts' },
+    'whatsapp_accounts.manage': { label: 'Manage WhatsApp accounts' },
+    'business_settings.read': { label: 'View business settings' },
+    'business_settings.manage': { label: 'Change business settings' },
+    'users.read': { label: 'View users and roles' },
+    'users.manage': { label: 'Manage users' },
+    'api_clients.manage': { label: 'Manage API clients' },
+    'audit.read': { label: 'View the audit log' },
+    'ops.read': { label: 'View failed work' },
+    'weather.read': { label: 'Weather: view' },
+    'weather.trigger': { label: 'Weather: send and approve alerts' },
+    'weather.manage': { label: 'Weather: change setup' },
+  },
   consent_purpose: {
     marketing: { label: 'Marketing', tone: 'neutral' },
     utility: { label: 'Utility', tone: 'neutral' },
@@ -192,6 +227,11 @@ export function humanise(value: string): string {
 
 function entry(kind: LabelKind, value: string): LabelEntry | undefined {
   return (LABELS[kind] as LabelTable)[value];
+}
+
+/** Whether the value has a label of its own (an unknown one can then be shown as returned). */
+export function hasLabel(kind: LabelKind, value: string): boolean {
+  return entry(kind, value)?.label !== undefined;
 }
 
 /** The on-screen words for an API value; `{name}` placeholders are filled from params. */

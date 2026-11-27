@@ -29,11 +29,9 @@ import {
   AUDIENCE_DESCRIPTION_MAX,
   AUDIENCE_NAME_MAX,
   audienceForm,
-  conditionListRules,
   conditionRow,
   filterValues,
   toFilter,
-  type KeptCondition,
 } from './audience-filter';
 import { AudiencesData } from './audiences.data';
 import { kindLabel } from './audiences-list.component';
@@ -153,7 +151,6 @@ type CountState = { kind: 'loading' } | { kind: 'ready'; count: number } | { kin
             <app-filter-builder
               [form]="form"
               [tags]="tags()"
-              [kept]="kept()"
               [editable]="canManage()"
               [showProblems]="submitted()"
             />
@@ -227,8 +224,6 @@ export class AudiencePageComponent implements HasUnsavedChanges {
   readonly descriptionMax = AUDIENCE_DESCRIPTION_MAX;
   readonly restoredNotice = UNSAVED_RESTORED_NOTICE;
 
-  /** Saved conditions the single-value builder cannot edit, kept as they are. */
-  readonly kept = signal<readonly KeptCondition[]>([]);
   readonly form = audienceForm(this.#fb);
   readonly restored = inject(UnsavedInputService).register(
     'audience',
@@ -282,7 +277,6 @@ export class AudiencePageComponent implements HasUnsavedChanges {
   });
 
   constructor() {
-    this.form.controls.attributes.addValidators(conditionListRules(() => this.kept()));
     toObservable(computed(() => ({ id: this.#id(), n: this.#reload() })))
       .pipe(
         switchMap(({ id }) =>
@@ -350,7 +344,7 @@ export class AudiencePageComponent implements HasUnsavedChanges {
         this.#data.update(a.id, {
           name: v.name.trim(),
           description: v.description.trim() || null,
-          ...(a.kind === 'filter' ? { filter: toFilter(v, this.kept()) } : {}),
+          ...(a.kind === 'filter' ? { filter: toFilter(v) } : {}),
         }),
       );
       this.form.markAsPristine();
@@ -388,11 +382,10 @@ export class AudiencePageComponent implements HasUnsavedChanges {
   }
 
   #fill(a: AudienceResponse): void {
-    const { value, rows, kept } = filterValues(a.filter);
-    this.kept.set(kept);
+    const { value, rows } = filterValues(a.filter);
     const array = this.form.controls.attributes;
     array.clear({ emitEvent: false });
-    for (const r of rows) array.push(conditionRow(this.#fb, r.key, r.value), { emitEvent: false });
+    for (const r of rows) array.push(conditionRow(this.#fb, r.key, r.values), { emitEvent: false });
     this.form.patchValue({ name: a.name, description: a.description ?? '', ...value });
     this.form.markAsPristine();
   }
@@ -413,13 +406,30 @@ export class AudiencePageComponent implements HasUnsavedChanges {
       if (d.field === 'name') {
         this.form.controls.name.setErrors({ server: text });
         this.form.controls.name.markAsTouched();
-      } else {
+      } else if (!this.#showOnCondition(d.field, text)) {
         const where = d.field?.replace(/^filter\./, '');
         lines.push(where ? `${where}: ${text}` : text);
       }
     }
     if (error.details.length === 0) lines.push(messageFor(error, { item: 'audience' }));
     this.summary.set(lines);
+  }
+
+  /** FE-CON-15: a problem with `filter.attributes.<key>` shows next to that condition. */
+  #showOnCondition(field: string | null | undefined, text: string): boolean {
+    const prefix = 'filter.attributes.';
+    if (!field?.startsWith(prefix)) return false;
+    const rest = field.slice(prefix.length);
+    const row = this.form.controls.attributes.controls.find((r) => {
+      const key = r.controls.key.value.trim();
+      return (
+        key !== '' && (rest === key || rest.startsWith(`${key}.`) || rest.startsWith(`${key}[`))
+      );
+    });
+    if (!row) return false;
+    row.setErrors({ ...(row.errors ?? {}), server: text });
+    row.markAsTouched();
+    return true;
   }
 
   #setState(state: PageState): void {
@@ -432,11 +442,7 @@ export class AudiencePageComponent implements HasUnsavedChanges {
       const useRestored = !this.#restoreUsed && this.restored();
       this.#restoreUsed = true;
       this.#loadedId = a.id;
-      if (useRestored) {
-        this.kept.set(filterValues(a.filter).kept);
-      } else {
-        this.#fill(a);
-      }
+      if (!useRestored) this.#fill(a);
     }
     if (!this.canManage()) this.form.disable({ emitEvent: false });
     this.recount();

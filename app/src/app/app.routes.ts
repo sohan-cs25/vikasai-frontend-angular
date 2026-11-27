@@ -46,6 +46,10 @@ export const routes: Routes = [
           import('./features/templates/templates.routes').then((m) => m.templatesRoutes),
       }),
       {
+        path: 'admin',
+        loadChildren: () => import('./features/admin/admin.routes').then((m) => m.adminRoutes),
+      },
+      {
         path: '**',
         title: 'Page not found · VikasAI',
         data: { heading: 'Page not found' },

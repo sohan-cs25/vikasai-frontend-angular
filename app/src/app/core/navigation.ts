@@ -52,6 +52,13 @@ export const APP_NAVIGATION: readonly NavSection[] = [
       { label: 'Templates', link: '/templates', permission: 'templates.read' },
     ],
   },
+  {
+    heading: 'Admin',
+    items: [
+      { label: 'Users', link: '/admin/users', permission: 'users.read' },
+      { label: 'Roles', link: '/admin/roles', permission: 'users.read' },
+    ],
+  },
 ];
 
 export const NAVIGATION = new InjectionToken<readonly NavSection[]>('NAVIGATION', {

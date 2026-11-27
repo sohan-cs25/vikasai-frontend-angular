@@ -1,5 +1,7 @@
 import { http, HttpResponse, type PathParams } from 'msw';
 
+import type { AttributeValueListResponse } from '../../../src/app/api/generated/models/attribute-value-list-response';
+import type { AttributeValueResponse } from '../../../src/app/api/generated/models/attribute-value-response';
 import type { ContactImportListResponse } from '../../../src/app/api/generated/models/contact-import-list-response';
 import type { ContactImportResponse } from '../../../src/app/api/generated/models/contact-import-response';
 import type { ContactImportRowListResponse } from '../../../src/app/api/generated/models/contact-import-row-list-response';
@@ -176,6 +178,41 @@ function matches(s: StoredContact, url: URL): boolean {
 }
 
 const PHONE = /^\+?\d{8,15}$/;
+
+/**
+ * FE-CON-15: one attribute's values on active, non-erased contacts with counts, most
+ * common first; values keep their JSON type; `q` is a case-insensitive prefix on text.
+ */
+export const attributeValuesHandlers = [
+  http.get<PathParams, never, AttributeValueListResponse>(
+    apiPath('/contacts/attribute-values'),
+    ({ request }) => {
+      const url = new URL(request.url);
+      const key = url.searchParams.get('key') ?? '';
+      const q = (url.searchParams.get('q') ?? '').toLowerCase();
+      const counts = new Map<string, AttributeValueResponse>();
+      for (const c of storedContacts()) {
+        if (c.status !== 'active' || c.is_erased) continue;
+        const value = (c.attributes as Record<string, unknown>)[key];
+        if (!['string', 'number', 'boolean'].includes(typeof value)) continue;
+        const v = value as string | number | boolean;
+        if (q && (typeof v !== 'string' || !v.toLowerCase().startsWith(q))) continue;
+        const id = `${typeof v}:${String(v)}`;
+        counts.set(id, { value: v, count: (counts.get(id)?.count ?? 0) + 1 });
+      }
+      const pageSize = Number(url.searchParams.get('page_size') ?? 50) || 50;
+      const results = [...counts.values()]
+        .sort((a, b) => b.count - a.count || String(a.value).localeCompare(String(b.value)))
+        .slice(0, pageSize);
+      return HttpResponse.json<AttributeValueListResponse>({
+        count: counts.size,
+        page: 1,
+        page_size: pageSize,
+        results,
+      });
+    },
+  ),
+];
 
 export const contactsHandlers = [
   http.get<PathParams, never, ContactListResponse>(apiPath('/contacts'), ({ request }) => {

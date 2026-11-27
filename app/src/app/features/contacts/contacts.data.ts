@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { Observable, firstValueFrom, map } from 'rxjs';
 
+import type { AttributeValueResponse } from '../../api/generated/models/attribute-value-response';
 import type { ConsentPurpose } from '../../api/generated/models/consent-purpose';
 import type { ConsentState } from '../../api/generated/models/consent-state';
 import type { ContactListResponse } from '../../api/generated/models/contact-list-response';
@@ -190,6 +191,18 @@ export class ContactsData {
     return this.#contacts
       .listContactsApiV1ContactsGet({ tag: name, status: null, page: 1, page_size: 1 })
       .pipe(map((list) => list.count));
+  }
+
+  /** One attribute's values with contact counts, most common first (FE-CON-15). */
+  attributeValues(key: string, q: string, pageSize: number): Observable<AttributeValueResponse[]> {
+    return this.#contacts
+      .listAttributeValuesApiV1ContactsAttributeValuesGet({
+        key,
+        q: q.trim() || null,
+        page: 1,
+        page_size: pageSize,
+      })
+      .pipe(map((list) => list.results));
   }
 
   /** Every tag name, for the filter and the tag picker. */

@@ -15,8 +15,8 @@ async function signIn(page: import('@playwright/test').Page): Promise<void> {
   await expect(page).toHaveURL(/\/campaigns$/);
 }
 
-// covers: FE-CON-13, FE-CON-14, FE-CON-17
-test('audiences: create a filter audience, set conditions, save with a new count, delete', async ({
+// covers: FE-CON-13, FE-CON-14, FE-CON-15, FE-CON-17, AC-FE-CON-4
+test('audiences: create a filter audience, pick several values, save with a new count, delete', async ({
   page,
 }) => {
   const problems = collectConsoleProblems(page);
@@ -36,7 +36,19 @@ test('audiences: create a filter audience, set conditions, save with a new count
   await page.getByRole('button', { name: '+ Add attribute condition' }).click();
   const field = page.getByRole('combobox', { name: 'Field, condition 1' });
   await field.fill('district');
-  await page.getByRole('textbox', { name: 'Value, condition 1' }).fill('Kutch');
+  await page.keyboard.press('Escape');
+  // FE-CON-15: the field's values with contact counts; several can be chosen.
+  const values = page.getByRole('combobox', { name: 'Values, condition 1, add a value' });
+  await values.click();
+  await page.getByRole('option', { name: /^Kutch · \d+ contacts?$/ }).click();
+  await values.fill('Pa');
+  await page.getByRole('option', { name: /^Patan · \d+ contacts?$/ }).click();
+  // A value no contact has yet is typed and added with Enter.
+  await values.fill('Banaskantha');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('grid', { name: 'Values, condition 1' })).toContainText(
+    /Kutch.*Patan.*Banaskantha/,
+  );
   // Clearing the field in a real browser reaches the form: the row asks for it.
   await field.fill('');
   await page.getByRole('button', { name: 'Save' }).click();
@@ -49,7 +61,7 @@ test('audiences: create a filter audience, set conditions, save with a new count
   );
   await page.getByRole('button', { name: 'Save' }).click();
   expect(((await saved).postDataJSON() as { filter: unknown }).filter).toEqual({
-    attributes: { district: 'Kutch' },
+    attributes: { district: ['Kutch', 'Patan', 'Banaskantha'] },
   });
   await expect(page.getByText('✓ Saved.')).toBeVisible();
 

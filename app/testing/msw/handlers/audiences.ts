@@ -75,6 +75,22 @@ function countOf(a: AudienceResponse): number {
   }).length;
 }
 
+/** The backend's checks on attribute lists (CON-14): `filter.attributes.<key>` details. */
+function attributeProblems(filter: UpdateAudienceRequest['filter']) {
+  const details: { field: string; code: string; message: string }[] = [];
+  for (const [key, value] of Object.entries(filter?.attributes ?? {})) {
+    if (!Array.isArray(value)) continue;
+    const field = `filter.attributes.${key}`;
+    if (value.length === 0) details.push({ field, code: 'empty_list', message: 'Empty list.' });
+    else if (value.length > 50) {
+      details.push({ field, code: 'too_many_values', message: 'Too many values.' });
+    } else if (new Set(value.map((v) => `${typeof v}:${String(v)}`)).size !== value.length) {
+      details.push({ field, code: 'duplicate_value', message: 'Duplicate value.' });
+    }
+  }
+  return details;
+}
+
 function nameTaken(name: string, exceptId?: string): boolean {
   return audiences.some((a) => a.id !== exceptId && a.name.toLowerCase() === name.toLowerCase());
 }
@@ -125,6 +141,10 @@ export const audiencesHandlers = [
       const a = find(params.id);
       if (!a) return errorResponse(404, 'not_found', 'Audience not found.');
       const body = await request.json();
+      const details = attributeProblems(body.filter);
+      if (details.length > 0) {
+        return errorResponse(400, 'validation_error', 'Check the filter.', { details });
+      }
       if (body.name && nameTaken(body.name, a.id)) {
         return errorResponse(409, 'already_exists', 'An audience with this name already exists.');
       }

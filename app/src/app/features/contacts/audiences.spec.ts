@@ -1,4 +1,4 @@
-// covers: FE-CON-13, FE-CON-14, FE-CON-16, FE-CON-17, FE-CON-18 (members), AC-FE-CON-5
+// covers: FE-CON-13, FE-CON-14, FE-CON-15, FE-CON-16, FE-CON-17, FE-CON-18 (members), AC-FE-CON-4, AC-FE-CON-5
 import { Location } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
 import { fireEvent, screen, within } from '@testing-library/angular';
@@ -54,6 +54,30 @@ function type(element: HTMLElement, value: string): void {
   fireEvent.input(element, { target: { value } });
 }
 
+/** Types a value into condition n's value picker and presses Enter. */
+function addValue(n: number, value: string): void {
+  // A combobox with contacts.read, a plain text box without.
+  const entry = screen.getByLabelText(`Values, condition ${n}, add a value`);
+  type(entry, value);
+  fireEvent.keyDown(entry, { key: 'Enter', code: 'Enter', keyCode: 13 });
+}
+
+/** Opens condition n's value list after typing `prefix`, and picks an option. */
+async function pickValue(n: number, prefix: string, option: RegExp): Promise<void> {
+  const entry = screen.getByRole('combobox', { name: `Values, condition ${n}, add a value` });
+  entry.focus();
+  fireEvent.focusIn(entry);
+  type(entry, prefix);
+  fireEvent.click(await screen.findByRole('option', { name: option }, WAIT));
+}
+
+function chips(n: number): string[] {
+  const grid = screen.getByRole('grid', { name: `Values, condition ${n}` });
+  return within(grid)
+    .queryAllByRole('row')
+    .map((r) => r.textContent!.replace('✕', '').trim());
+}
+
 function recordPatch(): UpdateAudienceRequest[] {
   const bodies: UpdateAudienceRequest[] = [];
   server.use(
@@ -103,31 +127,41 @@ describe('Audiences (FE-CON-13..17)', () => {
       expect(ids.filter((id) => !partial.sent.includes(id))).toHaveLength(200);
     });
 
-    it('builds the filter from the form and keeps saved list conditions as they are', () => {
-      const { value, rows, kept } = filterValues({
+    // covers: FE-CON-15 (one value as itself, several as a list, types kept)
+    it('builds the filter from the form: one value as itself, several as a list, types kept', () => {
+      const { value, rows } = filterValues({
         tags: { any_of: ['farmer'] },
-        attributes: { district: ['Kutch', 'Banaskantha'], occupation: 'farmer' },
+        attributes: { district: ['Kutch', 'Banaskantha'], occupation: 'farmer', ward: 12 },
       });
-      expect(rows).toEqual([{ key: 'occupation', value: 'farmer' }]);
-      expect(kept).toEqual([{ key: 'district', value: ['Kutch', 'Banaskantha'] }]);
+      expect(rows).toEqual([
+        { key: 'district', values: ['Kutch', 'Banaskantha'] },
+        { key: 'occupation', values: ['farmer'] },
+        { key: 'ward', values: [12] },
+      ]);
       expect(
-        toFilter(
-          {
-            ...value,
-            name: 'x',
-            description: '',
-            consentOn: true,
-            consentPurpose: 'marketing',
-            consentState: 'opted_in',
-            q: '  Meena ',
-            attributes: [...rows, { key: ' village ', value: 'Dhordo' }, { key: '', value: '' }],
-          },
-          kept,
-        ),
+        toFilter({
+          ...value,
+          name: 'x',
+          description: '',
+          consentOn: true,
+          consentPurpose: 'marketing',
+          consentState: 'opted_in',
+          q: '  Meena ',
+          attributes: [
+            ...rows,
+            { key: ' member ', values: [true, 'yes'] },
+            { key: '', values: [] },
+          ],
+        }),
       ).toEqual({
         tags: { any_of: ['farmer'] },
         consent: { purpose: 'marketing', state: 'opted_in' },
-        attributes: { occupation: 'farmer', village: 'Dhordo', district: ['Kutch', 'Banaskantha'] },
+        attributes: {
+          district: ['Kutch', 'Banaskantha'],
+          occupation: 'farmer',
+          ward: 12,
+          member: [true, 'yes'],
+        },
         q: 'Meena',
       });
     });
@@ -182,7 +216,7 @@ describe('Audiences (FE-CON-13..17)', () => {
       fireEvent.click(screen.getByRole('checkbox', { name: 'Only contacts whose consent is' }));
       fireEvent.click(screen.getByRole('button', { name: '+ Add attribute condition' }));
       type(screen.getByRole('combobox', { name: 'Field, condition 1' }), 'district');
-      type(screen.getByRole('textbox', { name: 'Value, condition 1' }), 'Kutch');
+      addValue(1, 'Kutch');
       fireEvent.click(screen.getByRole('button', { name: 'Save' }));
       expect(await screen.findByText(/Saved\./, {}, WAIT)).toBeTruthy();
       expect(bodies[0]).toEqual({
@@ -202,25 +236,12 @@ describe('Audiences (FE-CON-13..17)', () => {
       );
     });
 
-    it('keeps a saved list condition as it is, and says deleted tags no longer match', async () => {
-      seedAudiences([
-        {
-          ...FILTER_AUDIENCE,
-          missing_tags: 2,
-          filter: { attributes: { district: ['Kutch', 'Patan'] } },
-        },
-      ]);
-      const bodies = recordPatch();
+    it('says deleted tags no longer match', async () => {
+      seedAudiences([{ ...FILTER_AUDIENCE, missing_tags: 2 }]);
       await open(`/audiences/${FILTER_ID}`);
       expect(
         await screen.findByText(/2 tags in this audience were deleted/, {}, WAIT),
       ).toBeTruthy();
-      expect(screen.getByText(/any of Kutch, Patan/)).toBeTruthy();
-      type(screen.getByRole('textbox', { name: 'Description' }), 'Two districts');
-      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-      await vi.waitFor(() => expect(bodies).toHaveLength(1), WAIT);
-      expect(bodies[0]!.filter).toEqual({ attributes: { district: ['Kutch', 'Patan'] } });
-      expect(bodies[0]!.description).toBe('Two districts');
     });
 
     it('a field used twice, or a value without a field, is refused before sending', async () => {
@@ -229,14 +250,14 @@ describe('Audiences (FE-CON-13..17)', () => {
       fireEvent.click(screen.getByRole('button', { name: '+ Add attribute condition' }));
       fireEvent.click(screen.getByRole('button', { name: '+ Add attribute condition' }));
       type(screen.getByRole('combobox', { name: 'Field, condition 1' }), 'district');
-      type(screen.getByRole('textbox', { name: 'Value, condition 1' }), 'Kutch');
+      addValue(1, 'Kutch');
       type(screen.getByRole('combobox', { name: 'Field, condition 2' }), 'district');
-      type(screen.getByRole('textbox', { name: 'Value, condition 2' }), 'Patan');
+      addValue(2, 'Patan');
       fireEvent.click(screen.getByRole('button', { name: 'Save' }));
       expect(await screen.findByText('Each field can be used once.')).toBeTruthy();
       // A third condition with a value but no field.
       fireEvent.click(screen.getByRole('button', { name: '+ Add attribute condition' }));
-      type(screen.getByRole('textbox', { name: 'Value, condition 3' }), 'farmer');
+      addValue(3, 'farmer');
       fireEvent.click(screen.getByRole('button', { name: 'Save' }));
       expect(await screen.findByText('Enter the field name.')).toBeTruthy();
       expect(requestsTo('PATCH', `/api/v1/audiences/${FILTER_ID}`)).toHaveLength(0);
@@ -261,6 +282,132 @@ describe('Audiences (FE-CON-13..17)', () => {
       expect((screen.getByRole('textbox', { name: 'Name' }) as HTMLInputElement).disabled).toBe(
         true,
       );
+    });
+  });
+
+  describe('multi-value attribute conditions (FE-CON-15)', () => {
+    beforeEach(() => {
+      seedContacts([
+        fakeContact(1, { attributes: { district: 'Kutch', occupation: 'farmer' } }),
+        fakeContact(2, { attributes: { district: 'Kutch', occupation: 'vendor' } }),
+        fakeContact(3, { attributes: { district: 'Banaskantha', occupation: 'farmer' } }),
+        fakeContact(4, { attributes: { district: 'Patan', occupation: 'farmer' } }),
+      ]);
+    });
+
+    // covers: AC-FE-CON-4
+    it('Kutch and Banaskantha, and farmer: saves the lists and shows the new eligible count', async () => {
+      const bodies = recordPatch();
+      await open(`/audiences/${FILTER_ID}`);
+      expect(await screen.findByText(/4 eligible now/, {}, WAIT)).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: '+ Add attribute condition' }));
+      type(screen.getByRole('combobox', { name: 'Field, condition 1' }), 'district');
+      // The field's values with counts, most common first.
+      await pickValue(1, '', /^Kutch · 2 contacts$/);
+      await pickValue(1, 'b', /^Banaskantha · 1 contact$/);
+      expect(chips(1)).toEqual(['Kutch', 'Banaskantha']);
+      fireEvent.click(screen.getByRole('button', { name: '+ Add attribute condition' }));
+      type(screen.getByRole('combobox', { name: 'Field, condition 2' }), 'occupation');
+      addValue(2, 'farmer');
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      expect(await screen.findByText(/Saved\./, {}, WAIT)).toBeTruthy();
+      expect(bodies[0]!.filter).toEqual({
+        attributes: { district: ['Kutch', 'Banaskantha'], occupation: 'farmer' },
+      });
+      expect(await screen.findByText(/2 eligible now/, {}, WAIT)).toBeTruthy();
+      expect(chips(1)).toEqual(['Kutch', 'Banaskantha']);
+    }, 15_000);
+
+    it('the field picker lists fields with contact counts', async () => {
+      await open(`/audiences/${FILTER_ID}`);
+      await screen.findByText(/eligible now/, {}, WAIT);
+      fireEvent.click(screen.getByRole('button', { name: '+ Add attribute condition' }));
+      const field = screen.getByRole('combobox', { name: 'Field, condition 1' });
+      field.focus();
+      fireEvent.focusIn(field);
+      type(field, 'dis');
+      expect(
+        await screen.findByRole('option', { name: /^district · \d+ contacts$/ }, WAIT),
+      ).toBeTruthy();
+    });
+
+    it('a saved list shows as chips; removing one leaves a single value, sent as itself', async () => {
+      seedAudiences([
+        { ...FILTER_AUDIENCE, filter: { attributes: { district: ['Kutch', 'Patan'], ward: 12 } } },
+      ]);
+      const bodies = recordPatch();
+      await open(`/audiences/${FILTER_ID}`);
+      await screen.findByText(/eligible now/, {}, WAIT);
+      expect(chips(1)).toEqual(['Kutch', 'Patan']);
+      expect(chips(2)).toEqual(['12']);
+      fireEvent.click(screen.getByRole('button', { name: 'Remove Patan' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      await vi.waitFor(() => expect(bodies).toHaveLength(1), WAIT);
+      // The number stays a number.
+      expect(bodies[0]!.filter).toEqual({ attributes: { district: 'Kutch', ward: 12 } });
+    });
+
+    it('a condition without values, and more than 50 values, are refused before sending', async () => {
+      const fifty = Array.from({ length: 50 }, (_, i) => `Village ${i + 1}`);
+      seedAudiences([{ ...FILTER_AUDIENCE, filter: { attributes: { village: fifty } } }]);
+      await open(`/audiences/${FILTER_ID}`);
+      await screen.findByText(/eligible now/, {}, WAIT);
+      addValue(1, 'Village 51');
+      expect(await screen.findByText('Choose at most 50 values.')).toBeTruthy();
+      expect(chips(1)).toHaveLength(50);
+      addValue(1, 'Village 2');
+      expect(await screen.findByText('"Village 2" is already chosen.')).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: '+ Add attribute condition' }));
+      type(screen.getByRole('combobox', { name: 'Field, condition 2' }), 'district');
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      expect(await screen.findByText('Choose at least one value.')).toBeTruthy();
+      expect(requestsTo('PATCH', `/api/v1/audiences/${FILTER_ID}`)).toHaveLength(0);
+    }, 15_000);
+
+    it("shows the backend's detail next to the condition it is about", async () => {
+      seedAudiences([
+        { ...FILTER_AUDIENCE, filter: { attributes: { district: ['Kutch', 'Patan'] } } },
+      ]);
+      server.use(
+        http.patch(apiPath('/audiences/:id'), () =>
+          errorResponse(400, 'validation_error', 'Check the filter.', {
+            details: [
+              {
+                field: 'filter.attributes.district',
+                code: 'duplicate_value',
+                message: 'Duplicate value.',
+              },
+            ],
+          }),
+        ),
+      );
+      await open(`/audiences/${FILTER_ID}`);
+      await screen.findByText(/eligible now/, {}, WAIT);
+      type(screen.getByRole('textbox', { name: 'Description' }), 'Two districts');
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      const problem = await screen.findByText('Each value can be chosen once.', {}, WAIT);
+      expect(
+        problem
+          .closest('.line')!
+          .contains(screen.getByRole('grid', { name: 'Values, condition 1' })),
+      ).toBe(true);
+    });
+
+    it('without contacts.read, the field and values are typed and nothing is looked up', async () => {
+      const codes = ALL_PERMISSION_CODES.filter((c) => c !== 'contacts.read');
+      const bodies = recordPatch();
+      await open(`/audiences/${FILTER_ID}`, codes);
+      await screen.findByText(/eligible now/, {}, WAIT);
+      fireEvent.click(screen.getByRole('button', { name: '+ Add attribute condition' }));
+      type(screen.getByRole('combobox', { name: 'Field, condition 1' }), 'district');
+      addValue(1, 'Kutch');
+      addValue(1, 'Banaskantha');
+      expect(screen.getByText(/^Type a value and press Enter/)).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      await vi.waitFor(() => expect(bodies).toHaveLength(1), WAIT);
+      expect(bodies[0]!.filter).toEqual({ attributes: { district: ['Kutch', 'Banaskantha'] } });
+      expect(requestsTo('GET', '/api/v1/contacts/attribute-values')).toHaveLength(0);
+      expect(requestsTo('GET', '/api/v1/contacts/attribute-keys')).toHaveLength(0);
     });
   });
 

@@ -1,6 +1,7 @@
+import { adminHandlers } from './admin';
 import { audiencesHandlers } from './audiences';
 import { campaignsHandlers } from './campaigns';
-import { contactsHandlers, importsHandlers } from './contacts';
+import { attributeValuesHandlers, contactsHandlers, importsHandlers } from './contacts';
 import { deliveriesHandlers } from './deliveries';
 import { executionsHandlers } from './executions';
 import { foundationHandlers } from './foundation';
@@ -29,6 +30,8 @@ export const handlers = [
   ...templatesHandlers,
   // Before contactsHandlers: `/contacts/imports` must not match `/contacts/:id`.
   ...importsHandlers,
+  ...attributeValuesHandlers,
   ...contactsHandlers,
   ...audiencesHandlers,
+  ...adminHandlers,
 ];

@@ -16,26 +16,28 @@ import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
+import { merge } from 'rxjs';
 
+import { formatCount } from '../../core/formatters';
 import { labelFor } from '../../core/labels';
 import { AttributeKeySuggestions } from '../../ui/send-setup/attribute-key-suggestions';
 import {
   ATTRIBUTE_CONDITIONS_MAX,
+  ATTRIBUTE_VALUES_MAX,
   AUDIENCE_SEARCH_MAX,
   conditionRow,
-  keptText,
   type AudienceForm,
   type ConditionRowGroup,
-  type KeptCondition,
 } from './audience-filter';
 import { ATTRIBUTE_KEY_MAX, ATTRIBUTE_VALUE_MAX } from './contact.form';
 import { CONSENT_PURPOSES, CONSENT_STATES } from './contacts.data';
+import { MultiValuePickerComponent } from './multi-value-picker.component';
 
 /**
  * "Who is included" for a filter audience (FE-CON-14): contacts matching all of tags
- * (any of / all of, from existing tags), one consent condition, attribute conditions with
- * one exact value each, and search text. Saved list conditions are shown read-only and
- * kept as they are (T-407 edits them).
+ * (any of / all of, from existing tags), one consent condition, attribute conditions and
+ * search text. Each attribute condition is a field (picked with contact counts, or typed)
+ * and any of its values (FE-CON-15, `MultiValuePickerComponent`).
  */
 @Component({
   selector: 'app-filter-builder',
@@ -48,6 +50,7 @@ import { CONSENT_PURPOSES, CONSENT_STATES } from './contacts.data';
     MatFormFieldModule,
     MatInputModule,
     MatSelectModule,
+    MultiValuePickerComponent,
   ],
   template: `
     <fieldset [formGroup]="form()">
@@ -102,12 +105,6 @@ import { CONSENT_PURPOSES, CONSENT_STATES } from './contacts.data';
 
       <div class="part">
         <h3>Attributes</h3>
-        @for (k of kept(); track k.key) {
-          <p class="kept">
-            <strong>{{ k.key }}</strong> {{ keptText(k) }}
-            <span class="hint">(several values: kept as saved)</span>
-          </p>
-        }
         <div formArrayName="attributes">
           @for (row of rows(); track $index; let i = $index) {
             <div class="line" [formGroupName]="i" (focusout)="left()">
@@ -123,21 +120,18 @@ import { CONSENT_PURPOSES, CONSENT_STATES } from './contacts.data';
                   (focus)="suggestions.suggest(row.controls.key.value)"
                 />
                 <mat-autocomplete #keys="matAutocomplete">
-                  @for (key of suggestions.keys(); track key) {
-                    <mat-option [value]="key">{{ key }}</mat-option>
+                  @for (e of suggestions.entries(); track e.key) {
+                    <mat-option [value]="e.key">
+                      {{ e.key }} <span class="count">· {{ contacts(e.count) }}</span>
+                    </mat-option>
                   }
                 </mat-autocomplete>
               </mat-form-field>
-              <span class="is">is</span>
-              <mat-form-field appearance="outline">
-                <mat-label>Value</mat-label>
-                <input
-                  matInput
-                  formControlName="value"
-                  autocomplete="off"
-                  [attr.aria-label]="'Value, condition ' + (i + 1)"
-                />
-              </mat-form-field>
+              <app-multi-value-picker
+                [control]="row.controls.values"
+                [field]="row.controls.key.value"
+                [label]="'Values, condition ' + (i + 1)"
+              />
               @if (editable()) {
                 <button
                   mat-button
@@ -163,8 +157,8 @@ import { CONSENT_PURPOSES, CONSENT_STATES } from './contacts.data';
           </button>
         }
         <p class="hint">
-          Up to {{ conditionsMax }} conditions; each matches one exact value. All conditions must
-          match.
+          Up to {{ conditionsMax }} conditions, each matching any of up to {{ valuesMax }}
+          values. All conditions must match.
         </p>
       </div>
 
@@ -201,14 +195,11 @@ import { CONSENT_PURPOSES, CONSENT_STATES } from './contacts.data';
       align-items: flex-start;
       gap: var(--app-space-2);
     }
-    .is {
-      padding-top: var(--app-space-3);
+    .count {
+      color: var(--app-color-text-muted);
     }
     .wide {
       width: 100%;
-    }
-    .kept {
-      margin: 0 0 var(--app-space-1);
     }
     .hint {
       color: var(--app-color-text-muted);
@@ -226,7 +217,6 @@ export class FilterBuilderComponent implements OnInit {
 
   readonly form = input.required<AudienceForm>();
   readonly tags = input<readonly string[]>([]);
-  readonly kept = input<readonly KeptCondition[]>([]);
   readonly editable = input(true);
   readonly showProblems = input(false);
 
@@ -234,6 +224,7 @@ export class FilterBuilderComponent implements OnInit {
   readonly purposes = CONSENT_PURPOSES;
   readonly states = CONSENT_STATES;
   readonly conditionsMax = ATTRIBUTE_CONDITIONS_MAX;
+  readonly valuesMax = ATTRIBUTE_VALUES_MAX;
   readonly searchMax = AUDIENCE_SEARCH_MAX;
 
   /** Bumped on every change of the form (subscribed once the form input is set). */
@@ -249,9 +240,7 @@ export class FilterBuilderComponent implements OnInit {
     // look unchanged to the signals that depend on it.
     return [...this.form().controls.attributes.controls];
   });
-  readonly atLimit = computed(
-    () => this.rows().length + this.kept().length >= ATTRIBUTE_CONDITIONS_MAX,
-  );
+  readonly atLimit = computed(() => this.rows().length >= ATTRIBUTE_CONDITIONS_MAX);
   readonly listProblem = computed(() => {
     this.values();
     const e = this.form().controls.attributes.errors ?? {};
@@ -261,8 +250,9 @@ export class FilterBuilderComponent implements OnInit {
   });
 
   ngOnInit(): void {
-    this.form()
-      .valueChanges.pipe(takeUntilDestroyed(this.#destroyRef))
+    // Status too: server problems are set on a condition without a value change.
+    merge(this.form().valueChanges, this.form().statusChanges)
+      .pipe(takeUntilDestroyed(this.#destroyRef))
       .subscribe(() => this.#tick.update((n) => n + 1));
   }
 
@@ -270,8 +260,8 @@ export class FilterBuilderComponent implements OnInit {
     return labelFor(kind, value);
   }
 
-  keptText(k: KeptCondition): string {
-    return keptText(k.value);
+  contacts(n: number): string {
+    return n === 1 ? '1 contact' : `${formatCount(n)} contacts`;
   }
 
   problemOf(row: ConditionRowGroup): string | null {
@@ -279,9 +269,12 @@ export class FilterBuilderComponent implements OnInit {
     this.#left();
     if (!this.showProblems() && !row.touched) return null;
     const e = row.errors ?? {};
+    if (typeof e['server'] === 'string') return e['server'];
     if (e['keyRequired']) return 'Enter the field name.';
     if (e['keyTooLong']) return `Field names can have at most ${ATTRIBUTE_KEY_MAX} characters.`;
-    if (e['valueRequired']) return 'Enter the value.';
+    if (e['valuesRequired']) return 'Choose at least one value.';
+    if (e['tooManyValues']) return `Choose at most ${ATTRIBUTE_VALUES_MAX} values.`;
+    if (e['duplicateValue']) return 'Each value can be chosen once.';
     if (e['valueTooLong'])
       return `Values can have at most ${ATTRIBUTE_VALUE_MAX.toLocaleString('en-GB')} characters.`;
     return null;
