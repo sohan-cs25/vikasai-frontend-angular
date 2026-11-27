@@ -1,9 +1,11 @@
 import type { Routes } from '@angular/router';
 
+import { leaveGuard } from '../../core/leave-guard';
 import { withPermission } from '../../core/permission.guard';
 
 /**
  * `/notifications/rules` (FE-NTF-1), `/notifications/rules/new` (FE-NTF-2, FE-NTF-3),
+ * `/notifications/rules/:id` (FE-NTF-7..9),
  * `/notifications/executions` (FE-NTF-13) and `/notifications/executions/:id` (FE-NTF-14).
  */
 export const notificationsRoutes: Routes = [
@@ -21,6 +23,13 @@ export const notificationsRoutes: Routes = [
     data: { heading: 'New rule' },
     loadComponent: () => import('./rule-form.component').then((m) => m.RuleFormComponent),
   }),
+  {
+    path: 'rules/:id',
+    title: 'Notification rule · VikasAI',
+    data: { heading: 'Notification rule' },
+    canDeactivate: [leaveGuard],
+    loadComponent: () => import('./rule-page.component').then((m) => m.RulePageComponent),
+  },
   {
     path: 'executions',
     pathMatch: 'full',

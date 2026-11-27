@@ -10,8 +10,13 @@ import type { ExecutionStatus } from '../../api/generated/models/execution-statu
 import type { CreateRuleRequest } from '../../api/generated/models/create-rule-request';
 import type { RuleListResponse } from '../../api/generated/models/rule-list-response';
 import type { RuleResponse } from '../../api/generated/models/rule-response';
+import type { RuleVersionResponse } from '../../api/generated/models/rule-version-response';
+import type { UpdateRuleRequest } from '../../api/generated/models/update-rule-request';
 import type { TriggerType } from '../../api/generated/models/trigger-type';
+import type { TemplateResponse } from '../../api/generated/models/template-response';
 import { AudiencesService } from '../../api/generated/services/audiences.service';
+import { ContactsService } from '../../api/generated/services/contacts.service';
+import { TemplatesService } from '../../api/generated/services/templates.service';
 import { CampaignsService } from '../../api/generated/services/campaigns.service';
 import { NotificationsService } from '../../api/generated/services/notifications.service';
 import { MAX_PAGE_SIZE, allPages } from '../../core/all-pages';
@@ -66,6 +71,24 @@ export class NotificationsData {
   readonly #audiences = inject(AudiencesService);
   readonly #deliveries = inject(CampaignsService);
   readonly #idempotency = inject(IdempotencyService);
+  readonly #templates = inject(TemplatesService);
+  readonly #contacts = inject(ContactsService);
+
+  /** The chosen template, for its placeholders (`current_version.parameter_spec`, FE-NTF-4). */
+  template(templateId: string): Observable<TemplateResponse> {
+    return this.#templates.getTemplateApiV1TemplatesTemplateIdGet({ template_id: templateId });
+  }
+
+  /** Attribute key suggestions for "From contact field" (FE-NTF-4; needs `contacts.read`). */
+  attributeKeys(prefix: string): Observable<string[]> {
+    return this.#contacts
+      .listAttributeKeysApiV1ContactsAttributeKeysGet({
+        q: prefix.trim() || null,
+        page: 1,
+        page_size: 20,
+      })
+      .pipe(map((list) => list.results.map((r) => r.key)));
+  }
 
   /** One page of the rules list; `params` are the list's URL state (ListQuery). */
   rules(params: Readonly<Record<string, string | number>>): Observable<RuleListResponse> {
@@ -84,6 +107,33 @@ export class NotificationsData {
   /** New rules start disabled (FE-NTF-2). */
   create(body: CreateRuleRequest): Observable<RuleResponse> {
     return this.#rules.createRuleApiV1NotificationRulesPost({ body });
+  }
+
+  /** One rule with its current version (FE-NTF-7). */
+  rule(ruleId: string): Observable<RuleResponse> {
+    return this.#rules.getRuleApiV1NotificationRulesRuleIdGet({ rule_id: ruleId });
+  }
+
+  /** Edit (FE-NTF-7): content fields make a new version; a rename alone does not. */
+  update(ruleId: string, body: UpdateRuleRequest): Observable<RuleResponse> {
+    return this.#rules.updateRuleApiV1NotificationRulesRuleIdPatch({ rule_id: ruleId, body });
+  }
+
+  /** Versions, newest first (FE-NTF-8). */
+  versions(ruleId: string): Observable<RuleVersionResponse[]> {
+    return this.#rules
+      .listVersionsApiV1NotificationRulesRuleIdVersionsGet({ rule_id: ruleId })
+      .pipe(map((list) => list.results));
+  }
+
+  /** Switch on (FE-NTF-9); `409 conflict` carries the template reason. */
+  enable(ruleId: string): Observable<RuleResponse> {
+    return this.#rules.enableRuleApiV1NotificationRulesRuleIdEnablePost({ rule_id: ruleId });
+  }
+
+  /** Switch off (FE-NTF-9); runs already started finish. */
+  disable(ruleId: string): Observable<RuleResponse> {
+    return this.#rules.disableRuleApiV1NotificationRulesRuleIdDisablePost({ rule_id: ruleId });
   }
 
   /** Every rule, for the executions list's Rule filter. */

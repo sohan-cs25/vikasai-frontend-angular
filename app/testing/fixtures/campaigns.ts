@@ -1,5 +1,7 @@
 // Fake data only (test-strategy.md §2, constitution §4.7): no real people, numbers or accounts.
 import type { CampaignResponse } from '../../src/app/api/generated/models/campaign-response';
+import type { TemplateParameter } from '../../src/app/api/generated/models/template-parameter';
+import type { TemplateParameterSpec } from '../../src/app/api/generated/models/template-parameter-spec';
 import type { TemplateResponse } from '../../src/app/api/generated/models/template-response';
 import type { WhatsAppAccountResponse } from '../../src/app/api/generated/models/whats-app-account-response';
 
@@ -47,10 +49,58 @@ export function fakeAccounts(): WhatsAppAccountResponse[] {
 }
 
 /** A template version with the given 360dialog components (fake). */
+/**
+ * The parameter spec the backend derives from components (B-6, as its `params.py` does):
+ * text header `{{1}}`, media header `link`, body `{{1}}..{{n}}`, URL buttons by index.
+ */
+export function fakeParameterSpec(components: Record<string, unknown>[]): TemplateParameterSpec {
+  const parameters: TemplateParameter[] = [];
+  const vars = (text: unknown) =>
+    [...new Set([...String(text ?? '').matchAll(/\{\{(\d+)\}\}/g)].map((m) => m[1]!))].sort(
+      (a, b) => Number(a) - Number(b),
+    );
+  const media: Record<string, TemplateParameter['kind']> = {
+    IMAGE: 'image',
+    VIDEO: 'video',
+    DOCUMENT: 'document',
+  };
+  for (const c of components) {
+    if (c['type'] === 'HEADER') {
+      const kind = media[String(c['format'])];
+      if (kind)
+        parameters.push({ component: 'header', key: 'link', index: 0, kind, required: true });
+      else
+        vars(c['text']).forEach((key, index) =>
+          parameters.push({ component: 'header', key, index, kind: 'text', required: true }),
+        );
+    }
+    if (c['type'] === 'BODY') {
+      vars(c['text']).forEach((key, index) =>
+        parameters.push({ component: 'body', key, index, kind: 'text', required: true }),
+      );
+    }
+    if (c['type'] === 'BUTTONS') {
+      (c['buttons'] as Record<string, unknown>[]).forEach((b, index) => {
+        if (b['type'] === 'URL' && vars(b['url']).length > 0) {
+          parameters.push({
+            component: 'button',
+            key: String(index),
+            index,
+            kind: 'text',
+            required: true,
+          });
+        }
+      });
+    }
+  }
+  return { parameter_format: 'positional', parameters, errors: [], unsupported: [] };
+}
+
 export function fakeTemplateVersion(
   components: Record<string, unknown>[],
 ): NonNullable<TemplateResponse['current_version']> {
   return {
+    parameter_spec: fakeParameterSpec(components),
     id: '00000000-0000-4000-8000-0000000000d1',
     version_no: 1,
     components,

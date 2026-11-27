@@ -25,6 +25,7 @@ import { CellDirective, DataTableComponent, type DataColumn } from '../../ui/dat
 import { FilterBarComponent } from '../../ui/filter-bar.component';
 import { ScreenStateComponent, type ScreenStatus } from '../../ui/screen-state.component';
 import { NotificationsData, RULE_LIST_FILTERS, TRIGGER_TYPES } from './notifications.data';
+import { scheduleSummary } from './rule.form';
 
 type ListState =
   | { readonly kind: 'loading' }
@@ -32,12 +33,13 @@ type ListState =
   | { readonly kind: 'error'; readonly error: ApiError };
 
 /**
- * "When" for the list (FE-NTF-1): the event type of event rules. The schedule summary of
- * schedule rules needs the saved rule's `schedule_spec`, which the contract does not type
- * yet (B-6), so those rules show "Schedule" for now.
+ * "When" for the list (FE-NTF-1): the event type of event rules, the schedule summary of
+ * schedule rules (from the current version's `schedule_spec`).
  */
 export function ruleWhen(rule: RuleResponse): string {
-  return rule.trigger_type === 'event' ? (rule.current_version.event_type ?? '') : 'Schedule';
+  return rule.trigger_type === 'event'
+    ? (rule.current_version.event_type ?? '')
+    : scheduleSummary(rule.current_version.schedule_spec);
 }
 
 /** Rules list (FE-NTF-1): trigger and enabled filters in the URL; [New rule] with manage. */

@@ -8,7 +8,7 @@ const EMAIL = 'test.user01@example.test';
 const PASSWORD = 'fake-password-01';
 const CREATED_RULE_ID = '00000000-0000-4000-8000-0000000007a9';
 
-// covers: FE-NTF-1, FE-NTF-2, FE-NTF-3, AC-FE-NTF-1 (schedule and audience)
+// covers: FE-NTF-1, FE-NTF-2, FE-NTF-3, FE-NTF-4, AC-FE-NTF-1, AC-FE-NTF-2, AC-FE-NTF-11 (transform part)
 test('rules: list, filter, and create a weekly schedule rule', async ({ page }) => {
   const problems = collectConsoleProblems(page);
   const expectNoSensitiveData = trackPrivacy(page);
@@ -26,6 +26,9 @@ test('rules: list, filter, and create a weekly schedule rule', async ({ page }) 
   const table = page.getByRole('table', { name: 'Notification rules' });
   await expect(table.getByRole('row').filter({ hasText: 'Test rule 02' })).toContainText(
     'insurance.claim_received',
+  );
+  await expect(table.getByRole('row').filter({ hasText: 'Test rule 01' })).toContainText(
+    'Weekly Mon 09:00 Asia/Kolkata',
   );
 
   await page.getByRole('combobox', { name: 'Trigger' }).click();
@@ -45,12 +48,35 @@ test('rules: list, filter, and create a weekly schedule rule', async ({ page }) 
   await page.getByRole('option', { name: 'Test audience 01' }).click();
   await expect(page.getByText('Currently 1,020 eligible members.')).toBeVisible();
 
+  // Message mapping: Create is refused until every placeholder is mapped (AC-FE-NTF-2).
+  const header = page.getByRole('group', { name: 'Header image link' });
+  const body = page.getByRole('group', { name: '{{1}} in the body' });
+  await header.getByRole('radio', { name: 'Same link for everyone' }).check();
+  await header.getByRole('textbox', { name: 'Link' }).fill('https://media.example.test/heat.jpg');
+  await page.getByRole('button', { name: 'Create rule' }).click();
+  await expect(body.getByText('Map {{1}} in the body.')).toBeVisible();
+  await body.getByRole('radio', { name: 'From contact field' }).check();
+  await body.getByRole('combobox', { name: 'Transform' }).click();
+  await page.getByRole('option', { name: 'UPPER CASE' }).click();
+  await body.getByRole('textbox', { name: 'If missing, use' }).fill('બહેન');
+
   const sent = page.waitForRequest(
     (r) => r.method() === 'POST' && r.url().endsWith('/api/v1/notification-rules'),
   );
   await page.getByRole('button', { name: 'Create rule' }).click();
-  const body = (await sent).postDataJSON() as Record<string, unknown>;
-  expect(body['schedule_spec']).toEqual({
+  const request = (await sent).postDataJSON() as Record<string, unknown>;
+  expect(request['parameter_mapping']).toEqual({
+    header: { link: { source: 'literal', value: 'https://media.example.test/heat.jpg' } },
+    body: {
+      '1': {
+        source: 'contact_attribute',
+        field: 'display_name',
+        transform: 'upper',
+        fallback: 'બહેન',
+      },
+    },
+  });
+  expect(request['schedule_spec']).toEqual({
     frequency: 'weekly',
     time: '09:00',
     timezone: 'Asia/Kolkata',
@@ -58,7 +84,9 @@ test('rules: list, filter, and create a weekly schedule rule', async ({ page }) 
   });
   await expect(page).toHaveURL(new RegExp(`/notifications/rules/${CREATED_RULE_ID}$`));
   await expect(
-    page.getByText('Rules start switched off. Preview and test it, then switch it on.'),
+    page
+      .locator('app-notice-area')
+      .getByText('Rules start switched off. Preview and test it, then switch it on.'),
   ).toBeVisible();
 
   expect(problems).toEqual([]);
@@ -102,6 +130,61 @@ test('executions: test runs excluded by default, open one, mark unknown failed, 
   await page.getByRole('button', { name: 'Retry failed' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Retry failed' }).click();
   await expect(page.getByText('1 message was given one more attempt.')).toBeVisible();
+
+  expect(problems).toEqual([]);
+  await expectNoSensitiveData();
+});
+
+// covers: FE-NTF-7, FE-NTF-8, FE-NTF-9
+test('rule page: edit as a new version, leave prompt, view a past version, disable', async ({
+  page,
+}) => {
+  const problems = collectConsoleProblems(page);
+  const expectNoSensitiveData = trackPrivacy(page);
+  await page.goto('/sign-in');
+  await page.getByLabel('Email').fill(EMAIL);
+  await page.getByLabel('Password').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page).toHaveURL(/\/campaigns$/);
+
+  await page
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'Notifications' })
+    .click();
+  await page.getByRole('link', { name: 'Test rule 01 – weekly advice' }).click();
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Test rule 01 – weekly advice' }),
+  ).toBeVisible();
+  await expect(page.getByText(/Saving creates version 3\./)).toBeVisible();
+  const body = page.getByRole('group', { name: '{{1}} in the body' });
+  await expect(body.getByRole('textbox', { name: 'If missing, use' })).toHaveValue('Sister');
+
+  // Unsaved: leaving asks first.
+  await page.getByLabel('Time', { exact: true }).fill('10:00');
+  await page.getByRole('link', { name: 'Notification rules', exact: false }).first().click();
+  const dialog = page.getByRole('dialog', { name: 'Leave without saving?' });
+  await dialog.getByRole('button', { name: 'Stay' }).click();
+  await expect(page.getByLabel('Time', { exact: true })).toHaveValue('10:00');
+
+  const sent = page.waitForRequest(
+    (r) => r.method() === 'PATCH' && r.url().includes('/api/v1/notification-rules/'),
+  );
+  await page.getByRole('button', { name: 'Save' }).click();
+  expect(
+    ((await sent).postDataJSON() as { schedule_spec: { time: string } }).schedule_spec.time,
+  ).toBe('10:00');
+  await expect(page.getByText('✓ Saved as version 3.')).toBeVisible();
+
+  const versions = page.getByRole('region', { name: 'Versions' });
+  await expect(versions.getByRole('listitem').first()).toContainText('Version 3');
+  await versions.getByRole('button', { name: 'View version 1' }).click();
+  await expect(page.getByText('Daily 08:00 Asia/Kolkata')).toBeVisible();
+  await page.getByRole('button', { name: 'Back to current' }).click();
+
+  await page.getByRole('button', { name: 'Disable' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Disable' }).click();
+  await expect(page.getByText('✓ The rule is switched off.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Enable' })).toBeVisible();
 
   expect(problems).toEqual([]);
   await expectNoSensitiveData();

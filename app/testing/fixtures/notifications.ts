@@ -6,6 +6,14 @@ import { FAKE_ACCOUNT_ID, FAKE_TEMPLATE_ID } from './campaigns';
 export const FAKE_RULE_ID = '00000000-0000-4000-8000-0000000007a1';
 export const FAKE_EVENT_RULE_ID = '00000000-0000-4000-8000-0000000007a2';
 export const FAKE_CREATED_RULE_ID = '00000000-0000-4000-8000-0000000007a9';
+/** Another (fake) staff member, for version creators (FE-NTF-8). */
+export const FAKE_OTHER_USER_ID = '00000000-0000-4000-8000-000000000002';
+export const FAKE_OTHER_USER_NAME = 'Test User 02';
+/** test_template_01's placeholders (image header, {{1}} in the body), mapped. */
+export const FAKE_RULE_MAPPING: RuleVersionResponse['parameter_mapping'] = {
+  header: { link: { source: 'literal', value: 'https://media.example.test/heat.jpg' } },
+  body: { '1': { source: 'contact_attribute', field: 'display_name', fallback: 'Sister' } },
+};
 
 export function fakeRuleVersion(overrides: Partial<RuleVersionResponse> = {}): RuleVersionResponse {
   return {
@@ -48,10 +56,27 @@ export function fakeRule(overrides: Partial<RuleResponse> = {}): RuleResponse {
   };
 }
 
+/** The schedule rule's first version, by another staff member (FE-NTF-8). */
+export function fakeFirstRuleVersion(): RuleVersionResponse {
+  return fakeRuleVersion({
+    id: '00000000-0000-4000-8000-0000000007b0',
+    version_no: 1,
+    schedule_spec: { frequency: 'daily', time: '08:00', timezone: 'Asia/Kolkata' },
+    parameter_mapping: {
+      header: { link: { source: 'literal', value: 'https://media.example.test/heat.jpg' } },
+      body: { '1': { source: 'literal', value: 'Test district' } },
+    },
+    created_at: '2026-11-05T09:00:00Z',
+    created_by: FAKE_OTHER_USER_ID,
+  });
+}
+
 /** The default mocked rules: an enabled schedule rule and a disabled event rule. */
 export function fakeRules(): RuleResponse[] {
   return [
-    fakeRule(),
+    fakeRule({
+      current_version: fakeRuleVersion({ version_no: 2, parameter_mapping: FAKE_RULE_MAPPING }),
+    }),
     fakeRule({
       id: FAKE_EVENT_RULE_ID,
       name: 'Test rule 02 – claim received',
@@ -63,6 +88,11 @@ export function fakeRules(): RuleResponse[] {
         schedule_spec: null,
         audience_spec: null,
         destination_mapping: { source: 'payload', path: 'member.phone' },
+        conditions: { all: [{ path: 'claim.status', op: 'eq', value: 'received' }] },
+        parameter_mapping: {
+          header: { link: { source: 'literal', value: 'https://media.example.test/heat.jpg' } },
+          body: { '1': { source: 'payload', path: 'member.name', transform: 'upper' } },
+        },
       }),
     }),
   ];

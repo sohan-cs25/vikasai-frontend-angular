@@ -3,7 +3,7 @@ import { deliveriesHandlers } from './deliveries';
 import { executionsHandlers } from './executions';
 import { foundationHandlers } from './foundation';
 import { launchHandlers } from './launch';
-import { notificationsHandlers } from './notifications';
+import { contactKeysHandlers, notificationsHandlers, usersHandlers } from './notifications';
 import { recipientsHandlers } from './recipients';
 import { templatesHandlers } from './templates';
 
@@ -15,6 +15,8 @@ export const handlers = [
   ...launchHandlers,
   ...deliveriesHandlers,
   ...notificationsHandlers,
+  ...contactKeysHandlers,
+  ...usersHandlers,
   ...executionsHandlers,
   ...templatesHandlers,
 ];
