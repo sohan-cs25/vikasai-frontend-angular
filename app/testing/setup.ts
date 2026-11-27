@@ -8,7 +8,7 @@ import { resetRecipientStore } from './msw/handlers/recipients';
 import { overridePreview } from './msw/handlers/launch';
 import { resetDeliveryStore } from './msw/handlers/deliveries';
 import { resetRuleStore } from './msw/handlers/notifications';
-import { seedContacts } from './msw/handlers/contacts';
+import { resetImports, seedContacts } from './msw/handlers/contacts';
 import { executionPayloadVisible, resetExecutionStore } from './msw/handlers/executions';
 import { resetSyncStore } from './msw/handlers/templates';
 import { findSensitive } from './privacy';
@@ -25,6 +25,7 @@ afterEach(() => {
   clearRequests();
   resetCampaignStore();
   seedContacts();
+  resetImports();
   resetRecipientStore();
   overridePreview(null);
   resetDeliveryStore();

@@ -97,6 +97,25 @@ const LABELS = {
     marketing: { label: 'Marketing', tone: 'neutral' },
     utility: { label: 'Utility', tone: 'neutral' },
   },
+  // 04-contacts-and-audiences FE-CON-10
+  import_status: {
+    pending: { label: 'Waiting', tone: 'info' },
+    processing: { label: 'Processing', tone: 'info' },
+    completed: { label: 'Completed', tone: 'success' },
+    failed: { label: 'Failed', tone: 'error' },
+  },
+  import_row_outcome: {
+    created: { label: 'Created', tone: 'success' },
+    updated: { label: 'Updated', tone: 'success' },
+    skipped: { label: 'Skipped', tone: 'neutral' },
+    error: { label: 'Error', tone: 'error' },
+  },
+  consent_source: {
+    manual: { label: 'Staff', tone: 'neutral' },
+    import: { label: 'Import', tone: 'neutral' },
+    provider_webhook: { label: 'WhatsApp', tone: 'neutral' },
+    api: { label: 'API', tone: 'neutral' },
+  },
   consent_state: {
     opted_in: { label: 'Opted in', tone: 'success' },
     opted_out: { label: 'Opted out', tone: 'warning' },

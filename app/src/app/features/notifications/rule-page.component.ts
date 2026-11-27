@@ -79,15 +79,18 @@ type PageState =
           <span>· {{ r.trigger_type === 'event' ? 'Event' : 'Schedule' }} rule</span>
           <span>· Version {{ r.current_version.version_no }}</span>
           @if (canManage()) {
-            @if (r.enabled) {
-              <button mat-stroked-button type="button" [disabled]="busy()" (click)="disable()">
-                Disable
-              </button>
-            } @else {
-              <button mat-flat-button type="button" [disabled]="busy()" (click)="enable()">
-                Enable
-              </button>
-            }
+            <!-- One button whose label follows the state, so focus stays on it after the
+                 change (constitution §4.12). -->
+            <!-- Not disabled while busy (a disabled button cannot take focus back from the
+                 dialog); the handlers ignore clicks while a request runs. -->
+            <button
+              mat-stroked-button
+              type="button"
+              [attr.aria-busy]="busy() ? true : null"
+              (click)="r.enabled ? disable() : enable()"
+            >
+              {{ r.enabled ? 'Disable' : 'Enable' }}
+            </button>
           }
         </div>
         @if (notice(); as text) {

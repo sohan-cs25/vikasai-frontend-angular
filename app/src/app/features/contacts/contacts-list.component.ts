@@ -86,6 +86,7 @@ type ListState =
   ],
   template: `
     <div class="toolbar">
+      <a *appCan="'contacts.write'" mat-stroked-button routerLink="/contacts/imports">Import CSV</a>
       <a *appCan="'contacts.write'" mat-flat-button routerLink="/contacts/new">New contact</a>
       <button
         *appCan="'contacts.export'"
@@ -196,7 +197,9 @@ type ListState =
           </ng-template>
           <ng-template appCell="phone" let-row><app-phone [value]="row.phone_e164" /></ng-template>
           <ng-template appCell="name" let-row>
-            <span class="app-text-wrap">{{ row.display_name }}</span>
+            <a class="app-text-wrap" [routerLink]="['/contacts', row.id]">{{
+              row.display_name || 'No name'
+            }}</a>
           </ng-template>
           <ng-template appCell="district" let-row>
             <span class="app-text-wrap">{{ district(row) }}</span>

@@ -13,7 +13,8 @@ export const DEMOGRAPHIC_FIELDS = ['district', 'taluka', 'village'] as const;
 export const ATTRIBUTE_FIELDS_MAX = 50;
 export const ATTRIBUTE_KEY_MAX = 64;
 export const ATTRIBUTE_VALUE_MAX = 1000;
-export const DISPLAY_NAME_MAX = 200;
+/** The contract's limit for `display_name` (Create/UpdateContactRequest: 255). */
+export const DISPLAY_NAME_MAX = 255;
 
 /** "District " becomes "district" (FE-CON-5: trimmed and lower-cased on entry). */
 export function normaliseKey(key: string): string {

@@ -6,7 +6,9 @@ import type { ConsentState } from '../../api/generated/models/consent-state';
 import type { ContactListResponse } from '../../api/generated/models/contact-list-response';
 import type { ContactResponse } from '../../api/generated/models/contact-response';
 import type { ContactStatus } from '../../api/generated/models/contact-status';
+import type { ContactConsentResponse } from '../../api/generated/models/contact-consent-response';
 import type { CreateContactRequest } from '../../api/generated/models/create-contact-request';
+import type { UpdateContactRequest } from '../../api/generated/models/update-contact-request';
 import { ContactImportExportService } from '../../api/generated/services/contact-import-export.service';
 import { ContactsService } from '../../api/generated/services/contacts.service';
 import { TagsService } from '../../api/generated/services/tags.service';
@@ -84,6 +86,48 @@ export class ContactsData {
   /** New contact (FE-CON-3); the response carries the number as the backend shows it. */
   create(body: CreateContactRequest): Observable<ContactResponse> {
     return this.#contacts.createContactApiV1ContactsPost({ body });
+  }
+
+  /** One contact (FE-CON-4); the phone as the backend shows it to this user. */
+  contact(contactId: string): Observable<ContactResponse> {
+    return this.#contacts.getContactApiV1ContactsContactIdGet({ contact_id: contactId });
+  }
+
+  /** Edit (FE-CON-5): name, tags (the whole set) and attributes (the whole set). */
+  update(contactId: string, body: UpdateContactRequest): Observable<ContactResponse> {
+    return this.#contacts.updateContactApiV1ContactsContactIdPatch({ contact_id: contactId, body });
+  }
+
+  /** Archive (FE-CON-7): no messages, read-only; cannot be undone. */
+  archive(contactId: string): Observable<ContactResponse> {
+    return this.#contacts.archiveContactApiV1ContactsContactIdArchivePost({
+      contact_id: contactId,
+    });
+  }
+
+  /** Erase (FE-CON-8, `contacts.export`) with `confirm: true` (AC-FE-CON-7). */
+  erase(contactId: string): Observable<ContactResponse> {
+    return this.#contacts.eraseContactApiV1ContactsContactIdErasePost({
+      contact_id: contactId,
+      body: { confirm: true },
+    });
+  }
+
+  /** Consent per purpose and the latest 50 changes (FE-CON-4). */
+  consent(contactId: string): Observable<ContactConsentResponse> {
+    return this.#contacts.getConsentApiV1ContactsContactIdConsentGet({ contact_id: contactId });
+  }
+
+  /** Consent change for one purpose (FE-CON-6). */
+  setConsent(
+    contactId: string,
+    purpose: ConsentPurpose,
+    state: ConsentState,
+  ): Observable<ContactConsentResponse> {
+    return this.#contacts.putConsentApiV1ContactsContactIdConsentPut({
+      contact_id: contactId,
+      body: { preferences: [{ purpose, state }] },
+    });
   }
 
   /** Every tag name, for the filter and the tag picker. */

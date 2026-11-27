@@ -174,10 +174,20 @@ describe('Contacts (FE-CON-1..3)', () => {
       expect(screen.queryByRole('link', { name: 'New contact' })).toBeNull();
     });
 
-    it('the navigation shows Contacts with contacts.read only', async () => {
+    it('the navigation shows Contacts, and Imports for those who can upload', async () => {
       await open('/contacts');
       const nav = screen.getByRole('navigation', { name: 'Main' });
-      expect(within(nav).getByRole('link', { name: 'Contacts' })).toBeTruthy();
+      expect(within(nav).getAllByRole('link', { name: 'Contacts' }).length).toBeGreaterThan(0);
+      expect(within(nav).getByRole('link', { name: 'Imports' })).toBeTruthy();
+    });
+
+    it('a viewer has Contacts but no Imports or Import CSV', async () => {
+      await open('/contacts', VIEWER_CODES);
+      await table();
+      const nav = screen.getByRole('navigation', { name: 'Main' });
+      expect(within(nav).getAllByRole('link', { name: 'Contacts' }).length).toBeGreaterThan(0);
+      expect(within(nav).queryByRole('link', { name: 'Imports' })).toBeNull();
+      expect(screen.queryByRole('link', { name: 'Import CSV' })).toBeNull();
     });
   });
 

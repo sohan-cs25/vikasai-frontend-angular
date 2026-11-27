@@ -68,7 +68,8 @@ export const PHONE_HELP = 'Enter the number with country code, for example +91â€
         </dl>
         <p class="hint">Consent is unknown until it is set on the contact's page.</p>
         <div class="actions">
-          <button mat-flat-button type="button" (click)="another()">Add another contact</button>
+          <a mat-flat-button [routerLink]="['/contacts', c.id]">Open contact</a>
+          <button mat-stroked-button type="button" (click)="another()">Add another contact</button>
           <a mat-button routerLink="/contacts">Back to contacts</a>
         </div>
       </section>

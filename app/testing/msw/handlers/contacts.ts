@@ -1,5 +1,13 @@
 import { http, HttpResponse, type PathParams } from 'msw';
 
+import type { ContactImportResponse } from '../../../src/app/api/generated/models/contact-import-response';
+import type { ContactImportRowListResponse } from '../../../src/app/api/generated/models/contact-import-row-list-response';
+import type { ContactImportRowResponse } from '../../../src/app/api/generated/models/contact-import-row-response';
+import type { ConsentEventResponse } from '../../../src/app/api/generated/models/consent-event-response';
+import type { ConsentState } from '../../../src/app/api/generated/models/consent-state';
+import type { ContactConsentResponse } from '../../../src/app/api/generated/models/contact-consent-response';
+import type { UpdateConsentRequest } from '../../../src/app/api/generated/models/update-consent-request';
+import type { UpdateContactRequest } from '../../../src/app/api/generated/models/update-contact-request';
 import type { ContactListResponse } from '../../../src/app/api/generated/models/contact-list-response';
 import type { ContactResponse } from '../../../src/app/api/generated/models/contact-response';
 import type { CreateContactRequest } from '../../../src/app/api/generated/models/create-contact-request';
@@ -18,6 +26,7 @@ import { errorResponse } from '../errors';
 interface StoredContact {
   readonly contact: ContactResponse;
   readonly consent: Readonly<Record<string, string>>;
+  readonly history?: readonly ConsentEventResponse[];
 }
 
 export function fakeContact(n: number, overrides: Partial<ContactResponse> = {}): ContactResponse {
@@ -66,6 +75,58 @@ seedContacts();
 
 export function storedContacts(): readonly ContactResponse[] {
   return store.map((s) => s.contact);
+}
+
+/** The consent kept for a contact (FE-CON-6 tests). */
+export function storedConsent(contactId: string): Readonly<Record<string, string>> | undefined {
+  return store.find((s) => s.contact.id === contactId)?.consent;
+}
+
+function find(id: unknown): StoredContact | undefined {
+  return store.find((s) => s.contact.id === id);
+}
+
+function replace(next: StoredContact): StoredContact {
+  store = store.map((s) => (s.contact.id === next.contact.id ? next : s));
+  return next;
+}
+
+const CHANGED_AT = '2026-11-12T09:00:00Z';
+
+function consentResponse(s: StoredContact): ContactConsentResponse {
+  return {
+    contact_id: s.contact.id,
+    preferences: (['marketing', 'utility'] as const).map((purpose) => {
+      const state = (s.consent[purpose] ?? 'unknown') as ConsentState;
+      return {
+        purpose,
+        state,
+        source: state === 'unknown' ? null : 'import',
+        changed_at: state === 'unknown' ? null : CHANGED_AT,
+      };
+    }),
+    history: s.history
+      ? [...s.history]
+      : s.consent['marketing'] && s.consent['marketing'] !== 'unknown'
+        ? [
+            {
+              purpose: 'marketing',
+              from_state: 'unknown',
+              to_state: s.consent['marketing'] as ConsentState,
+              source: 'import',
+              occurred_at: CHANGED_AT,
+              actor_id: null,
+              account_id: null,
+            },
+          ]
+        : [],
+  };
+}
+
+function notActive(s: StoredContact) {
+  return errorResponse(409, 'invalid_state_transition', 'Archived contacts cannot be changed', {
+    details: [{ field: 'status', code: 'current_state', message: s.contact.status }],
+  });
 }
 
 function matches(s: StoredContact, url: URL): boolean {
@@ -134,6 +195,101 @@ export const contactsHandlers = [
       return HttpResponse.json<ContactResponse>(contact, { status: 201 });
     },
   ),
+  http.get<{ id: string }, never, ContactResponse | ErrorEnvelope>(
+    apiPath('/contacts/:id'),
+    ({ params }) => {
+      const s = find(params.id);
+      return s
+        ? HttpResponse.json<ContactResponse>(s.contact)
+        : errorResponse(404, 'not_found', 'Contact not found.');
+    },
+  ),
+  // Edit (FE-CON-5): active contacts only; tags and attributes replace the whole set.
+  http.patch<{ id: string }, UpdateContactRequest, ContactResponse | ErrorEnvelope>(
+    apiPath('/contacts/:id'),
+    async ({ params, request }) => {
+      const s = find(params.id);
+      if (!s) return errorResponse(404, 'not_found', 'Contact not found.');
+      if (s.contact.status !== 'active') return notActive(s);
+      const body = await request.json();
+      const contact: ContactResponse = {
+        ...s.contact,
+        ...(body.display_name !== undefined ? { display_name: body.display_name || null } : {}),
+        ...(body.tags ? { tags: body.tags } : {}),
+        ...(body.attributes ? { attributes: body.attributes } : {}),
+        updated_at: '2026-11-27T09:00:00Z',
+      };
+      return HttpResponse.json<ContactResponse>(replace({ ...s, contact }).contact);
+    },
+  ),
+  http.post<{ id: string }, never, ContactResponse | ErrorEnvelope>(
+    apiPath('/contacts/:id/archive'),
+    ({ params }) => {
+      const s = find(params.id);
+      if (!s) return errorResponse(404, 'not_found', 'Contact not found.');
+      if (s.contact.status !== 'active') return notActive(s);
+      const contact: ContactResponse = { ...s.contact, status: 'archived' };
+      return HttpResponse.json<ContactResponse>(replace({ ...s, contact }).contact);
+    },
+  ),
+  // Erase (FE-CON-8): `confirm: true` required; the record keeps no number or name.
+  http.post<{ id: string }, { confirm?: boolean }, ContactResponse | ErrorEnvelope>(
+    apiPath('/contacts/:id/erase'),
+    async ({ params, request }) => {
+      const s = find(params.id);
+      if (!s) return errorResponse(404, 'not_found', 'Contact not found.');
+      const body = await request.json();
+      if (body.confirm !== true) {
+        return errorResponse(400, 'validation_error', 'confirm must be true.');
+      }
+      const contact: ContactResponse = {
+        ...s.contact,
+        display_name: 'Deleted Contact',
+        phone_e164: null,
+        attributes: {},
+        tags: [],
+        is_erased: true,
+        status: 'archived',
+      };
+      return HttpResponse.json<ContactResponse>(replace({ ...s, contact }).contact);
+    },
+  ),
+  http.get<{ id: string }, never, ContactConsentResponse | ErrorEnvelope>(
+    apiPath('/contacts/:id/consent'),
+    ({ params }) => {
+      const s = find(params.id);
+      return s
+        ? HttpResponse.json<ContactConsentResponse>(consentResponse(s))
+        : errorResponse(404, 'not_found', 'Contact not found.');
+    },
+  ),
+  // Consent (FE-CON-6): each change adds a history entry (manual), newest first.
+  http.put<{ id: string }, UpdateConsentRequest, ContactConsentResponse | ErrorEnvelope>(
+    apiPath('/contacts/:id/consent'),
+    async ({ params, request }) => {
+      const s = find(params.id);
+      if (!s) return errorResponse(404, 'not_found', 'Contact not found.');
+      if (s.contact.status !== 'active') return notActive(s);
+      const body = await request.json();
+      const consent = { ...s.consent };
+      const events: ConsentEventResponse[] = [];
+      for (const p of body.preferences) {
+        events.push({
+          purpose: p.purpose,
+          from_state: (consent[p.purpose] ?? 'unknown') as ConsentState,
+          to_state: p.state,
+          source: 'manual',
+          occurred_at: '2026-11-27T09:00:00Z',
+          actor_id: '00000000-0000-4000-8000-000000000001',
+          account_id: null,
+        });
+        consent[p.purpose] = p.state;
+      }
+      const previous = consentResponse(s).history;
+      const next = replace({ ...s, consent, history: [...events, ...previous].slice(0, 50) });
+      return HttpResponse.json<ContactConsentResponse>(consentResponse(next));
+    },
+  ),
   http.get<PathParams, never, TagListResponse>(apiPath('/tags'), () => {
     const results: TagResponse[] = FAKE_TAGS.map((name, i) => ({
       id: `00000000-0000-4000-8000-0000000000e${i}`,
@@ -147,4 +303,180 @@ export const contactsHandlers = [
       results,
     });
   }),
+];
+
+// ---------------------------------------------------------------------------
+// Imports (FE-CON-9, FE-CON-10): an upload is read at once and then completes on the
+// next read, as the backend's asynchronous processing would.
+// ---------------------------------------------------------------------------
+
+interface StoredImport {
+  item: ContactImportResponse;
+  rows: ContactImportRowResponse[];
+  /** Reads left before the import completes. */
+  readsLeft: number;
+}
+
+let imports: StoredImport[] = [];
+let importKeys = new Map<string, string>();
+const VALID = /^\+\d{8,15}$/;
+
+/** Clears the imports (`testing/setup.ts` calls it with the contacts). */
+export function resetImports(): void {
+  imports = [];
+  importKeys = new Map();
+}
+
+/** Puts an import in the store, as an upload would have (for result-page tests). */
+export function seedImport(
+  rows: ContactImportRowResponse[],
+  {
+    status = 'processing',
+    readsLeft = 1,
+    id = '00000000-0000-4000-8000-0000000001a1',
+  }: {
+    status?: ContactImportResponse['status'];
+    readsLeft?: number;
+    id?: string;
+  } = {},
+): ContactImportResponse {
+  const count = (o: string) => rows.filter((r) => r.outcome === o).length;
+  const done = status === 'completed';
+  const item: ContactImportResponse = {
+    id,
+    file_name: 'members_kutch.csv',
+    file_size: 1024,
+    status,
+    total_rows: rows.length,
+    processed_rows: done ? rows.length : Math.floor(rows.length / 2),
+    counts: done
+      ? {
+          created: count('created'),
+          updated: count('updated'),
+          skipped: count('skipped'),
+          error: count('error'),
+        }
+      : { created: 0, updated: 0, skipped: 0, error: 0 },
+    error_code: null,
+    created_at: '2026-11-17T10:12:00Z',
+    started_at: '2026-11-17T10:12:01Z',
+    finished_at: done ? '2026-11-17T10:12:30Z' : null,
+  };
+  imports = [...imports.filter((i) => i.item.id !== id), { item, rows, readsLeft }];
+  return item;
+}
+
+function readImport(id: unknown): StoredImport | undefined {
+  const stored = imports.find((i) => i.item.id === id);
+  if (!stored || (stored.item.status !== 'processing' && stored.item.status !== 'pending')) {
+    return stored;
+  }
+  if (stored.readsLeft > 0) {
+    stored.readsLeft -= 1;
+    return stored;
+  }
+  const count = (o: string) => stored.rows.filter((r) => r.outcome === o).length;
+  stored.item = {
+    ...stored.item,
+    status: 'completed',
+    processed_rows: stored.rows.length,
+    counts: {
+      created: count('created'),
+      updated: count('updated'),
+      skipped: count('skipped'),
+      error: count('error'),
+    },
+    finished_at: '2026-11-27T09:00:30Z',
+  };
+  return stored;
+}
+
+/** The rows a CSV would give: invalid numbers and repeats are errors, the rest created. */
+function rowsOf(csv: string): ContactImportRowResponse[] {
+  const lines = csv.split(/\r?\n/).filter((l) => l.trim());
+  const seen = new Set<string>();
+  return lines.slice(1).map((line, i) => {
+    const phone = (line.split(',')[0] ?? '').trim();
+    const row_number = i + 2;
+    if (!VALID.test(phone)) {
+      return { row_number, outcome: 'error', error_code: 'invalid_phone', contact_id: null };
+    }
+    if (seen.has(phone)) {
+      return { row_number, outcome: 'error', error_code: 'duplicate_in_file', contact_id: null };
+    }
+    seen.add(phone);
+    return {
+      row_number,
+      outcome: 'created',
+      error_code: null,
+      contact_id: `00000000-0000-4000-8000-0000000c${String(row_number).padStart(4, '0')}`,
+    };
+  });
+}
+
+export const importsHandlers = [
+  http.post<PathParams, never, ContactImportResponse | ErrorEnvelope>(
+    apiPath('/contacts/imports'),
+    async ({ request }) => {
+      const key = request.headers.get('Idempotency-Key');
+      if (!key) return errorResponse(400, 'validation_error', 'Idempotency-Key is required.');
+      const known = importKeys.get(key);
+      if (known) {
+        const stored = imports.find((i) => i.item.id === known)!;
+        return HttpResponse.json<ContactImportResponse>(stored.item, { status: 202 });
+      }
+      const form = await request.formData();
+      const file = form.get('file');
+      const text = file instanceof File ? await file.text() : '';
+      const rows = rowsOf(text);
+      if (!text.trim() || rows.length === 0) {
+        return errorResponse(400, 'validation_error', 'The file is empty.', {
+          details: [{ field: 'file', code: 'empty_file', message: 'The file is empty.' }],
+        });
+      }
+      if (rows.length > 10_000) {
+        return errorResponse(400, 'validation_error', 'Too many rows.', {
+          details: [{ field: 'file', code: 'too_many_rows', message: 'Too many rows.' }],
+        });
+      }
+      const id = `00000000-0000-4000-8000-0000000001b${imports.length}`;
+      const item = seedImport(rows, { id, readsLeft: 1 });
+      const stored = imports.find((i) => i.item.id === id)!;
+      stored.item = {
+        ...item,
+        file_name: file instanceof File ? file.name : 'contacts.csv',
+        file_size: file instanceof File ? file.size : 0,
+      };
+      importKeys.set(key, id);
+      return HttpResponse.json<ContactImportResponse>(stored.item, { status: 202 });
+    },
+  ),
+  http.get<{ id: string }, never, ContactImportResponse | ErrorEnvelope>(
+    apiPath('/contacts/imports/:id'),
+    ({ params }) => {
+      const stored = readImport(params.id);
+      return stored
+        ? HttpResponse.json<ContactImportResponse>(stored.item)
+        : errorResponse(404, 'not_found', 'Import not found.');
+    },
+  ),
+  http.get<{ id: string }, never, ContactImportRowListResponse | ErrorEnvelope>(
+    apiPath('/contacts/imports/:id/rows'),
+    ({ params, request }) => {
+      const stored = imports.find((i) => i.item.id === params.id);
+      if (!stored) return errorResponse(404, 'not_found', 'Import not found.');
+      const url = new URL(request.url);
+      const outcome = url.searchParams.get('outcome');
+      const page = Number(url.searchParams.get('page') ?? 1) || 1;
+      const pageSize = Number(url.searchParams.get('page_size') ?? 50) || 50;
+      const processed = stored.rows.slice(0, stored.item.processed_rows);
+      const rows = processed.filter((r) => !outcome || r.outcome === outcome);
+      return HttpResponse.json<ContactImportRowListResponse>({
+        count: rows.length,
+        page,
+        page_size: pageSize,
+        results: rows.slice((page - 1) * pageSize, page * pageSize),
+      });
+    },
+  ),
 ];
