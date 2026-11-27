@@ -58,6 +58,13 @@ export class ContactSelection {
     return ids.length > 0 && ids.every((id) => selected.has(id));
   }
 
+  /** Drops ids that were dealt with (for example added to an audience). */
+  removeIds(ids: readonly string[]): void {
+    const next = new Set(this.#ids());
+    for (const id of ids) next.delete(id);
+    this.#ids.set(next);
+  }
+
   clear(): void {
     this.#ids.set(new Set());
     this.limited.set(false);

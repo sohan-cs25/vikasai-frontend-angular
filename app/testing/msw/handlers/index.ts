@@ -1,3 +1,4 @@
+import { audiencesHandlers } from './audiences';
 import { campaignsHandlers } from './campaigns';
 import { contactsHandlers, importsHandlers } from './contacts';
 import { deliveriesHandlers } from './deliveries';
@@ -27,5 +28,6 @@ export const handlers = [
   ...executionsHandlers,
   ...templatesHandlers,
   ...contactsHandlers,
+  ...audiencesHandlers,
   ...importsHandlers,
 ];

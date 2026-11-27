@@ -35,6 +35,11 @@ export const routes: Routes = [
         loadChildren: () =>
           import('./features/contacts/contacts.routes').then((m) => m.contactsRoutes),
       }),
+      ...withPermission('audiences.read', {
+        path: 'audiences',
+        loadChildren: () =>
+          import('./features/contacts/audiences.routes').then((m) => m.audiencesRoutes),
+      }),
       ...withPermission('templates.read', {
         path: 'templates',
         loadChildren: () =>

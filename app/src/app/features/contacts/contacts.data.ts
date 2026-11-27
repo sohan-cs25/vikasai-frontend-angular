@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import { Observable, map } from 'rxjs';
+import { Observable, firstValueFrom, map } from 'rxjs';
 
 import type { ConsentPurpose } from '../../api/generated/models/consent-purpose';
 import type { ConsentState } from '../../api/generated/models/consent-state';
@@ -15,6 +15,7 @@ import { ContactImportExportService } from '../../api/generated/services/contact
 import { ContactsService } from '../../api/generated/services/contacts.service';
 import { TagsService } from '../../api/generated/services/tags.service';
 import { MAX_PAGE_SIZE, allPages } from '../../core/all-pages';
+import { asApiError, type ApiError } from '../../core/api-error';
 
 /** URL filter keys of the contacts list (FE-CON-1); `q` is kept out of the URL. */
 export const CONTACT_LIST_FILTERS = ['tag', 'status', 'consent_purpose', 'consent_state'] as const;
@@ -60,6 +61,40 @@ export function contactFilters(params: Readonly<Record<string, string | number>>
 export function exportFileName(now = new Date()): string {
   const pad = (n: number) => String(n).padStart(2, '0');
   return `contacts-${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}.csv`;
+}
+
+/** FE-CON-16: the members request takes at most 1,000 contact ids. */
+export const MEMBERS_BATCH = 1000;
+
+/** What `addMembersInBatches` did: the ids it sent, and the error it stopped at. */
+export interface BatchOutcome {
+  readonly sent: readonly string[];
+  readonly error: ApiError | null;
+}
+
+/**
+ * Adds contacts to a static audience in batches of 1,000, one after another (FE-CON-16,
+ * AC-FE-CON-5). `progress` gets the number sent so far. On an error it stops and says
+ * which ids went through, so the rest can stay selected and be sent again (members already
+ * in the audience are skipped by the backend).
+ */
+export async function addMembersInBatches(
+  add: (ids: readonly string[]) => Observable<unknown>,
+  ids: readonly string[],
+  progress: (sent: number) => void = () => undefined,
+): Promise<BatchOutcome> {
+  const sent: string[] = [];
+  for (let i = 0; i < ids.length; i += MEMBERS_BATCH) {
+    const batch = ids.slice(i, i + MEMBERS_BATCH);
+    try {
+      await firstValueFrom(add(batch));
+    } catch (error) {
+      return { sent, error: asApiError(error) };
+    }
+    sent.push(...batch);
+    progress(sent.length);
+  }
+  return { sent, error: null };
 }
 
 /** Data access for the contact screens, through the generated client only. */

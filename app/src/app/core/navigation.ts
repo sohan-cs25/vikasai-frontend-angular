@@ -49,6 +49,7 @@ export const APP_NAVIGATION: readonly NavSection[] = [
           { label: 'Tags', link: '/contacts/tags', permission: 'contacts.read' },
         ],
       },
+      { label: 'Audiences', link: '/audiences', permission: 'audiences.read' },
       { label: 'Templates', link: '/templates', permission: 'templates.read' },
     ],
   },

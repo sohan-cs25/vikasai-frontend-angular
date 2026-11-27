@@ -11,12 +11,14 @@ import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
+import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { RouterLink } from '@angular/router';
 import {
   catchError,
+  firstValueFrom,
   debounceTime,
   distinctUntilChanged,
   map,
@@ -29,6 +31,7 @@ import type { ContactListResponse } from '../../api/generated/models/contact-lis
 import type { ContactResponse } from '../../api/generated/models/contact-response';
 import { asApiError, type ApiError } from '../../core/api-error';
 import { CanDirective } from '../../core/can.directive';
+import { messageFor } from '../../core/error-messages';
 import { formatCount } from '../../core/formatters';
 import { labelFor } from '../../core/labels';
 import { ListQuery } from '../../core/list-query';
@@ -38,6 +41,11 @@ import { DialogsService } from '../../ui/dialogs/dialogs.service';
 import { FilterBarComponent } from '../../ui/filter-bar.component';
 import { PhoneComponent } from '../../ui/phone.component';
 import { ScreenStateComponent, type ScreenStatus } from '../../ui/screen-state.component';
+import {
+  AddToAudienceDialogComponent,
+  type AddToAudienceData,
+  type AddToAudienceResult,
+} from './add-to-audience.dialog';
 import { ContactSelection, SELECTION_MAX } from './contact-selection.service';
 import {
   CONSENT_PURPOSES,
@@ -101,6 +109,9 @@ type ListState =
     @if (exportError(); as text) {
       <p class="problem" role="alert">{{ text }}</p>
     }
+    @if (addResult(); as r) {
+      <p [class.problem]="r.failed" role="status">{{ r.text }}</p>
+    }
 
     <app-filter-bar label="Filter contacts" [active]="filtered()" (clear)="clearFilters()">
       <mat-form-field appearance="outline" subscriptSizing="dynamic" class="search">
@@ -159,6 +170,9 @@ type ListState =
         >
         <span role="status">{{ selectedText() }}</span>
         @if (selection.size() > 0) {
+          <button mat-stroked-button type="button" (click)="addToAudience()">
+            Add to static audience…
+          </button>
           <button mat-button type="button" (click)="selection.clear()">Clear selection</button>
         }
         @if (selection.limited()) {
@@ -239,6 +253,7 @@ type ListState =
 export class ContactsListComponent {
   readonly #data = inject(ContactsData);
   readonly #dialogs = inject(DialogsService);
+  readonly #matDialog = inject(MatDialog);
   readonly #permissions = inject(PermissionService);
   readonly #destroyRef = inject(DestroyRef);
   readonly selection = inject(ContactSelection);
@@ -269,6 +284,7 @@ export class ContactsListComponent {
   ]);
 
   readonly tags = signal<readonly string[]>([]);
+  readonly addResult = signal<{ text: string; failed: boolean } | null>(null);
   readonly exporting = signal(false);
   readonly exportError = signal<string | null>(null);
   readonly #reload = signal(0);
@@ -367,6 +383,36 @@ export class ContactsListComponent {
     } finally {
       this.exporting.set(false);
     }
+  }
+
+  /**
+   * FE-CON-16, AC-FE-CON-5: the selection goes to a static audience in batches of 1,000.
+   * What went through leaves the selection; after an error the rest stays selected so
+   * "Add to static audience…" can be pressed again.
+   */
+  async addToAudience(): Promise<void> {
+    const ids = [...this.selection.ids()];
+    if (ids.length === 0) return;
+    this.addResult.set(null);
+    const ref = this.#matDialog.open<
+      AddToAudienceDialogComponent,
+      AddToAudienceData,
+      AddToAudienceResult
+    >(AddToAudienceDialogComponent, { data: { ids }, width: '480px' });
+    const outcome = await firstValueFrom(ref.afterClosed());
+    if (!outcome) return;
+    this.selection.removeIds(outcome.sent);
+    const sent = formatCount(outcome.sent.length);
+    const name = outcome.audience.name;
+    if (!outcome.error) {
+      this.addResult.set({ text: `Added ${sent} contacts to "${name}".`, failed: false });
+      return;
+    }
+    const left = formatCount(ids.length - outcome.sent.length);
+    this.addResult.set({
+      text: `Added ${sent} of ${formatCount(ids.length)} to "${name}". ${messageFor(outcome.error, { item: 'audience' })} The other ${left} are still selected: press "Add to static audience…" to try again.`,
+      failed: true,
+    });
   }
 
   /** The URL holds the filters (FE-FND-11); the search stays in memory only. */

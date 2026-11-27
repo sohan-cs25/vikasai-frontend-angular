@@ -121,6 +121,8 @@ test('template editor: create with a variable, then edit an approved template', 
     .getByRole('link', { name: 'Templates' })
     .click();
   await page.getByRole('link', { name: 'New template' }).click();
+  // The list has an "Account" filter too: wait for the editor before using its picker.
+  await expect(page.getByRole('heading', { level: 1, name: 'New template' })).toBeVisible();
   await page.getByRole('combobox', { name: 'Account' }).click();
   await page.getByRole('option', { name: 'Test account 01' }).click();
   await page.getByRole('textbox', { name: 'Name' }).fill('test_template_e2e');
@@ -182,6 +184,8 @@ test('template editor: an image header needs one https link, sent in header_hand
     .getByRole('link', { name: 'Templates' })
     .click();
   await page.getByRole('link', { name: 'New template' }).click();
+  // The list has an "Account" filter too: wait for the editor before using its picker.
+  await expect(page.getByRole('heading', { level: 1, name: 'New template' })).toBeVisible();
   await page.getByRole('combobox', { name: 'Account' }).click();
   await page.getByRole('option', { name: 'Test account 01' }).click();
   await page.getByRole('textbox', { name: 'Name' }).fill('test_template_image_e2e');

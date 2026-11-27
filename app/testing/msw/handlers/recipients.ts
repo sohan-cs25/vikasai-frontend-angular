@@ -1,9 +1,7 @@
-import { http, HttpResponse, type PathParams } from 'msw';
+import { http, HttpResponse } from 'msw';
 
 import type { AddFromAudienceRequest } from '../../../src/app/api/generated/models/add-from-audience-request';
 import type { AddRecipientsRequest } from '../../../src/app/api/generated/models/add-recipients-request';
-import type { AudienceCountResponse } from '../../../src/app/api/generated/models/audience-count-response';
-import type { AudienceListResponse } from '../../../src/app/api/generated/models/audience-list-response';
 import type { ErrorEnvelope } from '../../../src/app/api/generated/models/error-envelope';
 import type { RecipientListResponse } from '../../../src/app/api/generated/models/recipient-list-response';
 import type { RecipientResponse } from '../../../src/app/api/generated/models/recipient-response';
@@ -288,20 +286,5 @@ export const recipientsHandlers = [
       list.splice(index, 1);
       return new HttpResponse(null, { status: 204 });
     },
-  ),
-  http.get<PathParams, never, AudienceListResponse>(apiPath('/audiences'), ({ request }) => {
-    const url = new URL(request.url);
-    const audiences = fakeAudiences();
-    return HttpResponse.json<AudienceListResponse>({
-      count: audiences.length,
-      page: Number(url.searchParams.get('page') ?? 1) || 1,
-      page_size: Number(url.searchParams.get('page_size') ?? 50) || 50,
-      results: audiences,
-    });
-  }),
-  http.get<Id, never, AudienceCountResponse>(apiPath('/audiences/:id/count'), ({ params }) =>
-    HttpResponse.json<AudienceCountResponse>({
-      count: params.id === FAKE_AUDIENCE_ID ? 1020 : 3,
-    }),
   ),
 ];
