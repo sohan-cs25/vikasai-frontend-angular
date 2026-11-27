@@ -8,6 +8,8 @@ import type { ContactResponse } from '../../api/generated/models/contact-respons
 import type { ContactStatus } from '../../api/generated/models/contact-status';
 import type { ContactConsentResponse } from '../../api/generated/models/contact-consent-response';
 import type { CreateContactRequest } from '../../api/generated/models/create-contact-request';
+import type { TagListResponse } from '../../api/generated/models/tag-list-response';
+import type { TagResponse } from '../../api/generated/models/tag-response';
 import type { UpdateContactRequest } from '../../api/generated/models/update-contact-request';
 import { ContactImportExportService } from '../../api/generated/services/contact-import-export.service';
 import { ContactsService } from '../../api/generated/services/contacts.service';
@@ -128,6 +130,31 @@ export class ContactsData {
       contact_id: contactId,
       body: { preferences: [{ purpose, state }] },
     });
+  }
+
+  /** One page of tags (FE-CON-12). */
+  tagPage(page: number, pageSize: number): Observable<TagListResponse> {
+    return this.#tags.listTagsApiV1TagsGet({ page, page_size: pageSize });
+  }
+
+  createTag(name: string): Observable<TagResponse> {
+    return this.#tags.createTagApiV1TagsPost({ body: { name } });
+  }
+
+  renameTag(tagId: string, name: string): Observable<TagResponse> {
+    return this.#tags.renameTagApiV1TagsTagIdPatch({ tag_id: tagId, body: { name } });
+  }
+
+  /** Delete (FE-CON-12): the backend removes the tag from every contact. */
+  deleteTag(tagId: string): Observable<void> {
+    return this.#tags.deleteTagApiV1TagsTagIdDelete({ tag_id: tagId }).pipe(map(() => undefined));
+  }
+
+  /** How many contacts (active or archived) have the tag, for the delete message. */
+  countWithTag(name: string): Observable<number> {
+    return this.#contacts
+      .listContactsApiV1ContactsGet({ tag: name, status: null, page: 1, page_size: 1 })
+      .pipe(map((list) => list.count));
   }
 
   /** Every tag name, for the filter and the tag picker. */

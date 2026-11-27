@@ -20,6 +20,7 @@ export async function preloadPages(): Promise<void> {
     import('../src/app/features/contacts/contact-page.component'),
     import('../src/app/features/contacts/import.component'),
     import('../src/app/features/contacts/import-result.component'),
+    import('../src/app/features/contacts/tags-page.component'),
     import('../src/app/features/templates/templates-list.component'),
     import('../src/app/features/templates/template-page.component'),
     import('../src/app/features/templates/template-editor.component'),

@@ -42,10 +42,11 @@ export const APP_NAVIGATION: readonly NavSection[] = [
         label: 'Contacts',
         link: '/contacts',
         permission: 'contacts.read',
-        // Imports is for uploading until past imports (T-406) open it to readers; Tags: T-405.
+        // Imports is for uploading until past imports (T-406) open it to readers.
         children: [
           { label: 'Contacts', link: '/contacts', permission: 'contacts.read' },
           { label: 'Imports', link: '/contacts/imports', permission: 'contacts.write' },
+          { label: 'Tags', link: '/contacts/tags', permission: 'contacts.read' },
         ],
       },
       { label: 'Templates', link: '/templates', permission: 'templates.read' },

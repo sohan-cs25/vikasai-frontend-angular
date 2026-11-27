@@ -6,6 +6,8 @@ import type { ContactImportRowResponse } from '../../../src/app/api/generated/mo
 import type { ConsentEventResponse } from '../../../src/app/api/generated/models/consent-event-response';
 import type { ConsentState } from '../../../src/app/api/generated/models/consent-state';
 import type { ContactConsentResponse } from '../../../src/app/api/generated/models/contact-consent-response';
+import type { CreateTagRequest } from '../../../src/app/api/generated/models/create-tag-request';
+import type { UpdateTagRequest } from '../../../src/app/api/generated/models/update-tag-request';
 import type { UpdateConsentRequest } from '../../../src/app/api/generated/models/update-consent-request';
 import type { UpdateContactRequest } from '../../../src/app/api/generated/models/update-contact-request';
 import type { ContactListResponse } from '../../../src/app/api/generated/models/contact-list-response';
@@ -57,6 +59,33 @@ export function defaultContacts(): ContactResponse[] {
 
 export const FAKE_TAGS: readonly string[] = ['farmer', 'shg', 'vendor'];
 
+function defaultTags(): TagResponse[] {
+  return FAKE_TAGS.map((name, i) => ({
+    id: `00000000-0000-4000-8000-0000000000e${i}`,
+    name,
+    created_at: '2026-11-01T09:00:00Z',
+  }));
+}
+
+let tags: TagResponse[] = defaultTags();
+
+/** The mocked tags (FE-CON-12 tests). */
+export function storedTags(): readonly TagResponse[] {
+  return tags;
+}
+
+function tagNameProblem(name: string, exceptId?: string) {
+  if (!name || name.length > 64) {
+    return errorResponse(400, 'validation_error', 'The request is not valid.', {
+      details: [{ field: 'name', code: 'invalid_value', message: 'Names are 1-64 characters.' }],
+    });
+  }
+  if (tags.some((t) => t.id !== exceptId && t.name.toLowerCase() === name.toLowerCase())) {
+    return errorResponse(409, 'already_exists', 'A tag with this name already exists.');
+  }
+  return null;
+}
+
 let store: StoredContact[] = [];
 /** Full numbers typed into create, to answer `already_exists` (never returned). */
 let createdPhones = new Set<string>();
@@ -65,6 +94,7 @@ export function seedContacts(
   contacts: ContactResponse[] = defaultContacts(),
   consent: Readonly<Record<string, Readonly<Record<string, string>>>> = {},
 ): void {
+  tags = defaultTags();
   store = contacts.map((contact) => ({
     contact,
     consent: consent[contact.id] ?? { marketing: 'opted_in', utility: 'unknown' },
@@ -290,18 +320,60 @@ export const contactsHandlers = [
       return HttpResponse.json<ContactConsentResponse>(consentResponse(next));
     },
   ),
-  http.get<PathParams, never, TagListResponse>(apiPath('/tags'), () => {
-    const results: TagResponse[] = FAKE_TAGS.map((name, i) => ({
-      id: `00000000-0000-4000-8000-0000000000e${i}`,
-      name,
-      created_at: '2026-11-01T09:00:00Z',
-    }));
+  http.get<PathParams, never, TagListResponse>(apiPath('/tags'), ({ request }) => {
+    const url = new URL(request.url);
+    const page = Number(url.searchParams.get('page') ?? 1) || 1;
+    const pageSize = Number(url.searchParams.get('page_size') ?? 50) || 50;
     return HttpResponse.json<TagListResponse>({
-      count: results.length,
-      page: 1,
-      page_size: 100,
-      results,
+      count: tags.length,
+      page,
+      page_size: pageSize,
+      results: tags.slice((page - 1) * pageSize, page * pageSize),
     });
+  }),
+  // Tags (FE-CON-12): names 1–64 characters, unique ignoring case.
+  http.post<PathParams, CreateTagRequest, TagResponse | ErrorEnvelope>(
+    apiPath('/tags'),
+    async ({ request }) => {
+      const name = (await request.json()).name.trim();
+      const problem = tagNameProblem(name);
+      if (problem) return problem;
+      const tag: TagResponse = {
+        id: `00000000-0000-4000-8000-0000000000e${tags.length + 10}`,
+        name,
+        created_at: '2026-11-27T09:00:00Z',
+      };
+      tags = [...tags, tag];
+      return HttpResponse.json<TagResponse>(tag, { status: 201 });
+    },
+  ),
+  http.patch<{ id: string }, UpdateTagRequest, TagResponse | ErrorEnvelope>(
+    apiPath('/tags/:id'),
+    async ({ params, request }) => {
+      const tag = tags.find((t) => t.id === params.id);
+      if (!tag) return errorResponse(404, 'not_found', 'Tag not found.');
+      const name = (await request.json()).name.trim();
+      const problem = tagNameProblem(name, tag.id);
+      if (problem) return problem;
+      const renamed = { ...tag, name };
+      tags = tags.map((t) => (t.id === tag.id ? renamed : t));
+      store = store.map((s) => ({
+        ...s,
+        contact: { ...s.contact, tags: s.contact.tags.map((n) => (n === tag.name ? name : n)) },
+      }));
+      return HttpResponse.json<TagResponse>(renamed);
+    },
+  ),
+  // Delete: removes the tag from all contacts.
+  http.delete<{ id: string }>(apiPath('/tags/:id'), ({ params }) => {
+    const tag = tags.find((t) => t.id === params.id);
+    if (!tag) return errorResponse(404, 'not_found', 'Tag not found.');
+    tags = tags.filter((t) => t.id !== tag.id);
+    store = store.map((s) => ({
+      ...s,
+      contact: { ...s.contact, tags: s.contact.tags.filter((n) => n !== tag.name) },
+    }));
+    return new HttpResponse(null, { status: 204 });
   }),
 ];
 

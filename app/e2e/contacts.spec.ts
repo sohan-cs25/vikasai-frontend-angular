@@ -158,3 +158,41 @@ test('import: upload a CSV with a key, then the result polls until completed', a
   expect(problems).toEqual([]);
   await expectNoSensitiveData();
 });
+
+// covers: FE-CON-12 (the duplicate-name message is covered by tags.spec.ts: a 409 is
+// logged by Chromium as a console error)
+test('tags: create, rename, delete with the contact count', async ({ page }) => {
+  const problems = collectConsoleProblems(page);
+  const expectNoSensitiveData = trackPrivacy(page);
+  await page.goto('/sign-in');
+  await page.getByLabel('Email').fill(EMAIL);
+  await page.getByLabel('Password').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page).toHaveURL(/\/campaigns$/);
+
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Tags' }).click();
+  const table = page.getByRole('table', { name: 'Tags' });
+  await expect(table).toContainText('farmer');
+
+  await page.getByRole('button', { name: 'New tag' }).click();
+  let dialog = page.getByRole('dialog');
+  await dialog.getByRole('textbox', { name: 'Tag name' }).fill('weaver');
+  await dialog.getByRole('button', { name: 'Create tag' }).click();
+  await expect(table).toContainText('weaver');
+
+  await page.getByRole('button', { name: 'Rename weaver' }).click();
+  dialog = page.getByRole('dialog');
+  await dialog.getByRole('textbox', { name: 'Tag name' }).fill('handloom weaver');
+  await dialog.getByRole('button', { name: 'Rename' }).click();
+  await expect(table).toContainText('handloom weaver');
+
+  await page.getByRole('button', { name: 'Delete farmer' }).click();
+  dialog = page.getByRole('dialog', { name: 'Delete the tag "farmer"?' });
+  await expect(dialog).toContainText('Removes the tag "farmer" from 2 contacts.');
+  await dialog.getByRole('button', { name: 'Delete tag' }).click();
+  await expect(page.getByText('Tag "farmer" deleted.')).toBeVisible();
+  await expect(table).not.toContainText('farmer');
+
+  expect(problems).toEqual([]);
+  await expectNoSensitiveData();
+});
