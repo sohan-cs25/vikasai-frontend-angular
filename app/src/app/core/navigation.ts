@@ -38,6 +38,8 @@ export const APP_NAVIGATION: readonly NavSection[] = [
           },
         ],
       },
+      // Imports and Tags join as children with T-403 and T-405.
+      { label: 'Contacts', link: '/contacts', permission: 'contacts.read' },
       { label: 'Templates', link: '/templates', permission: 'templates.read' },
     ],
   },

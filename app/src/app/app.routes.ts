@@ -30,6 +30,11 @@ export const routes: Routes = [
             (m) => m.notificationsRoutes,
           ),
       }),
+      ...withPermission('contacts.read', {
+        path: 'contacts',
+        loadChildren: () =>
+          import('./features/contacts/contacts.routes').then((m) => m.contactsRoutes),
+      }),
       ...withPermission('templates.read', {
         path: 'templates',
         loadChildren: () =>

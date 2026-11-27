@@ -1,9 +1,15 @@
 import { campaignsHandlers } from './campaigns';
+import { contactsHandlers } from './contacts';
 import { deliveriesHandlers } from './deliveries';
 import { executionsHandlers } from './executions';
 import { foundationHandlers } from './foundation';
 import { launchHandlers } from './launch';
-import { contactKeysHandlers, notificationsHandlers, usersHandlers } from './notifications';
+import {
+  contactKeysHandlers,
+  notificationsHandlers,
+  ruleToolsHandlers,
+  usersHandlers,
+} from './notifications';
 import { recipientsHandlers } from './recipients';
 import { templatesHandlers } from './templates';
 
@@ -17,6 +23,8 @@ export const handlers = [
   ...notificationsHandlers,
   ...contactKeysHandlers,
   ...usersHandlers,
+  ...ruleToolsHandlers,
   ...executionsHandlers,
   ...templatesHandlers,
+  ...contactsHandlers,
 ];

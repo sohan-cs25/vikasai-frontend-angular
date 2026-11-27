@@ -9,7 +9,15 @@ import type { ExecutionRetryResponse } from '../../api/generated/models/executio
 import type { ExecutionStatus } from '../../api/generated/models/execution-status';
 import type { CreateRuleRequest } from '../../api/generated/models/create-rule-request';
 import type { RuleListResponse } from '../../api/generated/models/rule-list-response';
+import type { ContactResponse } from '../../api/generated/models/contact-response';
+import type { OccurrenceListResponse } from '../../api/generated/models/occurrence-list-response';
+import type { OccurrenceStatus } from '../../api/generated/models/occurrence-status';
+import type { RulePreviewRequest } from '../../api/generated/models/rule-preview-request';
+import type { RulePreviewResponse } from '../../api/generated/models/rule-preview-response';
 import type { RuleResponse } from '../../api/generated/models/rule-response';
+import type { TestSendRequest } from '../../api/generated/models/test-send-request';
+import type { TestSendResponse } from '../../api/generated/models/test-send-response';
+import { ContactsService } from '../../api/generated/services/contacts.service';
 import type { RuleVersionResponse } from '../../api/generated/models/rule-version-response';
 import type { UpdateRuleRequest } from '../../api/generated/models/update-rule-request';
 import type { TriggerType } from '../../api/generated/models/trigger-type';
@@ -59,6 +67,11 @@ export function isExecutionLive(status: ExecutionStatus): boolean {
   return status === 'evaluating' || status === 'queued';
 }
 
+/** Test send (FE-NTF-11): one key per rule, reused for the same number and sample. */
+export function testSendAction(ruleId: string): string {
+  return `rule-test-send:${ruleId}`;
+}
+
 export function executionRetryAction(executionId: string): string {
   return `execution-retry:${executionId}`;
 }
@@ -71,6 +84,7 @@ export class NotificationsData {
   readonly #deliveries = inject(CampaignsService);
   readonly #idempotency = inject(IdempotencyService);
   readonly #templates = inject(TemplatesService);
+  readonly #contacts = inject(ContactsService);
 
   /** The chosen template, for its placeholders (`current_version.parameter_spec`, FE-NTF-4). */
   template(templateId: string): Observable<TemplateResponse> {
@@ -121,6 +135,53 @@ export class NotificationsData {
   /** Switch off (FE-NTF-9); runs already started finish. */
   disable(ruleId: string): Observable<RuleResponse> {
     return this.#rules.disableRuleApiV1NotificationRulesRuleIdDisablePost({ rule_id: ruleId });
+  }
+
+  /** Preview (FE-NTF-10) of the saved current version; no side effects. */
+  preview(ruleId: string, body: RulePreviewRequest): Observable<RulePreviewResponse> {
+    return this.#rules.previewRuleApiV1NotificationRulesRuleIdPreviewPost({
+      rule_id: ruleId,
+      body,
+    });
+  }
+
+  /**
+   * Test send (FE-NTF-11) with an idempotency key: the same number and sample after an
+   * unknown outcome reuse the key (AC-FE-NTF-9). The fingerprint is a hash; the number is
+   * never kept.
+   */
+  testSend(ruleId: string, body: TestSendRequest): Observable<TestSendResponse> {
+    return this.#idempotency.run(
+      testSendAction(ruleId),
+      testSendFingerprint(ruleId, body),
+      ({ key, context }) =>
+        this.#rules.testSendRuleApiV1NotificationRulesRuleIdTestSendPost(
+          { rule_id: ruleId, 'Idempotency-Key': key, body },
+          context,
+        ),
+    );
+  }
+
+  /** Upcoming runs (FE-NTF-12), one page, optionally of one status. */
+  occurrences(
+    ruleId: string,
+    page: number,
+    pageSize: number,
+    status: OccurrenceStatus | null,
+  ): Observable<OccurrenceListResponse> {
+    return this.#rules.listOccurrencesApiV1NotificationRulesRuleIdOccurrencesGet({
+      rule_id: ruleId,
+      page,
+      page_size: pageSize,
+      status,
+    });
+  }
+
+  /** Contacts for the preview and test-send pickers (needs `contacts.read`). */
+  searchContacts(q: string): Observable<ContactResponse[]> {
+    return this.#contacts
+      .listContactsApiV1ContactsGet({ q: q.trim() || null, page: 1, page_size: 10 })
+      .pipe(map((list) => list.results));
   }
 
   /** Every rule, for the executions list's Rule filter. */
@@ -194,4 +255,14 @@ export class NotificationsData {
       .countAudienceApiV1AudiencesAudienceIdCountGet({ audience_id: audienceId })
       .pipe(map((response) => response.count));
   }
+}
+
+/** What makes two test sends "the same" (AC-FE-NTF-9): the number, sample and contact. */
+export function testSendFingerprint(ruleId: string, body: TestSendRequest): string {
+  return fingerprintOf({
+    ruleId,
+    destination: body.destination,
+    payload: body.payload ?? null,
+    contactId: body.contact_id ?? null,
+  });
 }

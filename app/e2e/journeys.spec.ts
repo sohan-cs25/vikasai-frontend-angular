@@ -75,6 +75,10 @@ test('journey 1: create a draft, add recipients from an audience, review, start'
 
   // Review, then start with the invalid recipient acknowledged.
   await page.getByRole('tab', { name: 'Review' }).click();
+  // FE-CMP-12: sample messages in the WhatsApp-style preview, each with its masked phone.
+  const sample = page.getByRole('figure', { name: 'Sample message 1' });
+  await expect(sample).toContainText('SEWA');
+  await expect(sample.getByRole('button', { name: 'Show preview' })).toBeVisible();
   await expect(
     page.getByRole('heading', { level: 2, name: 'Will send to 3 members' }),
   ).toBeVisible();

@@ -8,6 +8,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
+import { MatDialog } from '@angular/material/dialog';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { catchError, firstValueFrom, map, of, startWith, switchMap } from 'rxjs';
 
@@ -25,6 +26,9 @@ import { NotificationsData } from './notifications.data';
 import { RuleFormComponent } from './rule-form.component';
 import { VersionViewComponent } from './version-view.component';
 import { VersionsPanelComponent } from './versions-panel.component';
+import { OccurrencesListComponent } from './occurrences-list.component';
+import { PreviewPanelComponent, SAVE_FIRST } from './preview-panel.component';
+import { TestSendDialogComponent, type TestSendDialogData } from './test-send.dialog';
 
 /** FE-NTF-9: what Disable means. */
 export const DISABLE_EXPLAINED = 'Runs already started will finish. No new runs start.';
@@ -49,6 +53,8 @@ type PageState =
     ScreenStateComponent,
     VersionViewComponent,
     VersionsPanelComponent,
+    PreviewPanelComponent,
+    OccurrencesListComponent,
   ],
   template: `
     <a class="back" routerLink="/notifications/rules"
@@ -120,6 +126,26 @@ type PageState =
             }
           </div>
           <aside>
+            @if (canManage()) {
+              <app-preview-panel [rule]="r" [saveFirst]="unsaved()" />
+              <section class="test-send" aria-labelledby="test-send-heading">
+                <h2 id="test-send-heading">Test send</h2>
+                @if (unsaved()) {
+                  <p class="hint" role="note">ⓘ {{ saveFirst }}</p>
+                }
+                <button
+                  mat-stroked-button
+                  type="button"
+                  [disabled]="unsaved()"
+                  (click)="openTestSend(r)"
+                >
+                  Test send…
+                </button>
+              </section>
+            }
+            @if (r.trigger_type === 'schedule') {
+              <app-occurrences-list [ruleId]="r.id" />
+            }
             <app-versions-panel
               [ruleId]="r.id"
               [currentId]="r.current_version.id"
@@ -163,7 +189,15 @@ type PageState =
       min-width: 0;
     }
     aside {
-      flex: 0 1 320px;
+      flex: 0 1 360px;
+      display: flex;
+      flex-direction: column;
+      gap: var(--app-space-4);
+      min-width: 0;
+    }
+    .test-send h2 {
+      font-size: 1rem;
+      margin: 0 0 var(--app-space-2);
     }
   `,
 })
@@ -171,6 +205,7 @@ export class RulePageComponent implements HasUnsavedChanges {
   readonly #data = inject(NotificationsData);
   readonly #route = inject(ActivatedRoute);
   readonly #dialogs = inject(DialogsService);
+  readonly #matDialog = inject(MatDialog);
   readonly #permissions = inject(PermissionService);
   readonly #setHeading = inject(PageHeadingService).use();
 
@@ -199,6 +234,10 @@ export class RulePageComponent implements HasUnsavedChanges {
   readonly canManage = computed(() => this.#permissions.can('notifications.manage'));
   /** Both kinds of rule are edited here (FE-NTF-7; event rules since T-302). */
   readonly editable = computed(() => this.canManage());
+
+  readonly saveFirst = SAVE_FIRST;
+  /** AC-FE-NTF-10: Preview and Test send wait while the form has unsaved changes. */
+  readonly unsaved = computed(() => this.form()?.dirty() ?? false);
 
   readonly viewing = signal<RuleVersionResponse | null>(null);
   readonly busy = signal(false);
@@ -247,6 +286,15 @@ export class RulePageComponent implements HasUnsavedChanges {
   show(version: RuleVersionResponse, rule: RuleResponse): void {
     // The current version of an editable rule is the form itself.
     this.viewing.set(this.editable() && version.id === rule.current_version.id ? null : version);
+  }
+
+  /** FE-NTF-11: Test send in a dialog; it works on switched-off rules too. */
+  openTestSend(rule: RuleResponse): void {
+    if (this.unsaved()) return;
+    this.#matDialog.open<TestSendDialogComponent, TestSendDialogData>(TestSendDialogComponent, {
+      data: { rule },
+      width: '520px',
+    });
   }
 
   onSaved(rule: RuleResponse): void {

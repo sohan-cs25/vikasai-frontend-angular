@@ -88,6 +88,20 @@ const LABELS = {
     missed: { label: 'Missed', tone: 'warning' },
     skipped: { label: 'Skipped', tone: 'neutral' },
   },
+  // 04-contacts-and-audiences FE-CON-1
+  contact_status: {
+    active: { label: 'Active', tone: 'success' },
+    archived: { label: 'Archived', tone: 'neutral' },
+  },
+  consent_purpose: {
+    marketing: { label: 'Marketing', tone: 'neutral' },
+    utility: { label: 'Utility', tone: 'neutral' },
+  },
+  consent_state: {
+    opted_in: { label: 'Opted in', tone: 'success' },
+    opted_out: { label: 'Opted out', tone: 'warning' },
+    unknown: { label: 'Unknown', tone: 'neutral' },
+  },
   // 07-weather "Words used on screen"
   weather_hazard: {
     heatwave: { label: 'Heatwave' },

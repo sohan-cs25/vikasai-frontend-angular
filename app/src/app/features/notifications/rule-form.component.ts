@@ -797,6 +797,11 @@ export class RuleFormComponent {
     this.#audiencesReload.update((n) => n + 1);
   }
 
+  /** Unsaved changes, as a signal (FE-NTF-10: preview and test use the saved version). */
+  readonly dirty = toSignal(this.form.events.pipe(map(() => this.form.dirty)), {
+    initialValue: false,
+  });
+
   /** For the page's leave guard (FE-NTF-7). */
   hasUnsavedChanges(): boolean {
     return this.form.dirty;

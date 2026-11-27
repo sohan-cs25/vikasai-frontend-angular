@@ -15,13 +15,12 @@ import { refreshSucceeds } from '../../../../testing/msw/handlers/foundation';
 import { overridePreview } from '../../../../testing/msw/handlers/launch';
 import { seedRecipients } from '../../../../testing/msw/handlers/recipients';
 import { server } from '../../../../testing/msw/node';
-import { requestsTo } from '../../../../testing/msw/requests';
+import { requests, requestsTo } from '../../../../testing/msw/requests';
 import { preloadPages } from '../../../../testing/preload';
 import { renderWithApp } from '../../../../testing/render';
 import { AppComponent } from '../../app.component';
 import { routes } from '../../app.routes';
 import { MAY_HAVE_GONE_THROUGH } from '../../core/idempotency.service';
-import { SAMPLES_WAIT_FOR_B6 } from './review-tab.component';
 import { ACKNOWLEDGE_INVALID } from './start.dialog';
 
 const PAGE = `/campaigns/${FAKE_PAGE_CAMPAIGN_ID}`;
@@ -112,8 +111,58 @@ describe('Review, start and schedule (FE-CMP-11, FE-CMP-12, FE-CMP-4)', () => {
       expect(review.textContent).toContain('test_template_01 · Marketing · Gujarati');
       expect(review.textContent).toContain('Not scheduled');
       expect(within(review).getByRole('heading', { name: 'Sample messages (3)' })).toBeTruthy();
-      expect(review.textContent).toContain(SAMPLES_WAIT_FOR_B6);
       expect(review.textContent).toContain('+1••••••0000');
+      expect(within(review).getAllByRole('figure')).toHaveLength(3);
+    });
+
+    // covers: FE-CMP-12 (samples in the WhatsApp-style preview, B-6), FE-TPL-12, AC-FE-TPL-5
+    it('shows each sample as a message with its masked phone; media only on Show preview', async () => {
+      await openDraft(valid(6), { url: `${PAGE}?tab=review` });
+      const review = await vi.waitFor(() => {
+        const found = document.querySelector('app-review-tab') as HTMLElement | null;
+        if (!found?.querySelector('figure')) throw new Error('no samples yet');
+        return found;
+      });
+      const bubbles = within(review).getAllByRole('figure');
+      expect(bubbles).toHaveLength(5); // at most 5 samples
+      const first = within(review).getByRole('figure', { name: 'Sample message 1' });
+      expect(first.textContent).toContain('SEWA');
+      expect(within(first).getByText(/More/)).toBeTruthy();
+      // The Gujarati body keeps its line break.
+      const body = within(first).getByText(/કાલે ભારે વરસાદની શક્યતા છે\./);
+      expect(body.textContent).toContain('\n');
+      expect(first.closest('li')!.textContent).toContain('To');
+      // No request to the image host until "Show preview".
+      expect(requests().filter((r) => r.host === 'media.example.test')).toHaveLength(0);
+      expect(first.querySelector('img')).toBeNull();
+      fireEvent.click(within(first).getByRole('button', { name: 'Show preview' }));
+      await vi.waitFor(() => expect(first.querySelector('img')).toBeTruthy());
+    });
+
+    it('a sample with a document header still shows its text', async () => {
+      overridePreview({
+        sample: [
+          {
+            recipient_id: '00000000-0000-4000-8000-0000000009d1',
+            phone: '+1••••••0001',
+            message: {
+              preview_only: true,
+              header: { type: 'document', link: 'https://media.example.test/a.pdf' },
+              body: 'Document body',
+              footer: null,
+              buttons: [],
+            },
+          },
+        ],
+      });
+      await openDraft(valid(1), { url: `${PAGE}?tab=review` });
+      const bubble = await screen.findByRole(
+        'figure',
+        { name: 'Sample message 1' },
+        { timeout: 5000 },
+      );
+      expect(bubble.textContent).toContain('Document body');
+      expect(within(bubble).queryByRole('button', { name: 'Show preview' })).toBeNull();
     });
 
     it('shows consent and deleted-audience warnings and the not-eligible reasons', async () => {

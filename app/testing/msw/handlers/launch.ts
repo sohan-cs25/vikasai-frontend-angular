@@ -66,10 +66,10 @@ export function mockPreview(campaign: CampaignResponse): CampaignPreviewResponse
         // A contract-shaped local rendering (RenderedPreviewMessage, backend D-35).
         message: {
           preview_only: true,
-          header: null,
-          body: `Sample message from ${campaign.template_name}`,
-          footer: null,
-          buttons: [],
+          header: { type: 'image', link: 'https://media.example.test/heat.jpg' },
+          body: `નમસ્તે ${r.display_name ?? 'બહેન'}\nકાલે ભારે વરસાદની શક્યતા છે.`,
+          footer: 'SEWA',
+          buttons: [{ type: 'url', text: 'More', url: 'https://example.test/info' }],
         },
       })),
   };

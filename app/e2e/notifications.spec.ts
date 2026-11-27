@@ -264,3 +264,56 @@ test('event rule: conditions in the form, then saved from Advanced (JSON)', asyn
   expect(problems).toEqual([]);
   await expectNoSensitiveData();
 });
+
+// covers: FE-NTF-10, FE-NTF-11, FE-NTF-12, AC-FE-NTF-4
+test('rule tools: preview an event, test send with confirmation, upcoming runs', async ({
+  page,
+}) => {
+  const problems = collectConsoleProblems(page);
+  const expectNoSensitiveData = trackPrivacy(page);
+  await page.goto('/sign-in');
+  await page.getByLabel('Email').fill(EMAIL);
+  await page.getByLabel('Password').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page).toHaveURL(/\/campaigns$/);
+
+  await page
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'Notifications' })
+    .click();
+  await page.getByRole('link', { name: 'Test rule 02 – claim received' }).click();
+  const preview = page.getByRole('region', { name: 'Preview' });
+  await preview
+    .getByRole('textbox', { name: 'Sample event (JSON)' })
+    .fill(
+      '{"claim": {"status": "received"}, "member": {"name": "Meena", "phone": "+15550100041"}}',
+    );
+  await preview.getByRole('button', { name: 'Run preview' }).click();
+  await expect(preview.getByText(/Conditions match/)).toBeVisible();
+  await expect(preview.getByRole('figure', { name: 'Rule preview' })).toContainText('MEENA');
+
+  await page.getByRole('button', { name: 'Test send…' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Test send' });
+  await dialog.getByRole('textbox', { name: 'Send to' }).fill('+15550100041');
+  const send = dialog.getByRole('button', { name: 'Send test' });
+  await expect(send).toBeDisabled();
+  await dialog.getByRole('checkbox', { name: 'I want to send a real test message' }).check();
+  const sent = page.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith('/test-send'));
+  await send.click();
+  const request = await sent;
+  expect(request.headers()['idempotency-key']).toBeTruthy();
+  expect((request.postDataJSON() as { confirm: boolean }).confirm).toBe(true);
+  await expect(dialog.getByText(/Test message started/)).toBeVisible();
+  await dialog.getByRole('button', { name: 'Close' }).click();
+
+  // A schedule rule's upcoming runs.
+  await page.getByRole('link', { name: 'Notification rules' }).first().click();
+  await page.getByRole('link', { name: 'Test rule 01 – weekly advice' }).click();
+  const runs = page.getByRole('region', { name: 'Upcoming runs' });
+  await expect(runs.getByRole('listitem')).toHaveCount(6);
+  await expect(runs).toContainText('Starting');
+  await expect(runs.getByText(/Missed runs are never sent automatically/)).toBeVisible();
+
+  expect(problems).toEqual([]);
+  await expectNoSensitiveData();
+});

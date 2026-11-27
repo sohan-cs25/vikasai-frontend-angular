@@ -1,6 +1,13 @@
 import { http, HttpResponse, type PathParams } from 'msw';
 
 import type { AttributeKeyListResponse } from '../../../src/app/api/generated/models/attribute-key-list-response';
+import type { OccurrenceListResponse } from '../../../src/app/api/generated/models/occurrence-list-response';
+import type { OccurrenceResponse } from '../../../src/app/api/generated/models/occurrence-response';
+import type { OccurrenceStatus } from '../../../src/app/api/generated/models/occurrence-status';
+import type { RulePreviewRequest } from '../../../src/app/api/generated/models/rule-preview-request';
+import type { RulePreviewResponse } from '../../../src/app/api/generated/models/rule-preview-response';
+import type { TestSendRequest } from '../../../src/app/api/generated/models/test-send-request';
+import type { TestSendResponse } from '../../../src/app/api/generated/models/test-send-response';
 import type { CreateRuleRequest } from '../../../src/app/api/generated/models/create-rule-request';
 import type { ErrorEnvelope } from '../../../src/app/api/generated/models/error-envelope';
 import type { RuleListResponse } from '../../../src/app/api/generated/models/rule-list-response';
@@ -13,6 +20,7 @@ import type { UserResponse } from '../../../src/app/api/generated/models/user-re
 import { fakeUser } from '../../fixtures/foundation';
 import {
   FAKE_CREATED_RULE_ID,
+  FAKE_EXECUTION_ID,
   FAKE_OTHER_USER_ID,
   FAKE_OTHER_USER_NAME,
   FAKE_RULE_ID,
@@ -22,6 +30,7 @@ import {
   fakeRules,
 } from '../../fixtures/notifications';
 import { apiPath } from '../api';
+import { storedContacts as pickerContacts } from './contacts';
 import { storedTemplates } from './templates';
 import { errorResponse } from '../errors';
 
@@ -320,6 +329,187 @@ export const contactKeysHandlers = [
         page: 1,
         page_size: 20,
         results,
+      });
+    },
+  ),
+];
+
+// ---------------------------------------------------------------------------
+// T-304: preview, test send, upcoming runs, and the contact picker's search.
+// ---------------------------------------------------------------------------
+
+/** A test destination the (mocked) server allows: the fake +1555 test numbers only. */
+const TEST_LIST = /^\+1555/;
+
+function valueAt(payload: unknown, path: string): unknown {
+  return path
+    .split('.')
+    .reduce<unknown>(
+      (node, part) =>
+        node && typeof node === 'object' ? (node as Record<string, unknown>)[part] : undefined,
+      payload,
+    );
+}
+
+function leafMatches(leaf: Record<string, unknown>, payload: unknown): boolean {
+  if ('all' in leaf)
+    return (leaf['all'] as Record<string, unknown>[]).every((l) => leafMatches(l, payload));
+  if ('any' in leaf)
+    return (leaf['any'] as Record<string, unknown>[]).some((l) => leafMatches(l, payload));
+  const actual = valueAt(payload, String(leaf['path']));
+  switch (leaf['op']) {
+    case 'exists':
+      return actual !== undefined;
+    case 'eq':
+      return actual === leaf['value'];
+    case 'neq':
+      return actual !== undefined && actual !== leaf['value'];
+    case 'in':
+      return (leaf['value'] as unknown[]).includes(actual);
+    default:
+      return actual !== undefined;
+  }
+}
+
+function mask(phone: unknown): string | null {
+  return typeof phone === 'string' && phone.length > 4 ? `+1••••••${phone.slice(-4)}` : null;
+}
+
+/** A local rendering of the rule's saved version, as the backend's preview returns it. */
+function previewOf(rule: RuleResponse, body: RulePreviewRequest): RulePreviewResponse {
+  const version = rule.current_version;
+  const payload = body.payload ?? {};
+  const contact = pickerContacts().find((c) => c.id === body.contact_id) ?? null;
+  const errors: RulePreviewResponse['errors'] = [];
+  if (body.contact_id && !contact) errors.push({ field: 'contact_id', code: 'not_found' });
+  const parameters: Record<string, Record<string, string>> = {};
+  for (const section of ['header', 'body', 'buttons'] as const) {
+    for (const [key, source] of Object.entries(version.parameter_mapping?.[section] ?? {})) {
+      let value: unknown;
+      if (source.source === 'literal') value = source.value;
+      else if (source.source === 'payload') value = valueAt(payload, source.path);
+      else if (contact) {
+        value =
+          source.field === 'display_name'
+            ? contact.display_name
+            : source.field === 'phone'
+              ? contact.phone_e164
+              : (contact.attributes as Record<string, unknown>)[
+                  source.field.replace('attributes.', '')
+                ];
+      }
+      if ((value === undefined || value === null) && source.source !== 'literal') {
+        value = source.fallback ?? undefined;
+      }
+      if (value === undefined || value === null) {
+        errors.push({ field: `${section}.${key}`, code: 'missing_parameter' });
+        continue;
+      }
+      let text = String(value);
+      if (source.source !== 'literal' && source.transform === 'upper') text = text.toUpperCase();
+      (parameters[section] ??= {})[key] = text;
+    }
+  }
+  const matched =
+    rule.trigger_type !== 'event' ||
+    !version.conditions ||
+    leafMatches(version.conditions as unknown as Record<string, unknown>, payload);
+  const destination =
+    rule.trigger_type === 'event'
+      ? mask(valueAt(payload, version.destination_mapping?.path ?? ''))
+      : (contact?.phone_e164 ?? null);
+  return {
+    condition_matched: matched,
+    destination,
+    errors,
+    parameters,
+    rendered: {
+      preview_only: true,
+      header: parameters['header']?.['link']
+        ? { type: 'image', link: parameters['header']['link'] }
+        : null,
+      body: `Test body ${parameters['body']?.['1'] ?? '{{1}}'}`,
+      footer: 'SEWA',
+      buttons: [],
+    },
+  };
+}
+
+/** Upcoming runs of a schedule rule: every status, newest first (FE-NTF-12). */
+function occurrencesOf(rule: RuleResponse): OccurrenceResponse[] {
+  const statuses: [OccurrenceStatus, string, string | null][] = [
+    ['scheduled', '2026-12-07T03:30:00Z', null],
+    ['scheduled', '2026-11-30T03:30:00Z', null],
+    ['claimed', '2026-11-23T03:30:00Z', null],
+    ['missed', '2026-11-16T03:30:00Z', 'backend_unavailable'],
+    ['done', '2026-11-09T03:30:00Z', null],
+    ['skipped', '2026-11-02T03:30:00Z', 'no_recipients'],
+  ];
+  return statuses.map(([status, at, reason], i) => ({
+    id: `00000000-0000-4000-8000-00000000d0${i}1`,
+    rule_version_id: rule.current_version.id,
+    scheduled_for: at,
+    status,
+    finished_at: status === 'done' || status === 'skipped' ? at : null,
+    reason_code: reason,
+  }));
+}
+
+export const ruleToolsHandlers = [
+  http.post<{ id: string }, RulePreviewRequest, RulePreviewResponse | ErrorEnvelope>(
+    apiPath('/notification-rules/:id/preview'),
+    async ({ params, request }) => {
+      const rule = store.find((r) => r.id === params.id);
+      if (!rule) return notFound();
+      return HttpResponse.json<RulePreviewResponse>(previewOf(rule, await request.json()));
+    },
+  ),
+  // Test send (FE-NTF-11): Idempotency-Key and confirm required; the test list is checked.
+  http.post<{ id: string }, TestSendRequest, TestSendResponse | ErrorEnvelope>(
+    apiPath('/notification-rules/:id/test-send'),
+    async ({ params, request }) => {
+      const rule = store.find((r) => r.id === params.id);
+      if (!rule) return notFound();
+      if (!request.headers.get('Idempotency-Key')) {
+        return errorResponse(400, 'validation_error', 'Idempotency-Key is required.');
+      }
+      const body = await request.json();
+      if (body.confirm !== true) {
+        return errorResponse(400, 'validation_error', 'confirm must be true.', {
+          details: [{ field: 'confirm', code: 'required', message: 'Confirm the test send.' }],
+        });
+      }
+      if (!TEST_LIST.test(body.destination)) {
+        return errorResponse(403, 'permission_denied', 'Not allowed.', {
+          details: [{ field: 'destination', code: 'destination_not_allowed', message: 'x' }],
+        });
+      }
+      return HttpResponse.json<TestSendResponse>(
+        {
+          delivery_id: '00000000-0000-4000-8000-0000000009e1',
+          destination: mask(body.destination) ?? '',
+          execution_id: FAKE_EXECUTION_ID,
+          status: 'queued',
+        },
+        { status: 202 },
+      );
+    },
+  ),
+  http.get<{ id: string }, never, OccurrenceListResponse | ErrorEnvelope>(
+    apiPath('/notification-rules/:id/occurrences'),
+    ({ params, request }) => {
+      const rule = store.find((r) => r.id === params.id);
+      if (!rule) return notFound();
+      const url = new URL(request.url);
+      const status = url.searchParams.get('status');
+      const page = Number(url.searchParams.get('page') ?? 1) || 1;
+      const pageSize = Number(url.searchParams.get('page_size') ?? 50) || 50;
+      const rows = occurrencesOf(rule).filter((o) => !status || o.status === status);
+      return HttpResponse.json<OccurrenceListResponse>({
+        count: rows.length,
+        page,
+        page_size: pageSize,
+        results: rows.slice((page - 1) * pageSize, page * pageSize),
       });
     },
   ),
