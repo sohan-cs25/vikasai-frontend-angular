@@ -189,3 +189,78 @@ test('rule page: edit as a new version, leave prompt, view a past version, disab
   expect(problems).toEqual([]);
   await expectNoSensitiveData();
 });
+
+// covers: FE-NTF-5, FE-NTF-6
+test('event rule: conditions in the form, then saved from Advanced (JSON)', async ({ page }) => {
+  const problems = collectConsoleProblems(page);
+  const expectNoSensitiveData = trackPrivacy(page);
+  await page.goto('/sign-in');
+  await page.getByLabel('Email').fill(EMAIL);
+  await page.getByLabel('Password').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page).toHaveURL(/\/campaigns$/);
+
+  await page
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'Notifications' })
+    .click();
+  await page.getByRole('link', { name: 'New rule' }).click();
+  await page.getByRole('textbox', { name: 'Name' }).fill('Test rule – e2e event');
+  await page.getByRole('combobox', { name: 'WhatsApp account' }).click();
+  await page.getByRole('option', { name: 'Test account 01' }).click();
+  await page.getByRole('combobox', { name: 'Template' }).click();
+  await page.getByRole('option', { name: 'test_template_01 · gu · Marketing' }).click();
+  await page.getByRole('radio', { name: 'Event' }).check();
+  await page.getByRole('textbox', { name: 'Event type' }).fill('insurance.claim_received');
+  await page.getByRole('button', { name: '+ Add condition' }).click();
+  const condition = page.getByRole('group', { name: 'Condition 1' });
+  await condition.getByRole('textbox', { name: 'Event field' }).fill('member.age');
+  await condition.getByRole('combobox', { name: 'Operator' }).click();
+  await page.getByRole('option', { name: 'at least' }).click();
+  await condition.getByRole('combobox', { name: 'Value type' }).click();
+  await page.getByRole('option', { name: 'Number' }).click();
+  await condition.getByRole('textbox', { name: 'Value' }).fill('18');
+  await page.getByRole('textbox', { name: 'Send to the phone number at' }).fill('member.phone');
+  const header = page.getByRole('group', { name: 'Header image link' });
+  await header.getByRole('radio', { name: 'Same link for everyone' }).check();
+  await header.getByRole('textbox', { name: 'Link' }).fill('https://media.example.test/heat.jpg');
+  const body = page.getByRole('group', { name: '{{1}} in the body' });
+  await body.getByRole('radio', { name: 'From event field' }).check();
+  await body.getByRole('textbox', { name: 'Event field path' }).fill('member.name');
+
+  await page.getByRole('tab', { name: 'Advanced (JSON)' }).click();
+  const json = page.getByRole('textbox', { name: 'Rule content (JSON)' });
+  const content = JSON.parse(await json.inputValue()) as { conditions: unknown };
+  expect(content.conditions).toEqual({ all: [{ path: 'member.age', op: 'gte', value: 18 }] });
+  // A nested group: only the JSON view can hold it, so the Form tab is disabled.
+  await json.fill(
+    JSON.stringify({
+      ...content,
+      conditions: {
+        all: [
+          { path: 'member.age', op: 'gte', value: 18 },
+          {
+            any: [
+              { path: 'member.district', op: 'eq', value: 'Kutch' },
+              { path: 'member.district', op: 'eq', value: 'Patan' },
+            ],
+          },
+        ],
+      },
+    }),
+  );
+  await expect(page.getByRole('tab', { name: 'Form' })).toBeDisabled();
+  await expect(page.getByText(/This rule uses options the form cannot show/)).toBeVisible();
+
+  const sent = page.waitForRequest(
+    (r) => r.method() === 'POST' && r.url().endsWith('/api/v1/notification-rules'),
+  );
+  await page.getByRole('button', { name: 'Create rule' }).click();
+  const request = (await sent).postDataJSON() as Record<string, unknown>;
+  expect(request['trigger_type']).toBe('event');
+  expect((request['conditions'] as { all: unknown[] }).all).toHaveLength(2);
+  await expect(page).toHaveURL(new RegExp(`/notifications/rules/${CREATED_RULE_ID}$`));
+
+  expect(problems).toEqual([]);
+  await expectNoSensitiveData();
+});

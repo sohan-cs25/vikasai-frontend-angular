@@ -28,9 +28,6 @@ import { VersionsPanelComponent } from './versions-panel.component';
 
 /** FE-NTF-9: what Disable means. */
 export const DISABLE_EXPLAINED = 'Runs already started will finish. No new runs start.';
-/** Until the event rule form exists (T-302), event rules are shown read-only. */
-export const EVENT_EDIT_LATER =
-  'Event rules cannot be edited here yet. You can switch this rule on or off.';
 
 type PageState =
   | { readonly kind: 'loading' }
@@ -115,9 +112,6 @@ type PageState =
                 <app-rule-form [rule]="r" (saved)="onSaved($event)" />
               </div>
             } @else if (!viewing()) {
-              @if (canManage() && r.trigger_type === 'event') {
-                <p class="hint" role="note">ⓘ {{ eventEditLater }}</p>
-              }
               <app-version-view
                 [version]="r.current_version"
                 [trigger]="r.trigger_type"
@@ -180,7 +174,6 @@ export class RulePageComponent implements HasUnsavedChanges {
   readonly #permissions = inject(PermissionService);
   readonly #setHeading = inject(PageHeadingService).use();
 
-  readonly eventEditLater = EVENT_EDIT_LATER;
   private readonly form = viewChild(RuleFormComponent);
 
   readonly #id = toSignal(this.#route.paramMap.pipe(map((p) => p.get('id') ?? '')), {
@@ -204,8 +197,8 @@ export class RulePageComponent implements HasUnsavedChanges {
     return state.error.status === 403 ? 'forbidden' : 'error';
   });
   readonly canManage = computed(() => this.#permissions.can('notifications.manage'));
-  /** Schedule rules are edited here; event rules wait for their form (T-302). */
-  readonly editable = computed(() => this.canManage() && this.rule()?.trigger_type === 'schedule');
+  /** Both kinds of rule are edited here (FE-NTF-7; event rules since T-302). */
+  readonly editable = computed(() => this.canManage());
 
   readonly viewing = signal<RuleVersionResponse | null>(null);
   readonly busy = signal(false);

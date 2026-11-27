@@ -7,9 +7,12 @@ import {
   type ValidationErrors,
 } from '@angular/forms';
 
+import type { ConditionLeaf } from '../../api/generated/models/condition-leaf';
+import type { ConditionOperator } from '../../api/generated/models/condition-operator';
 import type { DateFormat } from '../../api/generated/models/date-format';
 import type { DateFormatTransform } from '../../api/generated/models/date-format-transform';
 import type { ParameterKind } from '../../api/generated/models/parameter-kind';
+import type { RuleCondition } from '../../api/generated/models/rule-condition';
 import type { RuleParameterMapping } from '../../api/generated/models/rule-parameter-mapping';
 import type { RuleParameterSource } from '../../api/generated/models/rule-parameter-source';
 import type { RuleVersionResponse } from '../../api/generated/models/rule-version-response';
@@ -17,6 +20,7 @@ import type { ScheduleSpec } from '../../api/generated/models/schedule-spec';
 import type { TemplateParameter } from '../../api/generated/models/template-parameter';
 import type { TemplateParameterSpec } from '../../api/generated/models/template-parameter-spec';
 import type { TextTransform } from '../../api/generated/models/text-transform';
+import type { TriggerType } from '../../api/generated/models/trigger-type';
 import { isKnownTimeZone } from '../../core/formatters';
 import { codePointLength } from '../../core/whatsapp-format';
 
@@ -73,7 +77,13 @@ function scheduleRules(group: AbstractControl): ValidationErrors | null {
  */
 export function ruleForm() {
   const fb = inject(NonNullableFormBuilder);
-  return fb.group({
+  const form = fb.group({
+    trigger: fb.control<TriggerType>('schedule'),
+    /** Which tab is shown (FE-NTF-6); kept with the input after a session end. */
+    view: fb.control<RuleView>('form'),
+    /** The Advanced (JSON) text; only sent while the JSON tab is shown. */
+    json: '',
+    event: eventGroup(fb),
     basics: fb.group({
       name: ['', [Validators.required, Validators.maxLength(RULE_NAME_MAX)]],
       account_id: ['', Validators.required],
@@ -103,6 +113,43 @@ export function ruleForm() {
     audience_id: ['', Validators.required],
     mapping: new FormRecord<MappingRowGroup>({}),
   });
+  const sync = () => syncRuleFields(form);
+  form.controls.trigger.valueChanges.subscribe(sync);
+  form.controls.view.valueChanges.subscribe(sync);
+  sync();
+  return form;
+}
+
+export type RuleView = 'form' | 'json';
+
+/**
+ * Only the fields the chosen trigger and tab use take part in validation; the others are
+ * disabled (values kept), so a hidden field never blocks saving unseen. In the JSON tab
+ * the content comes from the JSON text, so only the basics are checked. Call again after
+ * adding rows or conditions: a control added to a disabled group is enabled, and so
+ * enables the group again.
+ */
+export function syncRuleFields(form: {
+  controls: {
+    trigger: AbstractControl<TriggerType>;
+    view: AbstractControl<RuleView>;
+    schedule: AbstractControl;
+    audience_id: AbstractControl;
+    event: AbstractControl;
+    mapping: AbstractControl;
+  };
+}): void {
+  const { trigger, view, schedule, audience_id, event, mapping } = form.controls;
+  const inForm = view.getRawValue() === 'form';
+  const set = (control: AbstractControl, on: boolean) => {
+    if (on && control.disabled) control.enable({ emitEvent: false });
+    if (!on && control.enabled) control.disable({ emitEvent: false });
+  };
+  const triggerValue = trigger.getRawValue();
+  set(schedule, inForm && triggerValue === 'schedule');
+  set(audience_id, inForm && triggerValue === 'schedule');
+  set(event, inForm && triggerValue === 'event');
+  set(mapping, inForm);
 }
 
 export type RuleForm = ReturnType<typeof ruleForm>;
@@ -508,4 +555,222 @@ export function sourceText(source: RuleParameterSource): string {
   }
   if (source.fallback) parts.push(`if missing "${source.fallback}"`);
   return parts.join(' · ');
+}
+
+// ---------------------------------------------------------------------------
+// Event rules (FE-NTF-5): event type, one condition group, destination path.
+// ---------------------------------------------------------------------------
+
+/** The backend's event type: lower case letters, digits, `_`, `.`, `-`; at most 100. */
+export const EVENT_TYPE_MAX = 100;
+const EVENT_TYPE = /^[a-z0-9][a-z0-9_.-]{0,99}$/;
+export const CONDITIONS_MAX = 20;
+export const CONDITION_PATH_MAX = 200;
+/** Each condition value at most 1 KB as JSON (backend grammar). */
+export const CONDITION_VALUE_BYTES = 1024;
+
+export type Match = 'all' | 'any';
+export type ValueType = 'text' | 'number' | 'boolean';
+
+export const OPERATORS: readonly { value: ConditionOperator; label: string }[] = [
+  { value: 'eq', label: 'equals' },
+  { value: 'neq', label: 'not equals' },
+  { value: 'in', label: 'is one of' },
+  { value: 'not_in', label: 'is not one of' },
+  { value: 'exists', label: 'exists' },
+  { value: 'gt', label: 'greater than' },
+  { value: 'gte', label: 'at least' },
+  { value: 'lt', label: 'less than' },
+  { value: 'lte', label: 'at most' },
+  { value: 'contains', label: 'contains' },
+];
+
+export const VALUE_TYPES: readonly { value: ValueType; label: string }[] = [
+  { value: 'text', label: 'Text' },
+  { value: 'number', label: 'Number' },
+  { value: 'boolean', label: 'Yes / no' },
+];
+
+export function isListOp(op: ConditionOperator): boolean {
+  return op === 'in' || op === 'not_in';
+}
+
+/** Yes / no is offered where the backend accepts a true/false value. */
+export function allowsBoolean(op: ConditionOperator): boolean {
+  return op === 'eq' || op === 'neq' || op === 'contains';
+}
+
+/** A dot path into the event payload: 1–5 non-empty parts, at most `max` characters. */
+export function isPayloadPath(path: string, max = CONDITION_PATH_MAX): boolean {
+  const segments = path.split('.');
+  return (
+    path.length > 0 &&
+    path.length <= max &&
+    segments.length <= PAYLOAD_PATH_SEGMENTS &&
+    segments.every(Boolean)
+  );
+}
+
+export interface ConditionValue {
+  path: string;
+  op: ConditionOperator;
+  value_type: ValueType;
+  value: string;
+}
+
+type Parsed = { ok: true; value: unknown } | { ok: false; error: string };
+
+function parseScalar(text: string, type: ValueType): Parsed {
+  const trimmed = text.trim();
+  if (type === 'boolean') {
+    if (trimmed === 'true' || trimmed === 'false') return { ok: true, value: trimmed === 'true' };
+    return { ok: false, error: 'valueRequired' };
+  }
+  if (type === 'number') {
+    if (!trimmed) return { ok: false, error: 'valueRequired' };
+    const n = Number(trimmed);
+    return Number.isFinite(n) ? { ok: true, value: n } : { ok: false, error: 'notNumber' };
+  }
+  return trimmed ? { ok: true, value: text } : { ok: false, error: 'valueRequired' };
+}
+
+/** A condition's typed value (owner 2026-11-27: one value type per condition). */
+export function parseConditionValue(v: ConditionValue): Parsed {
+  if (v.op === 'exists') return { ok: true, value: undefined };
+  let parsed: Parsed;
+  if (isListOp(v.op)) {
+    const items = v.value
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (items.length === 0) return { ok: false, error: 'valueRequired' };
+    const values: unknown[] = [];
+    for (const item of items) {
+      const one = parseScalar(item, v.value_type);
+      if (!one.ok) return one;
+      values.push(one.value);
+    }
+    parsed = { ok: true, value: values };
+  } else {
+    parsed = parseScalar(v.value, v.value_type);
+  }
+  if (
+    parsed.ok &&
+    new TextEncoder().encode(JSON.stringify(parsed.value)).length > CONDITION_VALUE_BYTES
+  ) {
+    return { ok: false, error: 'valueTooLarge' };
+  }
+  return parsed;
+}
+
+function conditionRules(group: AbstractControl): ValidationErrors | null {
+  const v = group.getRawValue() as ConditionValue;
+  if (!v.path.trim()) return { pathRequired: true };
+  if (!isPayloadPath(v.path.trim())) return { pathInvalid: true };
+  if (v.value_type === 'boolean' && !allowsBoolean(v.op)) return { typeNotAllowed: true };
+  const parsed = parseConditionValue(v);
+  return parsed.ok ? null : { [parsed.error]: true };
+}
+
+export function conditionGroup(fb: NonNullableFormBuilder, value: Partial<ConditionValue> = {}) {
+  return fb.group(
+    {
+      path: value.path ?? '',
+      op: fb.control<ConditionOperator>(value.op ?? 'eq'),
+      value_type: fb.control<ValueType>(value.value_type ?? 'text'),
+      value: value.value ?? '',
+    },
+    { validators: conditionRules },
+  );
+}
+
+export type ConditionGroup = ReturnType<typeof conditionGroup>;
+
+function destinationRule(control: AbstractControl): ValidationErrors | null {
+  const path = String(control.value ?? '').trim();
+  if (!path) return { required: true };
+  return isPayloadPath(path) ? null : { pathInvalid: true };
+}
+
+export function eventGroup(fb: NonNullableFormBuilder) {
+  return fb.group({
+    event_type: ['', [Validators.required, Validators.pattern(EVENT_TYPE)]],
+    match: fb.control<Match>('all'),
+    conditions: fb.array<ConditionGroup>([]),
+    destination: ['', destinationRule],
+  });
+}
+
+export type EventGroupValue = ReturnType<ReturnType<typeof eventGroup>['getRawValue']>;
+
+/** The form's conditions as the contract's `RuleCondition`; none means "always". */
+export function toCondition(v: EventGroupValue): RuleCondition | null {
+  if (v.conditions.length === 0) return null;
+  const leaves: ConditionLeaf[] = v.conditions.map((c) => {
+    const leaf: ConditionLeaf = { path: c.path.trim(), op: c.op };
+    const parsed = parseConditionValue(c);
+    if (c.op !== 'exists' && parsed.ok) leaf.value = parsed.value;
+    return leaf;
+  });
+  return v.match === 'any' ? { any: leaves } : { all: leaves };
+}
+
+function valueTypeOf(value: unknown): ValueType | null {
+  if (typeof value === 'string') return 'text';
+  if (typeof value === 'number' && Number.isFinite(value)) return 'number';
+  if (typeof value === 'boolean') return 'boolean';
+  return null;
+}
+
+/** One saved leaf as a form row, or null when the form cannot show it exactly. */
+function leafValue(node: unknown): ConditionValue | null {
+  if (!isRecord(node) || 'all' in node || 'any' in node) return null;
+  const keys = Object.keys(node);
+  if (keys.some((k) => !['path', 'op', 'value'].includes(k))) return null;
+  const { path, op, value } = node as { path: unknown; op: unknown; value?: unknown };
+  if (typeof path !== 'string' || !OPERATORS.some((o) => o.value === op)) return null;
+  const operator = op as ConditionOperator;
+  if (operator === 'exists') {
+    // "exists" with value true is the default; false ("is missing") is JSON-only.
+    if ('value' in node && value !== true) return null;
+    return { path, op: operator, value_type: 'text', value: '' };
+  }
+  if (isListOp(operator)) {
+    if (!Array.isArray(value) || value.length === 0) return null;
+    const type = valueTypeOf(value[0]);
+    if (type !== 'text' && type !== 'number') return null;
+    if (!value.every((x) => valueTypeOf(x) === type)) return null;
+    // Commas split the list, and items are trimmed: such texts need the JSON view.
+    if (type === 'text' && value.some((x) => /,/.test(x as string) || (x as string).trim() !== x)) {
+      return null;
+    }
+    return { path, op: operator, value_type: type, value: value.join(', ') };
+  }
+  const type = valueTypeOf(value);
+  if (!type || (type === 'boolean' && !allowsBoolean(operator))) return null;
+  if (type === 'text' && !(value as string).trim()) return null;
+  return { path, op: operator, value_type: type, value: String(value) };
+}
+
+/**
+ * Saved conditions as the form's match and rows (FE-NTF-5), or null when the form cannot
+ * show them: a nested group, more than 20 conditions or a value it cannot represent.
+ */
+export function conditionsValueOf(
+  condition: unknown,
+): { match: Match; conditions: ConditionValue[] } | null {
+  if (condition === null || condition === undefined) return { match: 'all', conditions: [] };
+  if (!isRecord(condition) || Object.keys(condition).length !== 1) return null;
+  const match: Match | null = 'all' in condition ? 'all' : 'any' in condition ? 'any' : null;
+  if (!match) return null;
+  const children = condition[match];
+  if (!Array.isArray(children) || children.length === 0 || children.length > CONDITIONS_MAX) {
+    return null;
+  }
+  const rows = children.map(leafValue);
+  return rows.every((r): r is ConditionValue => r !== null) ? { match, conditions: rows } : null;
+}
+
+export function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }

@@ -12,6 +12,11 @@ import type { Page } from '@playwright/test';
  * browser cancelling a request, not app output; only that exact case is ignored, so a
  * font that really fails to load (any other status) still fails the journey.
  *
+ * Firefox also logs a performance advisory, "This site appears to use a scroll-linked
+ * positioning effect…", when a long form scrolls while an Angular Material panel keeps
+ * itself in place (owner 2026-11-27, T-302). It is a warning about how the page might
+ * pan, not an error; only that exact Firefox warning is ignored.
+ *
  * A journey that makes a request fail on purpose (journey 4: no response) names its path
  * in `expectedNetworkFailures`; the browser's own log of that failure is then ignored,
  * for that path only.
@@ -40,11 +45,16 @@ export function collectConsoleProblems(
     /source: https?:\/\/localhost:\d+\/media\/noto-sans-[a-z-]+-\d+-normal-[A-Z0-9]+\.woff2/.test(
       text,
     );
+  const isScrollLinkedAdvisory = (type: string, text: string): boolean =>
+    type === 'warning' &&
+    text.includes('This site appears to use a scroll-linked positioning effect') &&
+    text.includes('firefox-source-docs.mozilla.org/performance/scroll-linked_effects.html');
   page.on('console', (message) => {
     if (message.type() !== 'error' && message.type() !== 'warning') return;
     const source = message.location().url;
     if (isExpectedFailure(message.text(), source)) return;
     if (isAbortedOwnFont(message.text())) return;
+    if (isScrollLinkedAdvisory(message.type(), message.text())) return;
     const expectedNoSession =
       message
         .text()

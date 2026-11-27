@@ -1,4 +1,4 @@
-// covers: FE-NTF-7, FE-NTF-8, FE-NTF-9, AC-FE-NTF-7 (rule page part), AC-FE-NTF-8 (edit),
+// covers: FE-NTF-5, FE-NTF-7, FE-NTF-8, FE-NTF-9, AC-FE-NTF-7 (rule page part), AC-FE-NTF-8 (edit),
 // FE-WTH-25 (staff names, applied to rule versions)
 import { Location } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
@@ -32,7 +32,7 @@ import { LEAVE_TITLE } from '../../core/leave-guard';
 import { SessionService } from '../../core/session.service';
 import { UNSAVED_RESTORED_NOTICE } from '../../core/unsaved-input.service';
 import { NOTHING_TO_SAVE, RENAMED_ONLY } from './rule-form.component';
-import { DISABLE_EXPLAINED, EVENT_EDIT_LATER } from './rule-page.component';
+import { DISABLE_EXPLAINED } from './rule-page.component';
 
 const PAGE = `/notifications/rules/${FAKE_RULE_ID}`;
 const PATCH = `/api/v1/notification-rules/${FAKE_RULE_ID}`;
@@ -293,15 +293,31 @@ describe('Rule page (FE-NTF-7..9)', () => {
       expect(await within(versions()).findAllByRole('listitem', {}, WAIT)).toHaveLength(2);
     });
 
-    it('an event rule is shown read-only until its form exists, and can be switched on', async () => {
+    // covers: FE-NTF-5, FE-NTF-7 (event rules)
+    it('an event rule opens in the form with its event type, conditions and destination', async () => {
       await open(`/notifications/rules/${FAKE_EVENT_RULE_ID}`);
-      expect(await screen.findByText(EVENT_EDIT_LATER, { exact: false }, WAIT)).toBeTruthy();
-      expect(screen.getByText('insurance.claim_received')).toBeTruthy();
-      expect(screen.getByText('member.phone')).toBeTruthy();
-      expect(screen.getByText(/"path": "claim.status"/)).toBeTruthy();
-      expect(screen.getByText('From event field member.name · UPPER CASE')).toBeTruthy();
+      const eventType = (await screen.findByRole(
+        'textbox',
+        { name: 'Event type' },
+        WAIT,
+      )) as HTMLInputElement;
+      await vi.waitFor(() => expect(eventType.value).toBe('insurance.claim_received'));
+      expect((screen.getByRole('textbox', { name: 'Event field' }) as HTMLInputElement).value).toBe(
+        'claim.status',
+      );
+      expect((screen.getByRole('textbox', { name: 'Value' }) as HTMLInputElement).value).toBe(
+        'received',
+      );
+      expect(
+        (screen.getByRole('textbox', { name: 'Send to the phone number at' }) as HTMLInputElement)
+          .value,
+      ).toBe('member.phone');
+      const body = await screen.findByRole('group', { name: '{{1}} in the body' }, WAIT);
+      expect(
+        (within(body).getByRole('radio', { name: 'From event field' }) as HTMLInputElement).checked,
+      ).toBe(true);
       expect(screen.getByRole('button', { name: 'Enable' })).toBeTruthy();
-      expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+      expect(screen.getByRole('button', { name: 'Save' })).toBeTruthy();
     });
 
     it('an unknown rule says it no longer exists', async () => {

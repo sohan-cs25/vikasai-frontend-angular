@@ -62,6 +62,78 @@ function mappingProblem(templateId: string | null | undefined, mapping: RulePara
     : null;
 }
 
+interface Detail {
+  field: string | null;
+  code: string;
+  message: string;
+}
+
+/** Leaves and depth of a condition tree (the backend allows 20 leaves, 3 levels). */
+function measure(node: unknown, depth = 1): { leaves: number; depth: number } {
+  if (node && typeof node === 'object' && !Array.isArray(node)) {
+    const group =
+      (node as Record<string, unknown>)['all'] ?? (node as Record<string, unknown>)['any'];
+    if (Array.isArray(group)) {
+      return group
+        .map((child) => measure(child, depth + 1))
+        .reduce((a, b) => ({ leaves: a.leaves + b.leaves, depth: Math.max(a.depth, b.depth) }), {
+          leaves: 0,
+          depth,
+        });
+    }
+  }
+  return { leaves: 1, depth: depth - 1 };
+}
+
+/** Event and trigger checks of the backend (NTF-2, NTF-3), as typed details. */
+function contentProblem(
+  trigger: string,
+  content: {
+    event_type?: string | null;
+    destination_mapping?: { path?: string } | null;
+    conditions?: unknown;
+    parameter_mapping?: RuleParameterMapping | null;
+  },
+) {
+  const details: Detail[] = [];
+  if (trigger === 'event') {
+    if (!content.event_type || !/^[a-z0-9][a-z0-9_.-]{0,99}$/.test(content.event_type)) {
+      details.push({ field: 'event_type', code: 'invalid_value', message: 'Invalid event type.' });
+    }
+    if (!content.destination_mapping?.path) {
+      details.push({
+        field: 'destination_mapping',
+        code: 'invalid_destination_mapping',
+        message: 'A destination path is required.',
+      });
+    }
+    if (content.conditions) {
+      const { leaves, depth } = measure(content.conditions);
+      if (leaves > 20) {
+        details.push({ field: 'conditions', code: 'too_many_conditions', message: 'Too many.' });
+      }
+      if (depth > 3) {
+        details.push({ field: 'conditions', code: 'too_deeply_nested', message: 'Too deep.' });
+      }
+    }
+  } else {
+    for (const section of ['header', 'body', 'buttons'] as const) {
+      for (const [key, source] of Object.entries(content.parameter_mapping?.[section] ?? {})) {
+        if (source.source === 'payload') {
+          details.push({
+            field: `parameter_mapping.${section}.${key}`,
+            code: 'payload_not_available',
+            message: 'Event fields are for event rules only.',
+          });
+        }
+      }
+    }
+  }
+  return details.length > 0
+    ? errorResponse(400, 'validation_error', 'The request is not valid.', { details })
+    : null;
+}
+
 function notFound() {
   return errorResponse(404, 'not_found', 'Rule not found.');
 }
@@ -104,7 +176,9 @@ export const notificationsHandlers = [
           details: [{ field: 'name', code: 'required', message: 'Field required' }],
         });
       }
-      const problem = mappingProblem(body.template_id, body.parameter_mapping ?? {});
+      const problem =
+        contentProblem(body.trigger_type, body) ??
+        mappingProblem(body.template_id, body.parameter_mapping ?? {});
       if (problem) return problem;
       const rule = fakeRule({
         id: FAKE_CREATED_RULE_ID,
@@ -117,6 +191,9 @@ export const notificationsHandlers = [
           template_id: body.template_id,
           schedule_spec: body.schedule_spec ?? null,
           audience_spec: body.audience_spec ?? null,
+          event_type: body.event_type ?? null,
+          conditions: body.conditions ?? null,
+          destination_mapping: body.destination_mapping ?? null,
           parameter_mapping: body.parameter_mapping ?? {},
         }),
       });
@@ -144,7 +221,9 @@ export const notificationsHandlers = [
       if (Object.keys(content).length > 0) {
         const templateId = content.template_id ?? current.template_id;
         const mapping = content.parameter_mapping ?? current.parameter_mapping;
-        const problem = mappingProblem(templateId, mapping);
+        const merged = { ...current, ...(content as Partial<RuleVersionResponse>) };
+        const problem =
+          contentProblem(rule.trigger_type, merged) ?? mappingProblem(templateId, mapping);
         if (problem) return problem;
         const template = storedTemplates().find((t) => t.id === templateId);
         if (rule.enabled && template && !template.sendable) {

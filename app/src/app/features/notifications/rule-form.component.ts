@@ -33,7 +33,9 @@ import {
 } from 'rxjs';
 
 import type { AudienceResponse } from '../../api/generated/models/audience-response';
+import type { CreateRuleRequest } from '../../api/generated/models/create-rule-request';
 import type { RuleResponse } from '../../api/generated/models/rule-response';
+import type { TriggerType } from '../../api/generated/models/trigger-type';
 import type { UpdateRuleRequest } from '../../api/generated/models/update-rule-request';
 import { ApiError, isApiError } from '../../core/api-error';
 import { detailMessage, messageFor } from '../../core/error-messages';
@@ -46,24 +48,32 @@ import { SendPickers, type CurrentChoice } from '../../ui/send-setup/send-picker
 import { SendSetupFieldsComponent } from '../../ui/send-setup/send-setup-fields.component';
 import { NotificationsData } from './notifications.data';
 import { RuleCreatedNotice } from './rule-created-notice';
+import { ConditionsEditorComponent } from './conditions-editor.component';
+import { JsonViewComponent } from './json-view.component';
 import { MappingRowsComponent } from './mapping-rows.component';
 import {
+  FORM_CANNOT_SHOW,
+  contentToForm,
+  formContent,
+  parseContent,
+  sameAsVersion,
+  versionContent,
+  type FormPatch,
+  type RuleContentJson,
+} from './rule-content';
+import {
+  EVENT_TYPE_MAX,
   FREQUENCIES,
   RULE_NAME_MAX,
   WEEKDAYS,
-  contentOfVersion,
+  conditionGroup,
   mappingRowGroup,
   mappingRowOfField,
   mappingRows,
-  rowValuesOf,
   ruleForm,
-  sameContent,
-  scheduleValueOf,
   syncMappingRows,
-  toParameterMapping,
-  toScheduleSpec,
+  syncRuleFields,
   type MappingRow,
-  type RuleContent,
 } from './rule.form';
 
 /** FE-NTF-4: the chosen template's placeholders cannot be mapped by this app. */
@@ -90,20 +100,38 @@ type MessageState =
 
 const ZONE_SUGGESTIONS = 50;
 
+const BASICS = ['name', 'account_id', 'template_id'];
+
 /** The contract's field names → this form's control paths, for server field errors. */
 function toFormPath(field: string | null): string | null {
   if (!field) return field;
-  if (['name', 'account_id', 'template_id'].includes(field)) return `basics.${field}`;
+  if (BASICS.includes(field)) return `basics.${field}`;
   if (field.startsWith('schedule_spec.')) return `schedule.${field.slice('schedule_spec.'.length)}`;
   if (field.startsWith('audience_spec.')) return 'audience_id';
+  if (field === 'event_type') return 'event.event_type';
+  if (field === 'destination_mapping' || field === 'destination_mapping.path') {
+    return 'event.destination';
+  }
   return field;
 }
 
+/** `conditions.all[3]…` → 3: a flat condition's row (FE-NTF-5). */
+function conditionIndexOf(field: string | null): number | null {
+  const m = /^conditions\.(?:all|any)\[(\d+)\](?:\.(?:path|op|value))?$/.exec(field ?? '');
+  return m ? Number(m[1]) : null;
+}
+
+/** Content keys whose value is null are left out of a new rule (absent = default). */
+function withoutNulls(content: RuleContentJson): RuleContentJson {
+  return Object.fromEntries(Object.entries(content).filter(([, v]) => v !== null));
+}
+
 /**
- * New rule (FE-NTF-2, FE-NTF-3, FE-NTF-4): name, account, sendable template, trigger,
- * schedule, audience with its eligible count, and one mapping row per placeholder of the
- * template. Creates a disabled schedule rule and opens its page. Event rules come with
- * T-302. Typed input survives a session end (FE-FND-4, AC-FE-NTF-8), rows included.
+ * New rule and edit (FE-NTF-2..7): name, account, sendable template and trigger, then two
+ * tabs. Form: schedule and audience (schedule rules) or event type, conditions and
+ * destination (event rules), and one mapping row per placeholder. Advanced (JSON): the
+ * same content as JSON (FE-NTF-6); the Form tab is disabled when the JSON does not fit
+ * it. Typed input survives a session end (FE-FND-4, AC-FE-NTF-8), the JSON included.
  */
 @Component({
   selector: 'app-rule-form',
@@ -123,6 +151,8 @@ function toFormPath(field: string | null): string | null {
     ScreenStateComponent,
     SendSetupFieldsComponent,
     MappingRowsComponent,
+    ConditionsEditorComponent,
+    JsonViewComponent,
   ],
   template: `
     @if (!rule()) {
@@ -158,11 +188,16 @@ function toFormPath(field: string | null): string | null {
 
         <fieldset>
           <legend>Trigger</legend>
-          <mat-radio-group aria-label="Trigger" value="schedule">
+          <mat-radio-group aria-label="Trigger" formControlName="trigger">
             <mat-radio-button value="schedule">Schedule</mat-radio-button>
+            <mat-radio-button value="event">Event</mat-radio-button>
           </mat-radio-group>
           <p class="hint">
-            Sends to a saved audience on a calendar.
+            {{
+              trigger() === 'event'
+                ? 'Sends one message when an external system reports an event.'
+                : 'Sends to a saved audience on a calendar.'
+            }}
             {{
               rule()
                 ? 'The account and the trigger cannot be changed after creation.'
@@ -171,157 +206,255 @@ function toFormPath(field: string | null): string | null {
           </p>
         </fieldset>
 
-        <fieldset [formGroup]="form.controls.schedule">
-          <legend>Schedule</legend>
-          <div class="row">
-            <mat-form-field appearance="outline">
-              <mat-label>Repeat</mat-label>
-              <mat-select formControlName="frequency">
-                @for (f of frequencies; track f.value) {
-                  <mat-option [value]="f.value">{{ f.label }}</mat-option>
-                }
-              </mat-select>
-            </mat-form-field>
-            @if (frequency() === 'once') {
-              <mat-form-field appearance="outline">
-                <mat-label>Date</mat-label>
-                <input matInput type="date" formControlName="date" />
-                @if (form.controls.schedule.controls.date.hasError('server')) {
-                  <mat-error>{{
-                    form.controls.schedule.controls.date.getError('server')
-                  }}</mat-error>
-                }
-              </mat-form-field>
-            }
-            @if (frequency() === 'monthly') {
-              <mat-form-field appearance="outline">
-                <mat-label>Day of the month</mat-label>
-                <input matInput type="number" min="1" max="31" formControlName="day_of_month" />
-                <mat-hint>Months without this day are skipped.</mat-hint>
-                @if (form.controls.schedule.controls.day_of_month.hasError('server')) {
-                  <mat-error>{{
-                    form.controls.schedule.controls.day_of_month.getError('server')
-                  }}</mat-error>
-                }
-              </mat-form-field>
-            }
-            <mat-form-field appearance="outline">
-              <mat-label>Time</mat-label>
-              <input matInput type="time" formControlName="time" />
-              @if (form.controls.schedule.controls.time.hasError('required')) {
-                <mat-error>Enter a time.</mat-error>
-              } @else if (form.controls.schedule.controls.time.hasError('server')) {
-                <mat-error>{{ form.controls.schedule.controls.time.getError('server') }}</mat-error>
-              }
-            </mat-form-field>
-            <mat-form-field appearance="outline" class="zone">
-              <mat-label>Time zone</mat-label>
-              <input matInput formControlName="timezone" [matAutocomplete]="zones" />
-              @if (form.controls.schedule.controls.timezone.hasError('server')) {
-                <mat-error>{{
-                  form.controls.schedule.controls.timezone.getError('server')
-                }}</mat-error>
-              }
-              <mat-autocomplete #zones="matAutocomplete">
-                @for (zone of zoneSuggestions(); track $index) {
-                  <mat-option [value]="zone">{{ zone }}</mat-option>
-                }
-              </mat-autocomplete>
-            </mat-form-field>
+        <div class="tabs" role="tablist" aria-label="Rule content">
+          <button
+            mat-button
+            type="button"
+            role="tab"
+            id="tab-form"
+            aria-controls="panel-form"
+            [attr.aria-selected]="view() === 'form'"
+            [class.selected]="view() === 'form'"
+            [disabled]="view() === 'json' && !formAvailable()"
+            (click)="showForm()"
+          >
+            Form
+          </button>
+          <button
+            mat-button
+            type="button"
+            role="tab"
+            id="tab-json"
+            aria-controls="panel-json"
+            [attr.aria-selected]="view() === 'json'"
+            [class.selected]="view() === 'json'"
+            (click)="showJson()"
+          >
+            Advanced (JSON)
+          </button>
+        </div>
+
+        @if (view() === 'json') {
+          <div id="panel-json" role="tabpanel" aria-labelledby="tab-json">
+            <app-json-view
+              [control]="form.controls.json"
+              [problems]="jsonProblems()"
+              [cannotShow]="formAvailable() ? null : cannotShow"
+            />
           </div>
-          @if (frequency() === 'weekly') {
-            <div class="weekdays" role="group" aria-label="On these days" formGroupName="weekdays">
-              @for (day of weekdays; track day.value) {
-                <mat-checkbox [formControlName]="day.value">{{ day.label }}</mat-checkbox>
-              }
-            </div>
-          }
-          @if (frequency() !== 'once') {
-            <div class="row">
-              <mat-form-field appearance="outline">
-                <mat-label>From</mat-label>
-                <input matInput type="date" formControlName="start_date" />
-                @if (form.controls.schedule.controls.start_date.hasError('server')) {
-                  <mat-error>{{
-                    form.controls.schedule.controls.start_date.getError('server')
-                  }}</mat-error>
-                }
-              </mat-form-field>
-              <mat-form-field appearance="outline">
-                <mat-label>Until</mat-label>
-                <input matInput type="date" formControlName="end_date" />
-                @if (form.controls.schedule.controls.end_date.hasError('server')) {
-                  <mat-error>{{
-                    form.controls.schedule.controls.end_date.getError('server')
-                  }}</mat-error>
-                }
-              </mat-form-field>
-            </div>
-          }
-          @if (scheduleProblem(); as text) {
-            <p class="problem" role="alert">{{ text }}</p>
-          }
-        </fieldset>
+        }
 
-        <fieldset>
-          <legend>Audience</legend>
-          @if (audiencesFailed()) {
-            <p class="problem" role="alert">
-              Could not load audiences.
-              <button mat-button type="button" (click)="reloadAudiences()">Try again</button>
-            </p>
+        <div
+          id="panel-form"
+          class="panel"
+          role="tabpanel"
+          aria-labelledby="tab-form"
+          [hidden]="view() !== 'form'"
+        >
+          @if (trigger() === 'event') {
+            <fieldset [formGroup]="form.controls.event">
+              <legend>Event</legend>
+              <mat-form-field appearance="outline" class="wide">
+                <mat-label>Event type</mat-label>
+                <input matInput formControlName="event_type" autocomplete="off" />
+                <mat-hint>For example insurance.claim_received</mat-hint>
+                @if (form.controls.event.controls.event_type.hasError('required')) {
+                  <mat-error>Enter the event type.</mat-error>
+                } @else if (form.controls.event.controls.event_type.hasError('pattern')) {
+                  <mat-error
+                    >Use lower case letters, digits, _ . and - (at most
+                    {{ eventTypeMax }} characters).</mat-error
+                  >
+                } @else if (form.controls.event.controls.event_type.hasError('server')) {
+                  <mat-error>{{
+                    form.controls.event.controls.event_type.getError('server')
+                  }}</mat-error>
+                }
+              </mat-form-field>
+              <app-conditions-editor
+                [event]="form.controls.event"
+                [showProblems]="submitted()"
+                [serverErrors]="conditionErrors()"
+              />
+              <mat-form-field appearance="outline" class="wide">
+                <mat-label>Send to the phone number at</mat-label>
+                <input matInput formControlName="destination" autocomplete="off" />
+                <mat-hint>The event field with the phone number, for example member.phone</mat-hint>
+                @if (form.controls.event.controls.destination.hasError('required')) {
+                  <mat-error>Enter the event field with the phone number.</mat-error>
+                } @else if (form.controls.event.controls.destination.hasError('pathInvalid')) {
+                  <mat-error
+                    >Use a dot path of at most 5 parts, for example member.phone.</mat-error
+                  >
+                } @else if (form.controls.event.controls.destination.hasError('server')) {
+                  <mat-error>{{
+                    form.controls.event.controls.destination.getError('server')
+                  }}</mat-error>
+                }
+              </mat-form-field>
+            </fieldset>
           } @else {
-            <mat-form-field appearance="outline">
-              <mat-label>Send to</mat-label>
-              <mat-select formControlName="audience_id">
-                @for (audience of audiences(); track audience.id) {
-                  <mat-option [value]="audience.id">{{ audience.name }}</mat-option>
+            <fieldset [formGroup]="form.controls.schedule">
+              <legend>Schedule</legend>
+              <div class="row">
+                <mat-form-field appearance="outline">
+                  <mat-label>Repeat</mat-label>
+                  <mat-select formControlName="frequency">
+                    @for (f of frequencies; track f.value) {
+                      <mat-option [value]="f.value">{{ f.label }}</mat-option>
+                    }
+                  </mat-select>
+                </mat-form-field>
+                @if (frequency() === 'once') {
+                  <mat-form-field appearance="outline">
+                    <mat-label>Date</mat-label>
+                    <input matInput type="date" formControlName="date" />
+                    @if (form.controls.schedule.controls.date.hasError('server')) {
+                      <mat-error>{{
+                        form.controls.schedule.controls.date.getError('server')
+                      }}</mat-error>
+                    }
+                  </mat-form-field>
                 }
-              </mat-select>
-              @if (eligible(); as text) {
-                <mat-hint>{{ text }}</mat-hint>
+                @if (frequency() === 'monthly') {
+                  <mat-form-field appearance="outline">
+                    <mat-label>Day of the month</mat-label>
+                    <input matInput type="number" min="1" max="31" formControlName="day_of_month" />
+                    <mat-hint>Months without this day are skipped.</mat-hint>
+                    @if (form.controls.schedule.controls.day_of_month.hasError('server')) {
+                      <mat-error>{{
+                        form.controls.schedule.controls.day_of_month.getError('server')
+                      }}</mat-error>
+                    }
+                  </mat-form-field>
+                }
+                <mat-form-field appearance="outline">
+                  <mat-label>Time</mat-label>
+                  <input matInput type="time" formControlName="time" />
+                  @if (form.controls.schedule.controls.time.hasError('required')) {
+                    <mat-error>Enter a time.</mat-error>
+                  } @else if (form.controls.schedule.controls.time.hasError('server')) {
+                    <mat-error>{{
+                      form.controls.schedule.controls.time.getError('server')
+                    }}</mat-error>
+                  }
+                </mat-form-field>
+                <mat-form-field appearance="outline" class="zone">
+                  <mat-label>Time zone</mat-label>
+                  <input matInput formControlName="timezone" [matAutocomplete]="zones" />
+                  @if (form.controls.schedule.controls.timezone.hasError('server')) {
+                    <mat-error>{{
+                      form.controls.schedule.controls.timezone.getError('server')
+                    }}</mat-error>
+                  }
+                  <mat-autocomplete #zones="matAutocomplete">
+                    @for (zone of zoneSuggestions(); track $index) {
+                      <mat-option [value]="zone">{{ zone }}</mat-option>
+                    }
+                  </mat-autocomplete>
+                </mat-form-field>
+              </div>
+              @if (frequency() === 'weekly') {
+                <div
+                  class="weekdays"
+                  role="group"
+                  aria-label="On these days"
+                  formGroupName="weekdays"
+                >
+                  @for (day of weekdays; track day.value) {
+                    <mat-checkbox [formControlName]="day.value">{{ day.label }}</mat-checkbox>
+                  }
+                </div>
               }
-              @if (form.controls.audience_id.hasError('required')) {
-                <mat-error>Choose an audience.</mat-error>
-              } @else if (form.controls.audience_id.hasError('server')) {
-                <mat-error>{{ form.controls.audience_id.getError('server') }}</mat-error>
+              @if (frequency() !== 'once') {
+                <div class="row">
+                  <mat-form-field appearance="outline">
+                    <mat-label>From</mat-label>
+                    <input matInput type="date" formControlName="start_date" />
+                    @if (form.controls.schedule.controls.start_date.hasError('server')) {
+                      <mat-error>{{
+                        form.controls.schedule.controls.start_date.getError('server')
+                      }}</mat-error>
+                    }
+                  </mat-form-field>
+                  <mat-form-field appearance="outline">
+                    <mat-label>Until</mat-label>
+                    <input matInput type="date" formControlName="end_date" />
+                    @if (form.controls.schedule.controls.end_date.hasError('server')) {
+                      <mat-error>{{
+                        form.controls.schedule.controls.end_date.getError('server')
+                      }}</mat-error>
+                    }
+                  </mat-form-field>
+                </div>
               }
-            </mat-form-field>
-          }
-        </fieldset>
+              @if (scheduleProblem(); as text) {
+                <p class="problem" role="alert">{{ text }}</p>
+              }
+            </fieldset>
 
-        <fieldset>
-          <legend>Message</legend>
-          @switch (message().kind) {
-            @case ('none') {
-              <p class="hint">Choose a template to fill its placeholders.</p>
-            }
-            @case ('loading') {
-              <p class="hint" role="status">Loading the template's placeholders…</p>
-            }
-            @case ('error') {
-              <p class="problem" role="alert">
-                Could not load the template.
-                <button mat-button type="button" (click)="reloadTemplate()">Try again</button>
-              </p>
-            }
-            @case ('unsupported') {
-              <p class="problem" role="alert">{{ notMappable }}</p>
-            }
-            @case ('ready') {
-              @if (messageRows().length === 0) {
-                <p class="hint">This template has no placeholders to fill.</p>
+            <fieldset>
+              <legend>Audience</legend>
+              @if (audiencesFailed()) {
+                <p class="problem" role="alert">
+                  Could not load audiences.
+                  <button mat-button type="button" (click)="reloadAudiences()">Try again</button>
+                </p>
               } @else {
-                <app-mapping-rows
-                  [mapping]="form.controls.mapping"
-                  [rows]="messageRows()"
-                  [showProblems]="submitted()"
-                  [serverErrors]="rowErrors()"
-                />
+                <mat-form-field appearance="outline">
+                  <mat-label>Send to</mat-label>
+                  <mat-select formControlName="audience_id">
+                    @for (audience of audiences(); track audience.id) {
+                      <mat-option [value]="audience.id">{{ audience.name }}</mat-option>
+                    }
+                  </mat-select>
+                  @if (eligible(); as text) {
+                    <mat-hint>{{ text }}</mat-hint>
+                  }
+                  @if (form.controls.audience_id.hasError('required')) {
+                    <mat-error>Choose an audience.</mat-error>
+                  } @else if (form.controls.audience_id.hasError('server')) {
+                    <mat-error>{{ form.controls.audience_id.getError('server') }}</mat-error>
+                  }
+                </mat-form-field>
+              }
+            </fieldset>
+          }
+
+          <fieldset>
+            <legend>Message</legend>
+            @switch (message().kind) {
+              @case ('none') {
+                <p class="hint">Choose a template to fill its placeholders.</p>
+              }
+              @case ('loading') {
+                <p class="hint" role="status">Loading the template's placeholders…</p>
+              }
+              @case ('error') {
+                <p class="problem" role="alert">
+                  Could not load the template.
+                  <button mat-button type="button" (click)="reloadTemplate()">Try again</button>
+                </p>
+              }
+              @case ('unsupported') {
+                <p class="problem" role="alert">{{ notMappable }}</p>
+              }
+              @case ('ready') {
+                @if (messageRows().length === 0) {
+                  <p class="hint">This template has no placeholders to fill.</p>
+                } @else {
+                  <app-mapping-rows
+                    [mapping]="form.controls.mapping"
+                    [rows]="messageRows()"
+                    [allowPayload]="trigger() === 'event'"
+                    [showProblems]="submitted()"
+                    [serverErrors]="rowErrors()"
+                  />
+                }
               }
             }
-          }
-        </fieldset>
+          </fieldset>
+        </div>
 
         <app-error-summary [messages]="summary()" />
 
@@ -385,6 +518,27 @@ function toFormPath(field: string | null): string | null {
       display: flex;
       gap: var(--app-space-2);
     }
+    .tabs {
+      display: flex;
+      gap: var(--app-space-1);
+      border-bottom: 1px solid var(--app-color-border);
+    }
+    .tabs .selected {
+      border-bottom: 2px solid currentColor;
+      border-radius: 0;
+      font-weight: 500;
+    }
+    .panel {
+      display: flex;
+      flex-direction: column;
+      gap: var(--app-space-3);
+    }
+    .panel[hidden] {
+      display: none;
+    }
+    .wide {
+      width: 100%;
+    }
   `,
 })
 export class RuleFormComponent {
@@ -405,12 +559,20 @@ export class RuleFormComponent {
     {
       // Kept rows come back before the template's placeholders load; matching rows keep them.
       prepare: (value) => {
-        const kept = (value as { mapping?: Record<string, unknown> }).mapping ?? {};
-        for (const id of Object.keys(kept)) {
+        const kept = value as {
+          mapping?: Record<string, unknown>;
+          event?: { conditions?: unknown[] };
+        };
+        for (const id of Object.keys(kept.mapping ?? {})) {
           this.form.controls.mapping.addControl(id, mappingRowGroup(this.#fb, 'text'), {
             emitEvent: false,
           });
         }
+        const conditions = this.form.controls.event.controls.conditions;
+        for (let i = conditions.length; i < (kept.event?.conditions?.length ?? 0); i++) {
+          conditions.push(conditionGroup(this.#fb), { emitEvent: false });
+        }
+        syncRuleFields(this.form);
       },
     },
   );
@@ -429,8 +591,10 @@ export class RuleFormComponent {
     newVersionNotice(this.rule()?.current_version.version_no ?? 0),
   );
   readonly savedNote = signal<string | null>(null);
-  /** The loaded version's content and name, to tell a rename from a new version. */
-  #baseline: { name: string; content: RuleContent; versionId: string } | null = null;
+  /** The loaded version and name, to tell a rename from a new version. */
+  #baseline: { name: string; rule: RuleResponse; versionId: string } | null = null;
+  readonly cannotShow = FORM_CANNOT_SHOW;
+  readonly eventTypeMax = EVENT_TYPE_MAX;
   readonly nameMax = RULE_NAME_MAX;
   readonly frequencies = FREQUENCIES;
   readonly weekdays = WEEKDAYS;
@@ -451,6 +615,45 @@ export class RuleFormComponent {
   readonly rowErrors = signal<Readonly<Record<string, string>>>({});
   /** Bumped when backend errors are placed, so `scheduleProblem` reads them again. */
   readonly #serverErrors = signal(0);
+
+  readonly trigger = toSignal(
+    this.form.controls.trigger.valueChanges.pipe(
+      startWith(null),
+      map(() => this.form.controls.trigger.getRawValue()),
+    ),
+    { requireSync: true },
+  );
+  readonly view = toSignal(
+    this.form.controls.view.valueChanges.pipe(
+      startWith(null),
+      map(() => this.form.controls.view.getRawValue()),
+    ),
+    { requireSync: true },
+  );
+  readonly #json = toSignal(
+    this.form.controls.json.valueChanges.pipe(startWith(this.form.controls.json.value)),
+    { requireSync: true },
+  );
+  /** The JSON's syntax problem and the backend's errors with their JSON paths. */
+  readonly #jsonServerErrors = signal<readonly string[]>([]);
+  readonly #jsonChecked = signal(false);
+  readonly jsonProblems = computed(() => {
+    const text = this.#json();
+    const out: string[] = [];
+    if (this.#jsonChecked()) {
+      const parsed = parseContent(text, this.trigger());
+      if (!parsed.ok) out.push(parsed.message);
+    }
+    return [...out, ...this.#jsonServerErrors()];
+  });
+  /** Whether the JSON can be shown in the form (AC-FE-NTF-3). */
+  readonly formAvailable = computed(() => {
+    if (this.view() !== 'json') return true;
+    const parsed = parseContent(this.#json(), this.trigger());
+    return parsed.ok && this.#fits(parsed.content) !== null;
+  });
+  /** Backend errors on flat conditions, by index (FE-NTF-5). */
+  readonly conditionErrors = signal<Readonly<Record<number, string>>>({});
 
   readonly #schedule = toSignal(
     this.form.controls.schedule.valueChanges.pipe(
@@ -491,6 +694,23 @@ export class RuleFormComponent {
   readonly eligible = signal<string | null>(null);
 
   constructor() {
+    // Backend errors go away once the user edits what they were about.
+    this.form.controls.json.valueChanges
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => this.#jsonServerErrors.set([]));
+    this.form.controls.event.controls.conditions.valueChanges
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => {
+        if (Object.keys(this.conditionErrors()).length > 0) this.conditionErrors.set({});
+      });
+    // "From event field" is for event rules only: a new schedule rule drops those choices.
+    this.form.controls.trigger.valueChanges.pipe(takeUntilDestroyed()).subscribe((trigger) => {
+      if (trigger !== 'schedule') return;
+      for (const row of Object.values(this.form.controls.mapping.controls)) {
+        if (row.controls.source.value === 'payload') row.controls.source.setValue('');
+      }
+    });
+
     // Edit mode: fill the form from the current version; a restored form keeps its input.
     effect(() => {
       const rule = this.rule();
@@ -523,6 +743,7 @@ export class RuleFormComponent {
         if (state.kind === 'none' || state.kind === 'unsupported') {
           syncMappingRows(this.form.controls.mapping, [], this.#fb);
         }
+        syncRuleFields(this.form);
         this.message.set(state);
       });
 
@@ -589,30 +810,113 @@ export class RuleFormComponent {
     const version = rule.current_version;
     const first = this.#baseline === null;
     if (!first && this.#baseline!.versionId === version.id) return;
-    this.#baseline = { name: rule.name, content: contentOfVersion(version), versionId: version.id };
+    this.#baseline = { name: rule.name, rule, versionId: version.id };
     this.form.controls.basics.controls.account_id.disable({ emitEvent: false });
-    if (first && this.restored()) return; // FE-FND-4: the restored input wins
-    const values = rowValuesOf(version.parameter_mapping);
-    const mapping = this.form.controls.mapping;
-    syncMappingRows(mapping, [], this.#fb);
-    for (const id of Object.keys(values)) {
-      mapping.addControl(id, mappingRowGroup(this.#fb, 'text', values[id]), { emitEvent: false });
+    if (first && this.restored()) {
+      // FE-FND-4: the restored input wins; the trigger stays fixed.
+      this.form.controls.trigger.setValue(rule.trigger_type);
+      this.form.controls.trigger.disable({ emitEvent: false });
+      return;
     }
+    this.form.controls.trigger.setValue(rule.trigger_type);
+    this.form.controls.trigger.disable({ emitEvent: false });
     this.form.patchValue({
       basics: { name: rule.name, account_id: rule.account_id, template_id: version.template_id },
-      schedule: scheduleValueOf(version.schedule_spec),
-      audience_id: version.audience_spec?.audience_id ?? '',
     });
+    const content = versionContent(version, rule.trigger_type);
+    const patch = contentToForm(content, rule.trigger_type, null);
+    if (patch) {
+      this.#apply(patch);
+      this.form.controls.view.setValue('form');
+    } else {
+      // AC-FE-NTF-3: a version the form cannot show opens in the JSON view.
+      this.form.controls.json.setValue(JSON.stringify(content, null, 2));
+      this.form.controls.view.setValue('json');
+    }
     this.form.markAsPristine();
+  }
+
+  /** Puts content into the form's fields (FE-NTF-6, switching from JSON to Form). */
+  #apply(patch: FormPatch): void {
+    const mapping = this.form.controls.mapping;
+    for (const row of Object.values(mapping.controls)) row.controls.source.setValue('');
+    for (const [id, value] of Object.entries(patch.mapping)) {
+      const existing = mapping.controls[id];
+      if (existing) existing.setValue(value);
+      else mapping.addControl(id, mappingRowGroup(this.#fb, 'text', value), { emitEvent: false });
+    }
+    if (patch.schedule) this.form.controls.schedule.setValue(patch.schedule);
+    if (patch.audience_id !== undefined) this.form.controls.audience_id.setValue(patch.audience_id);
+    if (patch.event) {
+      const event = this.form.controls.event;
+      const conditions = event.controls.conditions;
+      conditions.clear({ emitEvent: false });
+      for (const c of patch.event.conditions) {
+        conditions.push(conditionGroup(this.#fb, c), { emitEvent: false });
+      }
+      event.patchValue({
+        event_type: patch.event.event_type,
+        match: patch.event.match,
+        destination: patch.event.destination,
+      });
+    }
+    syncRuleFields(this.form);
+  }
+
+  #fits(content: RuleContentJson): FormPatch | null {
+    const message = this.message();
+    return contentToForm(content, this.trigger(), message.kind === 'ready' ? message.rows : null);
+  }
+
+  #formContent(): RuleContentJson {
+    const v = this.form.getRawValue();
+    return formContent({
+      trigger: v.trigger,
+      schedule: v.schedule,
+      audience_id: v.audience_id,
+      event: v.event,
+      mapping: v.mapping,
+      rows: this.messageRows(),
+    });
+  }
+
+  /** Form → JSON: always possible; the JSON shows what the form would send. */
+  showJson(): void {
+    if (this.view() === 'json') return;
+    this.form.controls.json.setValue(JSON.stringify(this.#formContent(), null, 2));
+    this.#jsonChecked.set(false);
+    this.form.controls.view.setValue('json');
+  }
+
+  /** JSON → Form: only when the JSON fits the form (AC-FE-NTF-3). */
+  showForm(): void {
+    if (this.view() === 'form') return;
+    const parsed = parseContent(this.form.controls.json.value, this.trigger());
+    const patch = parsed.ok ? this.#fits(parsed.content) : null;
+    if (!patch) return;
+    this.#apply(patch);
+    this.form.controls.view.setValue('form');
   }
 
   submit(): Promise<void> {
     return this.rule() ? this.#save() : this.create();
   }
 
-  /** The checks before sending, shared by create and save; the rows, or null to stop. */
-  #ready(): readonly MappingRow[] | null {
+  /** The checks before sending, shared by create and save: the content, or null to stop. */
+  #ready(): RuleContentJson | null {
     this.#submitted.set(true);
+    this.#jsonServerErrors.set([]);
+    if (this.view() === 'json') {
+      // FE-NTF-6: the syntax is checked before sending; the rest is the backend's.
+      this.#jsonChecked.set(true);
+      const parsed = parseContent(this.form.controls.json.value, this.trigger());
+      if (this.form.invalid) this.form.markAllAsTouched();
+      if (!parsed.ok || this.form.invalid) {
+        this.summary.set(parsed.ok ? [] : ['Fix the JSON before saving.']);
+        return null;
+      }
+      return parsed.content;
+    }
     const message = this.message();
     if (this.form.invalid || message.kind !== 'ready') {
       this.form.markAllAsTouched();
@@ -625,7 +929,7 @@ export class RuleFormComponent {
       );
       return null;
     }
-    return message.rows;
+    return this.#formContent();
   }
 
   /** FE-NTF-7: the name, plus the content only when it changed (a new version). */
@@ -633,19 +937,17 @@ export class RuleFormComponent {
     const rule = this.rule();
     if (!rule || this.submitting() || !this.#baseline) return;
     this.savedNote.set(null);
-    const rows = this.#ready();
-    if (!rows) return;
-    const { basics, schedule, audience_id, mapping } = this.form.getRawValue();
-    const content: RuleContent = {
-      template_id: basics.template_id,
-      schedule_spec: toScheduleSpec(schedule),
-      audience_spec: { audience_id },
-      parameter_mapping: toParameterMapping(rows, mapping),
-    };
+    const content = this.#ready();
+    if (!content) return;
+    const { basics } = this.form.getRawValue();
     const body: UpdateRuleRequest = {};
     const name = basics.name.trim();
     if (name !== this.#baseline.name) body.name = name;
-    if (!sameContent(content, this.#baseline.content)) Object.assign(body, content);
+    const version = this.#baseline.rule.current_version;
+    const templateChanged = basics.template_id !== version.template_id;
+    if (templateChanged || !sameAsVersion(content, version, rule.trigger_type)) {
+      Object.assign(body, { template_id: basics.template_id }, content);
+    }
     if (Object.keys(body).length === 0) {
       this.summary.set([]);
       this.savedNote.set(NOTHING_TO_SAVE);
@@ -672,23 +974,20 @@ export class RuleFormComponent {
 
   async create(): Promise<void> {
     if (this.submitting()) return;
-    const rows = this.#ready();
-    if (!rows) return;
-    const { basics, schedule, audience_id, mapping } = this.form.getRawValue();
+    const content = this.#ready();
+    if (!content) return;
+    const { basics, trigger } = this.form.getRawValue();
     this.submitting.set(true);
     this.summary.set([]);
     try {
-      const rule = await firstValueFrom(
-        this.#data.create({
-          name: basics.name.trim(),
-          account_id: basics.account_id,
-          template_id: basics.template_id,
-          trigger_type: 'schedule',
-          schedule_spec: toScheduleSpec(schedule),
-          audience_spec: { audience_id },
-          parameter_mapping: toParameterMapping(rows, mapping),
-        }),
-      );
+      const body: CreateRuleRequest = {
+        name: basics.name.trim(),
+        account_id: basics.account_id,
+        template_id: basics.template_id,
+        trigger_type: trigger as TriggerType,
+        ...(withoutNulls(content) as Partial<CreateRuleRequest>),
+      };
+      const rule = await firstValueFrom(this.#data.create(body));
       // Saved: nothing left to restore after a session end.
       this.form.markAsPristine();
       const url = `/notifications/rules/${rule.id}`;
@@ -706,10 +1005,21 @@ export class RuleFormComponent {
       this.summary.set(['Something went wrong. Try again.']);
       return;
     }
+    if (this.view() === 'json') {
+      this.#showJsonFailure(error);
+      return;
+    }
+    // FE-NTF-5: errors on flat conditions show in their row.
+    const onConditions: Record<number, string> = {};
     // FE-NTF-4: errors on `parameter_mapping.<section>.<key>…` show in that row.
     const rows = this.messageRows();
     const onRows: Record<string, string> = {};
     const rest = error.details.filter((d) => {
+      const index = conditionIndexOf(d.field);
+      if (index !== null && index < this.form.controls.event.controls.conditions.length) {
+        onConditions[index] ??= detailMessage(error.code, d) ?? d.message;
+        return false;
+      }
       const id = mappingRowOfField(d.field);
       const row = id ? rows.find((r) => r.id === id) : undefined;
       if (!row) return true;
@@ -720,6 +1030,7 @@ export class RuleFormComponent {
       return false;
     });
     this.rowErrors.set(onRows);
+    this.conditionErrors.set(onConditions);
     const mapped = new ApiError(
       error.status,
       error.code,
@@ -737,5 +1048,40 @@ export class RuleFormComponent {
     this.summary.set(
       Object.keys(onRows).length > 0 ? [MAP_EVERY_PLACEHOLDER, ...unplaced] : unplaced,
     );
+  }
+
+  /**
+   * FE-NTF-6: in the JSON view the backend's errors are listed against their JSON path;
+   * the name, account and template keep their own fields; the rest goes to the summary.
+   */
+  #showJsonFailure(error: ApiError): void {
+    if (error.details.length === 0) {
+      this.summary.set([messageFor(error, { item: 'rule' })]);
+      return;
+    }
+    const onJson: string[] = [];
+    const basics = error.details.filter((d) => d.field && BASICS.includes(d.field));
+    for (const d of error.details) {
+      if (d.field && BASICS.includes(d.field)) continue;
+      const text = detailMessage(error.code, d) ?? d.message;
+      if (d.field) onJson.push(`${d.field}: ${text}`);
+      else onJson.push(text);
+    }
+    const unplaced = applyServerErrors(
+      this.form,
+      new ApiError(
+        error.status,
+        error.code,
+        error.message,
+        basics.map((d) => ({ ...d, field: toFormPath(d.field) })),
+        error.requestId,
+        error.retryAfter,
+      ),
+    );
+    this.#jsonServerErrors.set(onJson);
+    this.summary.set([
+      'The backend did not accept the rule. See the problems under the JSON.',
+      ...unplaced,
+    ]);
   }
 }
