@@ -1,6 +1,14 @@
 import { expect, test, type Page } from '@playwright/test';
+import type { Readable } from 'node:stream';
 
 import { collectConsoleProblems } from './support/console';
+
+/** A download's text (the example CSV). */
+async function streamText(stream: Readable): Promise<string> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of stream) chunks.push(Buffer.from(chunk as Uint8Array));
+  return Buffer.concat(chunks).toString('utf8');
+}
 import { trackPrivacy } from './support/privacy';
 
 // Fake values from testing/fixtures (the mocked API).
@@ -144,6 +152,13 @@ test('recipients: paste a list, upload a CSV, remove a recipient', async ({ page
   // Upload CSV: the file goes to the (mocked) backend as multipart with an idempotency key.
   await page.getByRole('button', { name: 'Upload CSV' }).click();
   const upload = page.getByRole('dialog', { name: 'Upload CSV' });
+  // The example file: the template's columns and one row of instructions (FE-CMP-9).
+  const download = page.waitForEvent('download');
+  await upload.getByRole('button', { name: 'Download example CSV' }).click();
+  const example = await download;
+  expect(example.suggestedFilename()).toBe('recipients-example.csv');
+  const exampleText = await streamText(await example.createReadStream());
+  expect(exampleText.split('\r\n')[0]).toBe('phone,name,header_link,body_1');
   await upload.getByLabel('CSV file').setInputFiles({
     name: 'recipients.csv',
     mimeType: 'text/csv',

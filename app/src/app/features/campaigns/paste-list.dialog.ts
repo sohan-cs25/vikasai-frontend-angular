@@ -1,6 +1,18 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  signal,
+} from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
+import {
+  FormControl,
+  FormRecord,
+  NonNullableFormBuilder,
+  ReactiveFormsModule,
+} from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { firstValueFrom, map, startWith } from 'rxjs';
@@ -11,16 +23,21 @@ import { Countdown } from '../../core/countdown';
 import { formatCount } from '../../core/formatters';
 import { ErrorBannerComponent } from '../../ui/error-banner.component';
 import type { RecipientDialogData, RecipientDialogResult } from './add-from-audience.dialog';
+import {
+  PLACEHOLDERS_UNREADABLE,
+  PlaceholdersLoader,
+  toRecipientParameters,
+} from './campaign-placeholders';
 import { addedSummary, errorLines } from './recipient-results';
 import { MAX_PASTE_ROWS, RecipientsData } from './recipients.data';
 
 const FIRST_ROWS = 3;
 
 /**
- * Paste list (FE-CMP-9): a table of Phone and Name, at most MAX_PASTE_ROWS rows per
- * submission (checked before sending). Typed numbers and names are cleared after success,
- * are never logged and are not kept for restore after a session end (api-usage §6).
- * Placeholder columns wait for B-6.
+ * Paste list (FE-CMP-9): a table of Phone, Name and one column per placeholder of the
+ * campaign's template version (B-6), at most MAX_PASTE_ROWS rows per submission (checked
+ * before sending). Typed numbers, names and values are cleared after success, are never
+ * logged and are not kept for restore after a session end (api-usage §6).
  */
 @Component({
   selector: 'app-paste-list-dialog',
@@ -30,11 +47,33 @@ const FIRST_ROWS = 3;
     <h2 mat-dialog-title>Paste a list</h2>
     <mat-dialog-content>
       <p>Phone with country code, for example +91…; name is optional. Empty rows are left out.</p>
+      @switch (placeholders.state().kind) {
+        @case ('loading') {
+          <p role="status">ⓘ Loading the template's placeholders…</p>
+        }
+        @case ('error') {
+          <p class="problem" role="alert">
+            Could not load the template's placeholders.
+            <button mat-button type="button" (click)="placeholders.reload()">Try again</button>
+          </p>
+        }
+        @case ('unsupported') {
+          <p class="problem" role="alert">{{ unreadable }}</p>
+        }
+        @case ('ready') {
+          @if (columns().length > 0) {
+            <p>Give a value for each placeholder; a recipient without one is marked invalid.</p>
+          }
+        }
+      }
       <table [formGroup]="form">
         <thead>
           <tr>
             <th scope="col">Phone</th>
             <th scope="col">Name</th>
+            @for (column of columns(); track column.id) {
+              <th scope="col">{{ column.label }}</th>
+            }
             <th scope="col"><span class="visually-hidden">Remove</span></th>
           </tr>
         </thead>
@@ -56,6 +95,17 @@ const FIRST_ROWS = 3;
                   [attr.aria-label]="'Name, row ' + (i + 1)"
                 />
               </td>
+              @for (column of columns(); track column.id) {
+                <td [formGroup]="row.controls.params">
+                  @if (row.controls.params.controls[column.id]) {
+                    <input
+                      [formControlName]="column.id"
+                      autocomplete="off"
+                      [attr.aria-label]="column.label + ', row ' + (i + 1)"
+                    />
+                  }
+                </td>
+              }
               <td>
                 <button
                   mat-button
@@ -133,6 +183,13 @@ export class PasteListDialogComponent {
     inject<MatDialogRef<PasteListDialogComponent, RecipientDialogResult>>(MatDialogRef);
   readonly #input = inject<RecipientDialogData>(MAT_DIALOG_DATA);
 
+  readonly placeholders = new PlaceholdersLoader(
+    this.#data,
+    this.#input.templateId,
+    this.#input.templateVersionId,
+  );
+  readonly columns = computed(() => this.placeholders.rows());
+  readonly unreadable = PLACEHOLDERS_UNREADABLE;
   readonly maxRows = formatCount(MAX_PASTE_ROWS);
   readonly form = this.#fb.group({
     rows: this.#fb.array(Array.from({ length: FIRST_ROWS }, () => this.#row())),
@@ -159,6 +216,15 @@ export class PasteListDialogComponent {
     return error ? errorLines(error).join(' ') : null;
   });
 
+  constructor() {
+    // A column per placeholder in every row, once the placeholders are known.
+    effect(() => {
+      const ids = this.columns().map((c) => c.id);
+      for (const row of this.form.controls.rows.controls)
+        this.#withColumns(row.controls.params, ids);
+    });
+  }
+
   addRow(): void {
     if (this.atLimit()) return;
     this.form.controls.rows.push(this.#row());
@@ -173,7 +239,15 @@ export class PasteListDialogComponent {
     const recipients: RecipientInput[] = this.form.controls.rows
       .getRawValue()
       .filter((row) => row.phone.trim() !== '')
-      .map((row) => ({ phone: row.phone.trim(), name: row.name.trim() || null }));
+      .map((row) => {
+        const recipient: RecipientInput = {
+          phone: row.phone.trim(),
+          name: row.name.trim() || null,
+        };
+        const parameters = toRecipientParameters(this.columns(), row.params);
+        if (parameters) recipient.parameters = parameters;
+        return recipient;
+      });
     this.nothing.set(recipients.length === 0);
     this.tooMany.set(recipients.length > MAX_PASTE_ROWS);
     if (recipients.length === 0 || recipients.length > MAX_PASTE_ROWS) return;
@@ -206,6 +280,17 @@ export class PasteListDialogComponent {
   }
 
   #row() {
-    return this.#fb.group({ phone: '', name: '' });
+    const params = new FormRecord<FormControl<string>>({});
+    this.#withColumns(
+      params,
+      this.columns().map((c) => c.id),
+    );
+    return this.#fb.group({ phone: '', name: '', params });
+  }
+
+  #withColumns(params: FormRecord<FormControl<string>>, ids: readonly string[]): void {
+    for (const id of ids) {
+      if (!params.controls[id]) params.addControl(id, this.#fb.control(''));
+    }
   }
 }

@@ -391,7 +391,11 @@ export class RecipientsTabComponent {
           ? UploadCsvDialogComponent
           : PasteListDialogComponent;
     const ref = this.#dialog.open<unknown, RecipientDialogData, RecipientDialogResult>(component, {
-      data: { campaignId: this.campaign().id },
+      data: {
+        campaignId: this.campaign().id,
+        templateId: this.campaign().template_id,
+        templateVersionId: this.campaign().template_version_id,
+      },
       width: kind === 'paste' ? '640px' : '520px',
     });
     const outcome = await firstValueFrom(ref.afterClosed());

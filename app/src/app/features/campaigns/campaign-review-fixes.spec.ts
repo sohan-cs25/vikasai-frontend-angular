@@ -31,6 +31,7 @@ import { AppComponent } from '../../app.component';
 import { routes } from '../../app.routes';
 import { STALE_MESSAGE } from './campaign-page.component';
 import { DELIVERY_CHANGED } from './deliveries-tab.component';
+import { mapDefaultPlaceholders } from '../../../../testing/campaign-placeholders';
 
 const PAGE = `/campaigns/${FAKE_PAGE_CAMPAIGN_ID}`;
 const WAIT = { timeout: 5000 };
@@ -88,6 +89,7 @@ describe('FM2 review follow-ups', () => {
       const dialog = await screen.findByRole('dialog');
       fireEvent.click(await within(dialog).findByRole('combobox', { name: 'Audience' }));
       fireEvent.click(await screen.findByRole('option', { name: 'Test audience 01' }));
+      await mapDefaultPlaceholders(dialog);
       seedCampaigns(fakeCampaignIn('processing', { name: 'Test campaign – draft' }));
       fireEvent.click(within(dialog).getByRole('button', { name: 'Add recipients' }));
       expect(await screen.findByText(STALE_MESSAGE)).toBeTruthy();

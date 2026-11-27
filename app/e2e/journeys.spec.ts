@@ -56,6 +56,14 @@ test('journey 1: create a draft, add recipients from an audience, review, start'
   await audience.getByRole('combobox', { name: 'Audience' }).click();
   await page.getByRole('option', { name: 'Test audience 01' }).click();
   await expect(audience.getByText(/1,020 eligible members/)).toBeVisible();
+  // Map the template's placeholders (FE-CMP-8): a fixed image link and the member's name.
+  const header = audience.getByRole('group', { name: 'Header image link' });
+  await header.getByRole('radio', { name: 'Same link for everyone' }).check();
+  await header.getByRole('textbox', { name: 'Link' }).fill('https://media.example.test/heat.jpg');
+  await audience
+    .getByRole('group', { name: '{{1}} in the body' })
+    .getByRole('radio', { name: 'From contact field' })
+    .check();
   await audience.getByRole('button', { name: 'Add recipients' }).click();
   await expect(page.getByText(/Added 3 recipients: 3 valid/)).toBeVisible();
 

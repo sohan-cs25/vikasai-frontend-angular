@@ -15,7 +15,6 @@ import type { UpdateRuleRequest } from '../../api/generated/models/update-rule-r
 import type { TriggerType } from '../../api/generated/models/trigger-type';
 import type { TemplateResponse } from '../../api/generated/models/template-response';
 import { AudiencesService } from '../../api/generated/services/audiences.service';
-import { ContactsService } from '../../api/generated/services/contacts.service';
 import { TemplatesService } from '../../api/generated/services/templates.service';
 import { CampaignsService } from '../../api/generated/services/campaigns.service';
 import { NotificationsService } from '../../api/generated/services/notifications.service';
@@ -72,22 +71,10 @@ export class NotificationsData {
   readonly #deliveries = inject(CampaignsService);
   readonly #idempotency = inject(IdempotencyService);
   readonly #templates = inject(TemplatesService);
-  readonly #contacts = inject(ContactsService);
 
   /** The chosen template, for its placeholders (`current_version.parameter_spec`, FE-NTF-4). */
   template(templateId: string): Observable<TemplateResponse> {
     return this.#templates.getTemplateApiV1TemplatesTemplateIdGet({ template_id: templateId });
-  }
-
-  /** Attribute key suggestions for "From contact field" (FE-NTF-4; needs `contacts.read`). */
-  attributeKeys(prefix: string): Observable<string[]> {
-    return this.#contacts
-      .listAttributeKeysApiV1ContactsAttributeKeysGet({
-        q: prefix.trim() || null,
-        page: 1,
-        page_size: 20,
-      })
-      .pipe(map((list) => list.results.map((r) => r.key)));
   }
 
   /** One page of the rules list; `params` are the list's URL state (ListQuery). */

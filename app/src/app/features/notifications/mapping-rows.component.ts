@@ -1,15 +1,14 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
-import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
+import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core';
+import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { ReactiveFormsModule, type FormRecord } from '@angular/forms';
 import { MatAutocompleteModule } from '@angular/material/autocomplete';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatRadioModule } from '@angular/material/radio';
 import { MatSelectModule } from '@angular/material/select';
-import { catchError, debounceTime, map, of, startWith, switchMap } from 'rxjs';
+import { map, startWith, switchMap } from 'rxjs';
 
-import { PermissionService } from '../../core/permission.service';
-import { NotificationsData } from './notifications.data';
+import { AttributeKeySuggestions } from '../../ui/send-setup/attribute-key-suggestions';
 import {
   ATTRIBUTE_KEY_MAX,
   DATE_FORMATS,
@@ -20,8 +19,6 @@ import {
   type MappingRowGroup,
   type MappingRowValue,
 } from './rule.form';
-
-const SUGGEST_DELAY_MS = 250;
 
 /** The row's own problem in plain English (FE-NTF-4, AC-FE-NTF-2). */
 export function mappingProblem(row: MappingRow, group: MappingRowGroup): string | null {
@@ -209,9 +206,6 @@ export function mappingProblem(row: MappingRow, group: MappingRowGroup): string 
   `,
 })
 export class MappingRowsComponent {
-  readonly #data = inject(NotificationsData);
-  readonly #permissions = inject(PermissionService);
-
   readonly mapping = input.required<FormRecord<MappingRowGroup>>();
   readonly rows = input.required<readonly MappingRow[]>();
   /** Event rules only (T-302): "From event field". */
@@ -236,30 +230,12 @@ export class MappingRowsComponent {
     { initialValue: {} as Record<string, MappingRowValue> },
   );
 
-  readonly #query = signal<string | null>(null);
-  readonly attributeKeys = signal<readonly string[]>([]);
-
-  constructor() {
-    toObservable(this.#query)
-      .pipe(
-        debounceTime(SUGGEST_DELAY_MS),
-        switchMap((q) =>
-          q === null || !this.#canReadContacts()
-            ? of<string[]>([])
-            : this.#data.attributeKeys(q).pipe(catchError(() => of<string[]>([]))),
-        ),
-        takeUntilDestroyed(),
-      )
-      .subscribe((keys) => this.attributeKeys.set(keys));
-  }
-
-  #canReadContacts(): boolean {
-    return this.#permissions.can('contacts.read');
-  }
+  readonly #suggestions = new AttributeKeySuggestions();
+  readonly attributeKeys = this.#suggestions.keys;
 
   /** Suggestions come from `GET /contacts/attribute-keys` when the user has `contacts.read`. */
   suggest(prefix: string): void {
-    if (this.#canReadContacts()) this.#query.set(prefix);
+    this.#suggestions.suggest(prefix);
   }
 
   /** Bumped when focus leaves a row: `touched` is not a signal (review follow-up). */

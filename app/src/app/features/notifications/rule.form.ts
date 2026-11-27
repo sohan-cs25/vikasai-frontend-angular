@@ -17,8 +17,6 @@ import type { RuleParameterMapping } from '../../api/generated/models/rule-param
 import type { RuleParameterSource } from '../../api/generated/models/rule-parameter-source';
 import type { RuleVersionResponse } from '../../api/generated/models/rule-version-response';
 import type { ScheduleSpec } from '../../api/generated/models/schedule-spec';
-import type { TemplateParameter } from '../../api/generated/models/template-parameter';
-import type { TemplateParameterSpec } from '../../api/generated/models/template-parameter-spec';
 import type { TextTransform } from '../../api/generated/models/text-transform';
 import type { TriggerType } from '../../api/generated/models/trigger-type';
 import { isKnownTimeZone } from '../../core/formatters';
@@ -215,7 +213,20 @@ export const MAPPING_TEXT_MAX = 1000;
 export const ATTRIBUTE_KEY_MAX = 100;
 export const PAYLOAD_PATH_SEGMENTS = 5;
 
-export type MappingSection = 'header' | 'body' | 'buttons';
+// The placeholder rows are shared with campaigns (core/template-parameters.ts).
+export {
+  mappingLabel,
+  mappingRowId,
+  mappingRows,
+  type MappingRow,
+  type MappingSection,
+} from '../../core/template-parameters';
+import {
+  HTTPS_LINK,
+  mappingRowId,
+  type MappingRow,
+  type MappingSection,
+} from '../../core/template-parameters';
 export type MappingSourceChoice = '' | 'literal' | 'contact_attribute' | 'payload';
 export type ContactFieldChoice = 'display_name' | 'phone' | 'attribute';
 export type TransformChoice = '' | TextTransform | 'date_format';
@@ -235,54 +246,6 @@ export const DATE_FORMATS: readonly { value: DateFormat; label: string }[] = [
   { value: 'date_time', label: '15 Nov 2026 14:30' },
 ];
 
-/** One placeholder of the chosen template, as a mapping row. */
-export interface MappingRow {
-  /** Form control name: `<section>__<key>` (dots are not allowed in control names). */
-  readonly id: string;
-  readonly section: MappingSection;
-  readonly key: string;
-  readonly kind: ParameterKind;
-  readonly label: string;
-}
-
-const SECTION_OF: Record<TemplateParameter['component'], MappingSection> = {
-  header: 'header',
-  body: 'body',
-  button: 'buttons',
-};
-
-export function mappingRowId(section: MappingSection, key: string): string {
-  return `${section}__${key}`;
-}
-
-function rowLabel(section: MappingSection, key: string, kind: ParameterKind): string {
-  if (section === 'header' && kind !== 'text') return `Header ${kind} link`;
-  if (section === 'buttons') {
-    const index = Number(key);
-    return Number.isInteger(index) ? `Link ending of button ${index + 1}` : `Button ${key}`;
-  }
-  return `{{${key}}} in the ${section}`;
-}
-
-/**
- * The rows for a template version's `parameter_spec`, in send order. `null` when the app
- * cannot map this template: no spec, structural errors or unsupported parts (the backend
- * refuses such a mapping with `unsupported_template`).
- */
-export function mappingRows(spec: TemplateParameterSpec | null | undefined): MappingRow[] | null {
-  if (!spec || spec.errors.length > 0 || spec.unsupported.length > 0) return null;
-  return spec.parameters.map((p) => {
-    const section = SECTION_OF[p.component];
-    return {
-      id: mappingRowId(section, p.key),
-      section,
-      key: p.key,
-      kind: p.kind,
-      label: rowLabel(section, p.key, p.kind),
-    };
-  });
-}
-
 export interface MappingRowValue {
   source: MappingSourceChoice;
   value: string;
@@ -295,8 +258,6 @@ export interface MappingRowValue {
   date_timezone: string;
 }
 
-const LINK = /^https:\/\/[^\s/]+\.[^\s]+$/;
-
 /** Every placeholder must be mapped, and each source complete (backend `validate_mapping`). */
 function mappingRowRules(kind: ParameterKind) {
   return (group: AbstractControl): ValidationErrors | null => {
@@ -307,7 +268,7 @@ function mappingRowRules(kind: ParameterKind) {
       if (!text) return { valueRequired: true };
       if (codePointLength(v.value) > MAPPING_TEXT_MAX) return { valueTooLong: true };
       // FE-NTF-4 (owner 2026-11-27): a fixed media link is checked now, not at send time.
-      if (kind !== 'text' && !LINK.test(text)) return { linkHttps: true };
+      if (kind !== 'text' && !HTTPS_LINK.test(text)) return { linkHttps: true };
       return null;
     }
     if (v.source === 'contact_attribute' && v.field === 'attribute') {
@@ -526,12 +487,6 @@ export function contentOfVersion(version: RuleVersionResponse): RuleContent {
     audience_spec: { audience_id: version.audience_spec?.audience_id ?? '' },
     parameter_mapping: toParameterMapping(rows, values),
   };
-}
-
-/** A placeholder of a saved mapping, named as its row is (version view). */
-export function mappingLabel(section: MappingSection, key: string): string {
-  if (section === 'header' && key === 'link') return 'Header media link';
-  return rowLabel(section, key, 'text');
 }
 
 const CONTACT_FIELDS: Record<string, string> = { display_name: 'Name', phone: 'Phone' };

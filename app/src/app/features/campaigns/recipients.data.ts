@@ -1,7 +1,10 @@
 import { Injectable, inject } from '@angular/core';
 import { Observable, forkJoin, map } from 'rxjs';
 
+import type { AddFromAudienceRequest } from '../../api/generated/models/add-from-audience-request';
 import type { AudienceResponse } from '../../api/generated/models/audience-response';
+import type { ParameterMapping } from '../../api/generated/models/parameter-mapping';
+import { TemplatesService } from '../../api/generated/services/templates.service';
 import type { DeliveryStatus } from '../../api/generated/models/delivery-status';
 import type { RecipientInput } from '../../api/generated/models/recipient-input';
 import type { RecipientListResponse } from '../../api/generated/models/recipient-list-response';
@@ -11,7 +14,8 @@ import type { RecipientsRefreshResponse } from '../../api/generated/models/recip
 import { AudiencesService } from '../../api/generated/services/audiences.service';
 import { CampaignRecipientsService } from '../../api/generated/services/campaign-recipients.service';
 import { IdempotencyService, fingerprintOf } from '../../core/idempotency.service';
-import { allPages } from '../../core/all-pages';
+import { MAX_PAGE_SIZE, allPages } from '../../core/all-pages';
+import { mappingRows, type MappingRow } from '../../core/template-parameters';
 
 /** The most recipients a campaign can have (FE-CMP-10; backend CMP limit). */
 export const MAX_RECIPIENTS = 10_000;
@@ -55,6 +59,7 @@ export class RecipientsData {
   readonly #recipients = inject(CampaignRecipientsService);
   readonly #audiences = inject(AudiencesService);
   readonly #idempotency = inject(IdempotencyService);
+  readonly #templates = inject(TemplatesService);
 
   list(
     campaignId: string,
@@ -132,11 +137,37 @@ export class RecipientsData {
     );
   }
 
-  addFromAudience(campaignId: string, audienceId: string): Observable<RecipientsAddedResponse> {
+  /** Add from audience (FE-CMP-8) with one source per placeholder. */
+  addFromAudience(
+    campaignId: string,
+    audienceId: string,
+    parameters: ParameterMapping = {},
+  ): Observable<RecipientsAddedResponse> {
+    const body: AddFromAudienceRequest = { audience_id: audienceId };
+    if (Object.keys(parameters).length > 0) body.parameters = parameters;
     return this.#recipients.addFromAudienceApiV1CampaignsCampaignIdRecipientsFromAudiencePost({
       campaign_id: campaignId,
-      body: { audience_id: audienceId },
+      body,
     });
+  }
+
+  /**
+   * The placeholders of the campaign's template version (B-6 `parameter_spec`), from that
+   * version in `GET /templates/{id}/versions`; null when the app cannot fill them.
+   */
+  placeholders(templateId: string, versionId: string): Observable<MappingRow[] | null> {
+    return allPages((page) =>
+      this.#templates.listVersionsApiV1TemplatesTemplateIdVersionsGet({
+        template_id: templateId,
+        page,
+        page_size: MAX_PAGE_SIZE,
+      }),
+    ).pipe(
+      map((versions) => {
+        const version = versions.find((v) => v.id === versionId);
+        return version ? mappingRows(version.parameter_spec) : null;
+      }),
+    );
   }
 
   /** Every audience, for the picker. */

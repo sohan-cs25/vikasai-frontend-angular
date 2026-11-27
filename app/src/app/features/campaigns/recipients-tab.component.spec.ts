@@ -31,6 +31,7 @@ import { of, throwError } from 'rxjs';
 import { ApiError } from '../../core/api-error';
 import { IdempotencyService, MAY_HAVE_GONE_THROUGH } from '../../core/idempotency.service';
 import { AUDIENCE_ALREADY_ADDED } from './recipient-results';
+import { mapDefaultPlaceholders } from '../../../../testing/campaign-placeholders';
 import { RecipientsData } from './recipients.data';
 
 const PAGE = `/campaigns/${FAKE_PAGE_CAMPAIGN_ID}?tab=recipients`;
@@ -272,6 +273,7 @@ describe('Recipients tab (FE-CMP-10)', () => {
       fireEvent.click(await within(dialog).findByRole('combobox', { name: 'Audience' }));
       fireEvent.click(await screen.findByRole('option', { name: 'Test audience 01' }));
       expect(await within(dialog).findByText(/1,020 eligible members/)).toBeTruthy();
+      await mapDefaultPlaceholders(dialog);
       fireEvent.click(within(dialog).getByRole('button', { name: 'Add recipients' }));
 
       expect(
@@ -290,6 +292,7 @@ describe('Recipients tab (FE-CMP-10)', () => {
       const dialog = await screen.findByRole('dialog');
       fireEvent.click(await within(dialog).findByRole('combobox', { name: 'Audience' }));
       fireEvent.click(await screen.findByRole('option', { name: 'Test audience 01' }));
+      await mapDefaultPlaceholders(dialog);
       fireEvent.click(within(dialog).getByRole('button', { name: 'Add recipients' }));
       expect(await within(dialog).findByText(new RegExp(AUDIENCE_ALREADY_ADDED))).toBeTruthy();
       expect(storedRecipients(FAKE_PAGE_CAMPAIGN_ID)).toHaveLength(1);

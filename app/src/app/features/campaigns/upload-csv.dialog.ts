@@ -12,13 +12,23 @@ import {
 } from '../../core/idempotency.service';
 import { ErrorBannerComponent } from '../../ui/error-banner.component';
 import type { RecipientDialogData, RecipientDialogResult } from './add-from-audience.dialog';
+import {
+  PLACEHOLDERS_UNREADABLE,
+  PlaceholdersLoader,
+  csvColumn,
+  exampleCsv,
+} from './campaign-placeholders';
 import { addedSummary, errorLines } from './recipient-results';
+
+export const EXAMPLE_CSV_NAME = 'recipients-example.csv';
 import { RecipientsData, importAction } from './recipients.data';
 
 /**
  * Upload CSV (FE-CMP-9) with an idempotency key. The help names the columns as the
- * contract does; the example file built from the template's placeholders waits for B-6.
- * The file is never read or kept by the app: it goes to the backend as is.
+ * contract does, lists this template's placeholder columns (B-6) and offers an example
+ * file: the header row and one row of instructions, never sample contacts (owner
+ * 2026-11-27, constitution §4.7). The chosen file is never read or kept by the app: it
+ * goes to the backend as is.
  */
 @Component({
   selector: 'app-upload-csv-dialog',
@@ -40,6 +50,37 @@ import { RecipientsData, importAction } from './recipients.data';
           <code>button_0</code>
         </li>
       </ul>
+      @switch (placeholders.state().kind) {
+        @case ('loading') {
+          <p role="status">ⓘ Loading the template's placeholders…</p>
+        }
+        @case ('error') {
+          <p class="problem" role="alert">
+            Could not load the template's placeholders.
+            <button mat-button type="button" (click)="placeholders.reload()">Try again</button>
+          </p>
+        }
+        @case ('unsupported') {
+          <p class="problem" role="alert">{{ unreadable }}</p>
+        }
+        @case ('ready') {
+          @if (columns().length > 0) {
+            <p>
+              This template's columns:
+              @for (c of columns(); track c; let last = $last) {
+                <code>{{ c }}</code>{{ last ? '.' : ', ' }}
+              }
+            </p>
+          } @else {
+            <p>This template has no placeholders: only phone and name are needed.</p>
+          }
+          <p>
+            <button mat-stroked-button type="button" (click)="downloadExample()">
+              Download example CSV
+            </button>
+          </p>
+        }
+      }
       <label class="file">
         <span>CSV file</span>
         <input type="file" accept=".csv,text/csv" (change)="pick($event)" />
@@ -72,6 +113,9 @@ import { RecipientsData, importAction } from './recipients.data';
     .columns {
       margin: 0 0 var(--app-space-3);
     }
+    .problem {
+      color: var(--app-color-error);
+    }
     .file {
       display: flex;
       flex-direction: column;
@@ -87,6 +131,13 @@ export class UploadCsvDialogComponent {
   readonly #input = inject<RecipientDialogData>(MAT_DIALOG_DATA);
 
   readonly mayHaveGoneThroughText = MAY_HAVE_GONE_THROUGH;
+  readonly placeholders = new PlaceholdersLoader(
+    this.#data,
+    this.#input.templateId,
+    this.#input.templateVersionId,
+  );
+  readonly columns = computed(() => this.placeholders.rows().map(csvColumn));
+  readonly unreadable = PLACEHOLDERS_UNREADABLE;
   readonly file = signal<File | null>(null);
   readonly running = signal(false);
   /** `429` `Retry-After`: the send button waits (api-usage §3). */
@@ -142,5 +193,16 @@ export class UploadCsvDialogComponent {
 
   close(): void {
     this.#ref.close(undefined);
+  }
+
+  /** The example file (FE-CMP-9): built in the browser, with no sample data. */
+  downloadExample(): void {
+    const blob = new Blob([exampleCsv(this.placeholders.rows())], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = EXAMPLE_CSV_NAME;
+    link.click();
+    URL.revokeObjectURL(url);
   }
 }
