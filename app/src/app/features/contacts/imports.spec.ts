@@ -1,4 +1,4 @@
-// covers: FE-CON-9, FE-CON-10, AC-FE-CON-3
+// covers: FE-CON-9, FE-CON-10, FE-CON-11, AC-FE-CON-3
 import { Location } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
 import { fireEvent, screen, within } from '@testing-library/angular';
@@ -221,15 +221,67 @@ describe('Contact imports (FE-CON-9, FE-CON-10)', () => {
       }
     });
 
-    it('without contacts.write the import page is forbidden', async () => {
+    it('without contacts.write there is no upload, only past imports', async () => {
       await open('/contacts/imports', VIEWER_CODES);
-      expect(
-        await screen.findByRole(
-          'heading',
-          { level: 2, name: "You don't have access to this page." },
-          WAIT,
-        ),
-      ).toBeTruthy();
+      expect(await screen.findByRole('region', { name: 'Past imports' }, WAIT)).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Upload' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Download template' })).toBeNull();
+    });
+  });
+
+  describe('past imports (FE-CON-11)', () => {
+    function seedPast(): void {
+      seedImport([...ROWS], {
+        status: 'completed',
+        id: '00000000-0000-4000-8000-0000000001c1',
+        fileName: 'older.csv',
+        createdByName: null,
+        createdAt: '2026-11-10T09:00:00Z',
+      });
+      seedImport([...ROWS], {
+        status: 'failed',
+        id: '00000000-0000-4000-8000-0000000001c2',
+        fileName: 'newer.csv',
+        createdByName: 'Test User 02',
+        createdAt: '2026-11-20T09:00:00Z',
+      });
+    }
+
+    it('lists date, uploader, file, status and counts, newest first; each links to its result', async () => {
+      seedPast();
+      const path = await open('/contacts/imports');
+      const table = await screen.findByRole('table', { name: 'Past imports' }, WAIT);
+      const rows = within(table).getAllByRole('row').slice(1);
+      expect(rows[0]!.textContent).toContain('newer.csv');
+      expect(rows[0]!.textContent).toContain('Test User 02');
+      expect(rows[0]!.textContent).toContain('Failed');
+      expect(rows[1]!.textContent).toContain('older.csv');
+      expect(rows[1]!.textContent).toContain('—'); // uploader no longer on record
+      expect(rows[1]!.textContent).toContain('4 rows: 1 created · 1 updated · 2 errors');
+      fireEvent.click(within(table).getByRole('link', { name: 'older.csv' }));
+      await vi.waitFor(
+        () => expect(path()).toBe('/contacts/imports/00000000-0000-4000-8000-0000000001c1'),
+        WAIT,
+      );
+    });
+
+    it('filters by status in the URL and the request', async () => {
+      seedPast();
+      const path = await open('/contacts/imports');
+      await screen.findByRole('table', { name: 'Past imports' }, WAIT);
+      await chooseOption(screen.getByRole('combobox', { name: 'Status' }), 'Failed');
+      await vi.waitFor(() => expect(path()).toContain('status=failed'));
+      const last = requestsTo('GET', '/api/v1/contacts/imports').at(-1)!;
+      expect(new URLSearchParams(last.search).get('status')).toBe('failed');
+      const table = await screen.findByRole('table', { name: 'Past imports' }, WAIT);
+      await vi.waitFor(() => expect(within(table).getAllByRole('row')).toHaveLength(2));
+    });
+
+    it('no imports yet; Imports is in the menu for readers', async () => {
+      await open('/contacts/imports', VIEWER_CODES);
+      expect(await screen.findByText('No imports yet.', {}, WAIT)).toBeTruthy();
+      const nav = screen.getByRole('navigation', { name: 'Main' });
+      expect(within(nav).getByRole('link', { name: 'Imports' })).toBeTruthy();
     });
   });
 

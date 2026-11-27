@@ -181,12 +181,12 @@ describe('Contacts (FE-CON-1..3)', () => {
       expect(within(nav).getByRole('link', { name: 'Imports' })).toBeTruthy();
     });
 
-    it('a viewer has Contacts but no Imports or Import CSV', async () => {
+    it('a viewer has Contacts and Imports (past imports) but no Import CSV', async () => {
       await open('/contacts', VIEWER_CODES);
       await table();
       const nav = screen.getByRole('navigation', { name: 'Main' });
       expect(within(nav).getAllByRole('link', { name: 'Contacts' }).length).toBeGreaterThan(0);
-      expect(within(nav).queryByRole('link', { name: 'Imports' })).toBeNull();
+      expect(within(nav).getByRole('link', { name: 'Imports' })).toBeTruthy();
       expect(screen.queryByRole('link', { name: 'Import CSV' })).toBeNull();
     });
   });

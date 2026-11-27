@@ -1,5 +1,6 @@
 import { http, HttpResponse, type PathParams } from 'msw';
 
+import type { ContactImportListResponse } from '../../../src/app/api/generated/models/contact-import-list-response';
 import type { ContactImportResponse } from '../../../src/app/api/generated/models/contact-import-response';
 import type { ContactImportRowListResponse } from '../../../src/app/api/generated/models/contact-import-row-list-response';
 import type { ContactImportRowResponse } from '../../../src/app/api/generated/models/contact-import-row-response';
@@ -390,6 +391,7 @@ interface StoredImport {
 }
 
 let imports: StoredImport[] = [];
+const FAKE_UPLOADER_ID = '00000000-0000-4000-8000-000000000001';
 let importKeys = new Map<string, string>();
 const VALID = /^\+\d{8,15}$/;
 
@@ -406,17 +408,25 @@ export function seedImport(
     status = 'processing',
     readsLeft = 1,
     id = '00000000-0000-4000-8000-0000000001a1',
+    fileName = 'members_kutch.csv',
+    createdByName,
+    createdAt = '2026-11-17T10:12:00Z',
   }: {
     status?: ContactImportResponse['status'];
     readsLeft?: number;
     id?: string;
+    fileName?: string;
+    /** The uploader's name in the past imports list; null when no longer on record. */
+    createdByName?: string | null;
+    createdAt?: string;
   } = {},
 ): ContactImportResponse {
   const count = (o: string) => rows.filter((r) => r.outcome === o).length;
   const done = status === 'completed';
   const item: ContactImportResponse = {
     id,
-    file_name: 'members_kutch.csv',
+    file_name: fileName,
+    ...(createdByName !== undefined ? { created_by_name: createdByName } : {}),
     file_size: 1024,
     status,
     total_rows: rows.length,
@@ -430,7 +440,7 @@ export function seedImport(
         }
       : { created: 0, updated: 0, skipped: 0, error: 0 },
     error_code: null,
-    created_at: '2026-11-17T10:12:00Z',
+    created_at: createdAt,
     started_at: '2026-11-17T10:12:01Z',
     finished_at: done ? '2026-11-17T10:12:30Z' : null,
   };
@@ -487,6 +497,32 @@ function rowsOf(csv: string): ContactImportRowResponse[] {
 }
 
 export const importsHandlers = [
+  // Past imports (FE-CON-11, B-1): newest first, optionally of one status.
+  http.get<PathParams, never, ContactImportListResponse>(
+    apiPath('/contacts/imports'),
+    ({ request }) => {
+      const url = new URL(request.url);
+      const status = url.searchParams.get('status');
+      const page = Number(url.searchParams.get('page') ?? 1) || 1;
+      const pageSize = Number(url.searchParams.get('page_size') ?? 50) || 50;
+      const rows = [...imports]
+        .reverse()
+        .map((i) => i.item)
+        .filter((i) => !status || i.status === status)
+        .map((i) => ({
+          ...i,
+          created_by: i['created_by'] ?? FAKE_UPLOADER_ID,
+          created_by_name:
+            i['created_by_name'] === undefined ? 'Test User 01' : i['created_by_name'],
+        }));
+      return HttpResponse.json<ContactImportListResponse>({
+        count: rows.length,
+        page,
+        page_size: pageSize,
+        results: rows.slice((page - 1) * pageSize, page * pageSize),
+      });
+    },
+  ),
   http.post<PathParams, never, ContactImportResponse | ErrorEnvelope>(
     apiPath('/contacts/imports'),
     async ({ request }) => {

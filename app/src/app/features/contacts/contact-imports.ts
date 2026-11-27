@@ -1,12 +1,14 @@
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 
+import type { ContactImportListResponse } from '../../api/generated/models/contact-import-list-response';
 import type { ContactImportResponse } from '../../api/generated/models/contact-import-response';
 import type { ContactImportRowListResponse } from '../../api/generated/models/contact-import-row-list-response';
 import type { ImportRowOutcome } from '../../api/generated/models/import-row-outcome';
 import type { ImportStatus } from '../../api/generated/models/import-status';
 import { ContactImportExportService } from '../../api/generated/services/contact-import-export.service';
 import { IdempotencyService, fingerprintOf } from '../../core/idempotency.service';
+import { formatCount } from '../../core/formatters';
 import { humanise } from '../../core/labels';
 
 /** The template's columns (FE-CON-9), in this order. */
@@ -76,6 +78,25 @@ export function importFingerprint(file: File): string {
   return fingerprintOf({ name: file.name, size: file.size, lastModified: file.lastModified });
 }
 
+export const IMPORT_STATUSES: readonly ImportStatus[] = [
+  'pending',
+  'processing',
+  'completed',
+  'failed',
+];
+
+/** "1,204 rows: 1,180 created · 20 updated · 4 errors" (the wireframe's past imports line). */
+export function importCountsText(item: ContactImportResponse): string {
+  const c = item.counts;
+  const parts = [
+    `${formatCount(c.created)} created`,
+    `${formatCount(c.updated)} updated`,
+    ...(c.skipped > 0 ? [`${formatCount(c.skipped)} skipped`] : []),
+    `${formatCount(c.error)} ${c.error === 1 ? 'error' : 'errors'}`,
+  ];
+  return `${formatCount(item.total_rows)} rows: ${parts.join(' · ')}`;
+}
+
 export const ROW_OUTCOMES: readonly ImportRowOutcome[] = ['created', 'updated', 'skipped', 'error'];
 
 /** Data access for contact imports, through the generated client only. */
@@ -100,6 +121,15 @@ export class ContactImportsData {
 
   mayHaveGoneThrough(file: File): boolean {
     return this.#idempotency.mayHaveGoneThrough(importAction(), importFingerprint(file));
+  }
+
+  /** Past imports (FE-CON-11, B-1), newest first, optionally of one status. */
+  list(
+    page: number,
+    pageSize: number,
+    status: ImportStatus | null,
+  ): Observable<ContactImportListResponse> {
+    return this.#files.listImportsApiV1ContactsImportsGet({ status, page, page_size: pageSize });
   }
 
   import(importId: string): Observable<ContactImportResponse> {

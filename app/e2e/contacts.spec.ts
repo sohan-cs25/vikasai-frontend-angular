@@ -111,8 +111,10 @@ test('contact page: edit attributes, change consent, erase with ERASE typed', as
   await expectNoSensitiveData();
 });
 
-// covers: FE-CON-9, FE-CON-10, AC-FE-CON-3
+// covers: FE-CON-9, FE-CON-10, FE-CON-11, AC-FE-CON-3
 test('import: upload a CSV with a key, then the result polls until completed', async ({ page }) => {
+  // The result is re-read every 5 seconds until completed: give the flow more time.
+  test.slow();
   const problems = collectConsoleProblems(page);
   const expectNoSensitiveData = trackPrivacy(page);
   await page.goto('/sign-in');
@@ -154,6 +156,17 @@ test('import: upload a CSV with a key, then the result polls until completed', a
   const rows = page.getByRole('table', { name: 'Import rows' });
   await expect(rows).toContainText('Phone number is not valid');
   await expect(rows).toContainText('Same number appears earlier in the file');
+
+  // FE-CON-11: the upload is in Past imports, linking back to its result.
+  await page
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'Imports' })
+    .click();
+  const past = page.getByRole('table', { name: 'Past imports' });
+  await expect(past).toContainText('members_test.csv');
+  await expect(past).toContainText('Completed');
+  await past.getByRole('link', { name: 'members_test.csv' }).click();
+  await expect(page).toHaveURL(/\/contacts\/imports\/[0-9a-f-]+$/);
 
   expect(problems).toEqual([]);
   await expectNoSensitiveData();

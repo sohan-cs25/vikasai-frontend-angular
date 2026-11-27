@@ -40,7 +40,7 @@ export const AUDIENCE_EXISTS = 'An audience with this name already exists.';
       <mat-dialog-content class="content">
         <mat-form-field appearance="outline" class="wide">
           <mat-label>Name</mat-label>
-          <input matInput formControlName="name" autocomplete="off" cdkFocusInitial />
+          <input matInput formControlName="name" autocomplete="off" />
           @if (form.controls.name.hasError('required')) {
             <mat-error>Enter a name.</mat-error>
           } @else if (form.controls.name.hasError('maxlength')) {

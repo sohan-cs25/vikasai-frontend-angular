@@ -8,13 +8,16 @@ import { Countdown } from '../../core/countdown';
 import { detailMessage, isUnknownOutcome, messageFor } from '../../core/error-messages';
 import { MAY_HAVE_GONE_THROUGH } from '../../core/idempotency.service';
 import { ErrorBannerComponent } from '../../ui/error-banner.component';
+import { PermissionService } from '../../core/permission.service';
 import { ContactImportsData, TEMPLATE_FILE_NAME, importTemplate } from './contact-imports';
+import { ImportsListComponent } from './imports-list.component';
 
 /** Problems with the file itself, shown next to the file field (FE-CON-9). */
 const FILE_PROBLEMS = new Set(['empty_file', 'too_many_rows', 'payload_too_large']);
 
 /**
- * Import contacts from CSV (FE-CON-9, `contacts.write`): the template, the help text, and
+ * Import contacts from CSV (FE-CON-9, `contacts.write`) and past imports (FE-CON-11, for
+ * everyone with `contacts.read`): the template, the help text, and
  * the upload with an idempotency key tied to the chosen file. `empty_file`,
  * `too_many_rows` and `payload_too_large` show at the file field; after the upload the
  * import's result page opens. The file is never read or kept by the app.
@@ -22,59 +25,64 @@ const FILE_PROBLEMS = new Set(['empty_file', 'too_many_rows', 'payload_too_large
 @Component({
   selector: 'app-contact-import',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, MatButtonModule, ErrorBannerComponent],
+  imports: [RouterLink, MatButtonModule, ErrorBannerComponent, ImportsListComponent],
   template: `
     <a class="back" routerLink="/contacts"><span aria-hidden="true">←</span> Contacts</a>
 
-    <section class="import" aria-labelledby="import-heading">
-      <div class="title">
-        <h2 id="import-heading">Import contacts from CSV</h2>
-        <button mat-stroked-button type="button" (click)="downloadTemplate()">
-          Download template
-        </button>
-      </div>
-      <ul class="help">
-        <li>
-          UTF-8 CSV. Columns: <code>phone</code> (required), <code>name</code>, <code>tags</code>,
-          <code>consent_marketing</code>, <code>consent_utility</code>, <code>attr_district</code>,
-          <code>attr_taluka</code>, <code>attr_village</code>.
-        </li>
-        <li>Any <code>attr_&lt;name&gt;</code> column becomes an attribute of that name.</li>
-        <li>Tags are separated by <code>;</code> and must already exist.</li>
-        <li>Consent values are <code>yes</code>, <code>no</code> or <code>unknown</code>.</li>
-        <li>Empty cells change nothing. Contacts that already exist are merged.</li>
-      </ul>
+    <!-- Upload for contacts.write; past imports for everyone with contacts.read (T-406). -->
+    @if (canUpload()) {
+      <section class="import" aria-labelledby="import-heading">
+        <div class="title">
+          <h2 id="import-heading">Import contacts from CSV</h2>
+          <button mat-stroked-button type="button" (click)="downloadTemplate()">
+            Download template
+          </button>
+        </div>
+        <ul class="help">
+          <li>
+            UTF-8 CSV. Columns: <code>phone</code> (required), <code>name</code>, <code>tags</code>,
+            <code>consent_marketing</code>, <code>consent_utility</code>,
+            <code>attr_district</code>, <code>attr_taluka</code>, <code>attr_village</code>.
+          </li>
+          <li>Any <code>attr_&lt;name&gt;</code> column becomes an attribute of that name.</li>
+          <li>Tags are separated by <code>;</code> and must already exist.</li>
+          <li>Consent values are <code>yes</code>, <code>no</code> or <code>unknown</code>.</li>
+          <li>Empty cells change nothing. Contacts that already exist are merged.</li>
+        </ul>
 
-      <label class="file">
-        <span>CSV file</span>
-        <input
-          type="file"
-          accept=".csv,text/csv"
-          [attr.aria-invalid]="fileProblem() ? true : null"
-          [attr.aria-describedby]="fileProblem() ? 'file-problem' : null"
-          (change)="pick($event)"
-        />
-      </label>
-      @if (fileProblem(); as text) {
-        <p id="file-problem" class="problem" role="alert">{{ text }}</p>
-      }
-      @if (mayHaveGoneThrough()) {
-        <p class="notice" role="status">ⓘ {{ mayHaveGoneThroughText }}</p>
-      }
-      @if (error(); as e) {
-        <app-error-banner [error]="e" item="import" [canRetry]="true" (retry)="upload()" />
-      }
-      <div>
-        <button
-          mat-flat-button
-          type="button"
-          [disabled]="!file() || running() || waiting()"
-          (click)="upload()"
-        >
-          Upload
-        </button>
-      </div>
-    </section>
+        <label class="file">
+          <span>CSV file</span>
+          <input
+            type="file"
+            accept=".csv,text/csv"
+            [attr.aria-invalid]="fileProblem() ? true : null"
+            [attr.aria-describedby]="fileProblem() ? 'file-problem' : null"
+            (change)="pick($event)"
+          />
+        </label>
+        @if (fileProblem(); as text) {
+          <p id="file-problem" class="problem" role="alert">{{ text }}</p>
+        }
+        @if (mayHaveGoneThrough()) {
+          <p class="notice" role="status">ⓘ {{ mayHaveGoneThroughText }}</p>
+        }
+        @if (error(); as e) {
+          <app-error-banner [error]="e" item="import" [canRetry]="true" (retry)="upload()" />
+        }
+        <div>
+          <button
+            mat-flat-button
+            type="button"
+            [disabled]="!file() || running() || waiting()"
+            (click)="upload()"
+          >
+            Upload
+          </button>
+        </div>
+      </section>
+    }
+
+    <app-imports-list />
   `,
   styles: `
     .back {
@@ -120,6 +128,10 @@ const FILE_PROBLEMS = new Set(['empty_file', 'too_many_rows', 'payload_too_large
 export class ContactImportComponent {
   readonly #data = inject(ContactImportsData);
   readonly #router = inject(Router);
+  readonly #permissions = inject(PermissionService);
+
+  /** FE-CON-9: uploading needs contacts.write; the list below needs contacts.read. */
+  readonly canUpload = computed(() => this.#permissions.can('contacts.write'));
 
   readonly mayHaveGoneThroughText = MAY_HAVE_GONE_THROUGH;
   readonly file = signal<File | null>(null);

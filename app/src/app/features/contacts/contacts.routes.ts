@@ -22,21 +22,21 @@ export const contactsRoutes: Routes = [
     data: { heading: 'New contact' },
     loadComponent: () => import('./new-contact.component').then((m) => m.NewContactComponent),
   }),
-  // Before `imports`: its no-access fallback (withPermission) also matches deeper paths.
+  // An import's result (FE-CON-10), for everyone with contacts.read.
   {
     path: 'imports/:id',
     title: 'Import · VikasAI',
     data: { heading: 'Import' },
     loadComponent: () => import('./import-result.component').then((m) => m.ImportResultComponent),
   },
-  // The upload needs contacts.write; past imports (T-406) will open the page to readers.
-  ...withPermission('contacts.write', {
+  // Readers see past imports (T-406); the upload on the page needs contacts.write.
+  {
     path: 'imports',
     pathMatch: 'full',
-    title: 'Import contacts · VikasAI',
-    data: { heading: 'Import contacts' },
+    title: 'Imports · VikasAI',
+    data: { heading: 'Imports' },
     loadComponent: () => import('./import.component').then((m) => m.ContactImportComponent),
-  }),
+  },
   {
     path: 'tags',
     title: 'Tags · VikasAI',

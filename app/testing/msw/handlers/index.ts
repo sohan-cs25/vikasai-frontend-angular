@@ -27,7 +27,8 @@ export const handlers = [
   ...ruleToolsHandlers,
   ...executionsHandlers,
   ...templatesHandlers,
+  // Before contactsHandlers: `/contacts/imports` must not match `/contacts/:id`.
+  ...importsHandlers,
   ...contactsHandlers,
   ...audiencesHandlers,
-  ...importsHandlers,
 ];

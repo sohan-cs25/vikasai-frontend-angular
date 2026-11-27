@@ -40,7 +40,7 @@ export interface TagNameDialogData {
       <mat-dialog-content>
         <mat-form-field appearance="outline" class="wide">
           <mat-label>Tag name</mat-label>
-          <input matInput [formControl]="name" autocomplete="off" cdkFocusInitial />
+          <input matInput [formControl]="name" autocomplete="off" />
           <mat-hint align="end">{{ length() }} / {{ max }}</mat-hint>
           @if (name.hasError('required')) {
             <mat-error>Enter a name.</mat-error>
