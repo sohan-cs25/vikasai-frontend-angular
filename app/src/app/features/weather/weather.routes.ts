@@ -22,7 +22,8 @@ const comingSoon = () =>
 /**
  * `/weather/...` (FE-WTH-1); the area needs `weather.read` (app.routes). `alerts/new`
  * needs `weather.trigger` and is declared before `alerts/:alertId`. Screens not built yet
- * show a placeholder (owner, T-801); T-802..T-806 replace them.
+ * show a placeholder (owner, T-801) until their task replaces it (T-802: alerts and the
+ * alert page).
  */
 export const weatherRoutes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'alerts' },
@@ -31,7 +32,8 @@ export const weatherRoutes: Routes = [
     pathMatch: 'full',
     title: 'Weather alerts · VikasAI',
     data: { heading: 'Weather alerts' },
-    loadComponent: comingSoon,
+    loadComponent: () =>
+      import('./alerts-page.component').then((m) => m.WeatherAlertsPageComponent),
   },
   ...withPermission('weather.trigger', {
     path: 'alerts/new',
@@ -43,7 +45,7 @@ export const weatherRoutes: Routes = [
     path: 'alerts/:alertId',
     title: 'Weather alert · VikasAI',
     data: { heading: 'Weather alert' },
-    loadComponent: comingSoon,
+    loadComponent: () => import('./alert-page.component').then((m) => m.WeatherAlertPageComponent),
   },
   {
     path: 'events',

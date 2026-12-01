@@ -1,4 +1,5 @@
 import { Injectable, inject } from '@angular/core';
+import type { CampaignOrigin } from '../../api/generated/models/campaign-origin';
 import type { Observable } from 'rxjs';
 
 import type { CampaignListResponse } from '../../api/generated/models/campaign-list-response';
@@ -28,8 +29,15 @@ export const CAMPAIGN_LIST_FILTERS = [
   'account_id',
   'created_from',
   'created_to',
+  'origin',
   'q',
 ] as const;
+
+/** FE-WTH-11 "Created by": sent as `origin` (B-4). */
+export const CAMPAIGN_ORIGINS: readonly { value: CampaignOrigin; label: string }[] = [
+  { value: 'staff', label: 'Staff only' },
+  { value: 'weather_alert', label: 'Weather alerts only' },
+];
 
 export const CAMPAIGN_STATUSES: readonly CampaignStatus[] = [
   'draft',
@@ -91,6 +99,9 @@ export class CampaignsData {
         ? (status as CampaignStatus)
         : null,
       account_id: text('account_id'),
+      origin: CAMPAIGN_ORIGINS.some((o) => o.value === text('origin'))
+        ? (text('origin') as CampaignOrigin)
+        : null,
       created_from: day('created_from', 'start'),
       created_to: day('created_to', 'end'),
       q: text('q'),

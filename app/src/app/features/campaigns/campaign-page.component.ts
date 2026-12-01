@@ -58,6 +58,7 @@ import {
 import { CampaignsData, isLive, retryAction, type CampaignAction } from './campaigns.data';
 import { DeliveriesTabComponent } from './deliveries-tab.component';
 import { launchBlockers, scheduleFailure, willSend } from './launch-checks';
+import { WeatherOriginComponent } from './weather-origin.component';
 import { ProgressTabComponent } from './progress-tab.component';
 import { RecipientsTabComponent } from './recipients-tab.component';
 import { ReviewTabComponent } from './review-tab.component';
@@ -113,9 +114,15 @@ export function finalBanner(campaign: CampaignResponse): string | null {
     ReviewTabComponent,
     SetupTabComponent,
     StatusBadgeComponent,
+    WeatherOriginComponent,
   ],
   template: `
     <a class="back" routerLink="/campaigns"><span aria-hidden="true">←</span> Campaigns</a>
+    @if (backToAlert(); as alertId) {
+      <a class="back" [routerLink]="['/weather/alerts', alertId]"
+        ><span aria-hidden="true">←</span> Back to alert</a
+      >
+    }
 
     <app-screen-state
       [status]="screenStatus()"
@@ -131,6 +138,9 @@ export function finalBanner(campaign: CampaignResponse): string | null {
           <app-status-badge kind="campaign_status" [value]="campaign.status" />
           <p class="template">{{ summaryLine() }}</p>
         </div>
+        @if (campaign.weather_alert_id) {
+          <app-weather-origin [alertId]="campaign.weather_alert_id" />
+        }
 
         @if (actions().length > 0) {
           <div class="actions" role="group" aria-label="Campaign actions">
@@ -235,7 +245,7 @@ export function finalBanner(campaign: CampaignResponse): string | null {
   styles: `
     .back {
       display: inline-block;
-      margin-bottom: var(--app-space-3);
+      margin: 0 var(--app-space-4) var(--app-space-3) 0;
     }
     .summary {
       display: flex;
@@ -378,6 +388,11 @@ export class CampaignPageComponent {
   /** The latest launch refusal (409 details), shown until the page is fetched again. */
   readonly #lastRefusal = signal<ApiError | null>(null);
   readonly blockers = computed(() => launchBlockers(this.preview(), this.#lastRefusal()));
+  /** FE-WTH-11: back to the alert that created the campaign, with `weather.read`. */
+  readonly backToAlert = computed(() => {
+    const id = this.campaign()?.weather_alert_id;
+    return id && this.#permissions.can('weather.read') ? id : null;
+  });
   readonly scheduleFailure = computed(() => {
     const campaign = this.campaign();
     return campaign ? scheduleFailure(campaign) : null;

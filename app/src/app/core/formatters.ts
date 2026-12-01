@@ -317,8 +317,9 @@ function startOfLocalDay(date: Date): number {
 }
 
 /**
- * The addition after a future weather time (FE-WTH-5): "in about 23 min" within the hour,
- * "in about 3 h" later the same day, "tomorrow" the next day, "in 3 days" beyond. Empty
+ * The addition after a future weather time (FE-WTH-5): "in about 23 min" within the hour
+ * (also across midnight), "in about 3 h" later the same day, "tomorrow" the next day,
+ * "in 3 days" beyond. Empty
  * for a time that has passed: weather screens never show a negative "in about".
  */
 export function weatherRelative(
@@ -330,12 +331,10 @@ export function weatherRelative(
   if (Number.isNaN(date.getTime())) return '';
   const diff = date.getTime() - now.getTime();
   if (diff <= 0) return '';
+  // Within the hour it is always minutes, also across midnight.
+  if (diff < HOUR) return `in about ${Math.max(1, Math.round(diff / MINUTE))} min`;
   const days = Math.round((startOfLocalDay(date) - startOfLocalDay(now)) / DAY);
-  if (days === 0) {
-    return diff < HOUR
-      ? `in about ${Math.max(1, Math.round(diff / MINUTE))} min`
-      : `in about ${Math.round(diff / HOUR)} h`;
-  }
+  if (days === 0) return `in about ${Math.round(diff / HOUR)} h`;
   return days === 1 ? 'tomorrow' : `in ${days} days`;
 }
 

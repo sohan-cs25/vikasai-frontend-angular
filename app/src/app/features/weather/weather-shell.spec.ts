@@ -103,6 +103,10 @@ describe('Weather shell (FE-WTH-1..5, FE-WTH-24)', () => {
       expect(weatherRelative('2026-05-11T05:30:00Z', now)).toBe('tomorrow');
       expect(weatherRelative('2026-05-13T05:30:00Z', now)).toBe('in 3 days');
       expect(weatherRelative('2026-05-10T04:20:00Z', now)).toBe('');
+      // Within the hour it is minutes, also across midnight (23:58 → 00:28 BST).
+      expect(weatherRelative('2026-05-10T23:28:00Z', new Date('2026-05-10T22:58:00Z'))).toBe(
+        'in about 30 min',
+      );
       expect(formatNightWindow('22:00:00', '07:00:00')).toBe(
         '22:00–07:00 India time (IST) — next day',
       );
@@ -279,11 +283,18 @@ describe('Weather shell (FE-WTH-1..5, FE-WTH-24)', () => {
   });
 
   describe('routes (FE-WTH-1)', () => {
-    it('/weather opens Alerts; screens not built yet say so', async () => {
+    it('/weather opens Alerts', async () => {
       const path = await open('/weather');
       await vi.waitFor(() => expect(path()).toBe('/weather/alerts'), WAIT);
       expect(
         await screen.findByRole('heading', { level: 1, name: 'Weather alerts' }, WAIT),
+      ).toBeTruthy();
+    });
+
+    it('a screen not built yet says so', async () => {
+      await open('/weather/events');
+      expect(
+        await screen.findByRole('heading', { level: 1, name: 'Weather events' }, WAIT),
       ).toBeTruthy();
       expect(screen.getByText('This part of Weather is not available yet.')).toBeTruthy();
     });
@@ -309,9 +320,10 @@ describe('Weather shell (FE-WTH-1..5, FE-WTH-24)', () => {
     });
 
     it('a viewer can open an alert page', async () => {
+      seedWeather([HEAT]);
       await open(`/weather/alerts/${HEAT.id}`, VIEWER);
       expect(
-        await screen.findByRole('heading', { level: 1, name: 'Weather alert' }, WAIT),
+        await screen.findByRole('heading', { level: 1, name: 'Heatwave · Orange' }, WAIT),
       ).toBeTruthy();
     });
 

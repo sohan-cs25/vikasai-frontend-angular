@@ -59,9 +59,15 @@ test('weather shell: badge and banner for held alerts, refreshed every minute, p
 
   await notices.getByRole('link', { name: 'Review' }).first().click();
   await expect(page).toHaveURL(/\/weather\/alerts\/00000000-0000-4000-8000-00000000a702$/);
-  await expect(page.getByRole('heading', { level: 1, name: 'Weather alert' })).toBeVisible();
-  await expect(page.getByText('This part of Weather is not available yet.')).toBeVisible();
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Heavy rainfall · Yellow' }),
+  ).toBeVisible();
 
+  // Leave the alert page (it refreshes the alert) before the mock forgets the alerts.
+  await page
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'Campaigns' })
+    .click();
   await page.evaluate(() => window.__mockApi!.holdWeatherAlerts([]));
   await page.clock.fastForward(60_000);
   await expect(notices).not.toContainText('alert (');
@@ -103,4 +109,48 @@ test('without weather.read: no Weather menu and no weather request in a 3-minute
   await expect(page.getByRole('heading', { level: 1, name: 'Campaigns' })).toBeVisible();
   expect(await weatherRequests(page)).toBe(0);
   expect(problems).toEqual([]);
+});
+
+// covers: FE-WTH-6, FE-WTH-7, FE-WTH-8, FE-WTH-9
+test('alerts: approve from "Waiting to send", then cancel a sent alert on its page', async ({
+  page,
+}) => {
+  const problems = collectConsoleProblems(page);
+  const expectNoSensitiveData = trackPrivacy(page);
+  await signIn(page);
+  await page.evaluate(() => window.__mockApi!.holdWeatherAlerts([30, 50]));
+  const nav = page.getByRole('navigation', { name: 'Main' });
+  await nav.getByRole('link', { name: 'Alerts' }).click();
+  await expect(page.getByRole('heading', { name: 'Waiting to send (2)' })).toBeVisible();
+  const held = page.getByRole('table', { name: 'Alerts waiting to send' });
+  await expect(held.getByRole('row').nth(1)).toContainText(
+    /Sends automatically at .+, in about (29|30) min/,
+  );
+
+  await held.getByRole('button', { name: 'Approve Heatwave Orange alert' }).click();
+  const confirm = page.getByRole('dialog');
+  await expect(confirm).toContainText(
+    /Send this heatwave alert \(Orange\) to members in 2 places now\?/,
+  );
+  await confirm.getByRole('button', { name: 'Send now' }).click();
+  await expect(page.getByText('✓ Approved: the alert is being sent now.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Waiting to send (1)' })).toBeVisible();
+
+  const all = page.getByRole('table', { name: 'All alerts' });
+  await all
+    .getByRole('row', { name: /Heatwave.*Sending/ })
+    .getByRole('link', { name: 'Heatwave' })
+    .click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Heatwave · Orange' })).toBeVisible();
+  await expect(page.getByText(/^Approved by you, /)).toBeVisible();
+  await page.getByRole('button', { name: 'Cancel alert…' }).click();
+  const cancel = page.getByRole('dialog', { name: 'Cancel this alert?' });
+  await cancel.getByRole('textbox', { name: 'Reason' }).fill('Forecast revised');
+  await expect(cancel).toContainText('16 / 200');
+  await cancel.getByRole('button', { name: 'Cancel alert' }).click();
+  await expect(page.getByText('✓ The alert was cancelled.')).toBeVisible();
+  await expect(page.getByText(/Cancelled by you, .+ Reason: "Forecast revised"/)).toBeVisible();
+
+  expect(problems).toEqual([]);
+  await expectNoSensitiveData();
 });

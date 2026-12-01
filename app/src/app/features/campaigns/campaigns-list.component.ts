@@ -45,6 +45,7 @@ import { ScreenStateComponent, type ScreenStatus } from '../../ui/screen-state.c
 import { StatusBadgeComponent } from '../../ui/status-badge.component';
 import {
   CAMPAIGN_LIST_FILTERS,
+  CAMPAIGN_ORIGINS,
   CAMPAIGN_STATUSES,
   CampaignsData,
   isRunning,
@@ -124,6 +125,15 @@ export function hasStarted(campaign: CampaignResponse): boolean {
         </mat-form-field>
       }
       <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>Created by</mat-label>
+        <mat-select [formControl]="origin">
+          <mat-option value="">Everyone</mat-option>
+          @for (o of origins; track o.value) {
+            <mat-option [value]="o.value">{{ o.label }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
         <mat-label>Created from</mat-label>
         <input matInput type="date" [formControl]="createdFrom" />
       </mat-form-field>
@@ -158,6 +168,9 @@ export function hasStarted(campaign: CampaignResponse): boolean {
         >
           <ng-template appCell="name" let-row>
             <a class="name app-text-wrap" [routerLink]="['/campaigns', row.id]">{{ row.name }}</a>
+            @if (row.weather_alert_id) {
+              <span class="weather-tag"><span aria-hidden="true">☁</span> Weather alert</span>
+            }
           </ng-template>
           <ng-template appCell="status" let-row>
             <app-status-badge kind="campaign_status" [value]="row.status" />
@@ -193,7 +206,12 @@ export function hasStarted(campaign: CampaignResponse): boolean {
               <div class="attention">Schedule failed</div>
             }
           </ng-template>
-          <ng-template appCell="created" let-row>{{ row.created_at | appDateTime }}</ng-template>
+          <ng-template appCell="created" let-row>
+            {{ row.created_at | appDateTime }}
+            @if (row.weather_alert_id) {
+              <div class="secondary">by system</div>
+            }
+          </ng-template>
         </app-data-table>
       }
     </app-screen-state>
@@ -203,6 +221,15 @@ export function hasStarted(campaign: CampaignResponse): boolean {
       display: flex;
       justify-content: flex-end;
       margin-bottom: var(--app-space-3);
+    }
+    .weather-tag {
+      display: inline-block;
+      margin-left: var(--app-space-1);
+      padding: 0 var(--app-space-1);
+      border-radius: 4px;
+      background: var(--app-badge-info-bg);
+      color: var(--app-badge-info-text);
+      font-size: 12px;
     }
     .secondary {
       font-size: 12px;
@@ -236,6 +263,8 @@ export class CampaignsListComponent {
 
   readonly status = new FormControl('', { nonNullable: true });
   readonly account = new FormControl('', { nonNullable: true });
+  readonly origin = new FormControl('', { nonNullable: true });
+  readonly origins = CAMPAIGN_ORIGINS;
   readonly createdFrom = new FormControl('', { nonNullable: true });
   readonly createdTo = new FormControl('', { nonNullable: true });
   readonly search = new FormControl('', { nonNullable: true });
@@ -335,6 +364,7 @@ export class CampaignsListComponent {
       };
       set(this.status, 'status');
       set(this.account, 'account_id');
+      set(this.origin, 'origin');
       set(this.createdFrom, 'created_from');
       set(this.createdTo, 'created_to');
       set(this.search, 'q');
@@ -353,6 +383,7 @@ export class CampaignsListComponent {
     };
     send(this.status, 'status');
     send(this.account, 'account_id');
+    send(this.origin, 'origin');
     send(this.createdFrom, 'created_from');
     send(this.createdTo, 'created_to');
     send(this.search, 'q', SEARCH_DEBOUNCE_MS);

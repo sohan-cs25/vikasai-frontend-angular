@@ -1,5 +1,5 @@
 import { Injectable, computed, inject } from '@angular/core';
-import { toObservable } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { catchError, forkJoin, map, of, switchMap, type Observable } from 'rxjs';
 
 import type { AlertResponse } from '../../api/generated/models/alert-response';
@@ -98,6 +98,8 @@ export class HeldAlertsService {
         switchMap((can) =>
           can ? pollVisible(() => this.#data.heldCount(), HELD_REFRESH_MS) : of(0),
         ),
+        // Stops with the app (or a test's injector); in the app it runs for the session.
+        takeUntilDestroyed(),
       )
       .subscribe((count) =>
         this.#badges.set(WEATHER_NAV_LINK, count > 0 ? { count, text: badgeText(count) } : null),
@@ -110,6 +112,8 @@ export class HeldAlertsService {
             ? pollVisible(() => this.#snapshot(), HELD_REFRESH_MS)
             : of<HeldSnapshot | null>(null),
         ),
+        // Stops with the app (or a test's injector); in the app it runs for the session.
+        takeUntilDestroyed(),
       )
       .subscribe((snapshot) => this.#show(snapshot));
   }

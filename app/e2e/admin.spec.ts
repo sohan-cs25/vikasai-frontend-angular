@@ -32,6 +32,7 @@ test('users: create a user, change their role, deactivate and activate; roles ma
 
   await page.getByRole('button', { name: 'New user' }).click();
   const dialog = page.getByRole('dialog', { name: 'New user' });
+  await expect(dialog.getByRole('textbox', { name: 'Full name' })).toBeFocused();
   await dialog.getByRole('textbox', { name: 'Full name' }).fill('Test User 05');
   await dialog.getByRole('textbox', { name: 'Email' }).fill('test.user05@example.test');
   await dialog.getByRole('combobox', { name: 'Role' }).click();
@@ -103,6 +104,8 @@ test('business settings and WhatsApp accounts: save settings, add, edit, test, r
   await expect(table).toContainText('Test account 01');
   await page.getByRole('button', { name: 'Add account' }).click();
   const add = page.getByRole('dialog', { name: 'Add WhatsApp account' });
+  // The dialog focuses its first field once it has opened; typing earlier can lose keys.
+  await expect(add.getByRole('textbox', { name: 'Name' })).toBeFocused();
   await add.getByRole('textbox', { name: 'Name' }).fill('Test account 04');
   await add.getByRole('textbox', { name: 'Phone number ID' }).fill('fake-phone-number-id-04');
   await add.getByRole('textbox', { name: 'WhatsApp Business Account ID' }).fill('fake-waba-04');
@@ -162,6 +165,7 @@ test('API clients: create with event types, key shown once, rotate, deactivate',
 
   await page.getByRole('button', { name: 'New API client' }).click();
   const dialog = page.getByRole('dialog', { name: 'New API client' });
+  await expect(dialog.getByRole('textbox', { name: 'Name' })).toBeFocused();
   await dialog.getByRole('textbox', { name: 'Name' }).fill('Test client 02');
   const types = dialog.getByRole('textbox', { name: 'Add an event type' });
   await types.fill('member.joined');

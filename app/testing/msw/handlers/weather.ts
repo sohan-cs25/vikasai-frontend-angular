@@ -3,6 +3,8 @@ import { http, HttpResponse, type PathParams } from 'msw';
 import type { AlertDetailResponse } from '../../../src/app/api/generated/models/alert-detail-response';
 import type { AlertListResponse } from '../../../src/app/api/generated/models/alert-list-response';
 import type { AlertResponse } from '../../../src/app/api/generated/models/alert-response';
+import type { CancelAlertRequest } from '../../../src/app/api/generated/models/cancel-alert-request';
+import type { LevelListResponse } from '../../../src/app/api/generated/models/level-list-response';
 import type { ErrorEnvelope } from '../../../src/app/api/generated/models/error-envelope';
 import type { LocationListResponse } from '../../../src/app/api/generated/models/location-list-response';
 import type { LocationResponse } from '../../../src/app/api/generated/models/location-response';
@@ -68,7 +70,46 @@ export function fakeSettings(
   };
 }
 
+/** Hold minutes per level (any hazard): yellow 60, orange 30, red 0 (urgent). */
+export function fakeLevels(): LevelListResponse {
+  const hazards = [
+    'heatwave',
+    'cold_wave',
+    'heavy_rainfall',
+    'flood',
+    'cyclone',
+    'drought',
+  ] as const;
+  return {
+    results: hazards.flatMap((hazard) => [
+      {
+        hazard,
+        level: 'yellow' as const,
+        headline: 'Test headline 01',
+        hold_minutes: 60,
+        urgent: false,
+      },
+      {
+        hazard,
+        level: 'orange' as const,
+        headline: 'Test headline 02',
+        hold_minutes: 30,
+        urgent: false,
+      },
+      {
+        hazard,
+        level: 'red' as const,
+        headline: 'Test headline 03',
+        hold_minutes: 0,
+        urgent: true,
+      },
+    ]),
+  };
+}
+
 let alerts: AlertResponse[] = [];
+/** Detail parts per alert id (dispatches, removed places) for the alert page. */
+let extras = new Map<string, Partial<AlertDetailResponse>>();
 let settings = fakeSettings();
 /** Places per alert id (by location index); two by default. */
 let placesOf = new Map<string, number>();
@@ -79,9 +120,14 @@ let placesOf = new Map<string, number>();
  */
 export function seedWeather(
   list: AlertResponse[] = [],
-  options: { enabled?: boolean; places?: Readonly<Record<string, number>> } = {},
+  options: {
+    enabled?: boolean;
+    places?: Readonly<Record<string, number>>;
+    details?: Readonly<Record<string, Partial<AlertDetailResponse>>>;
+  } = {},
 ): void {
   alerts = list.map((a) => ({ ...a }));
+  extras = new Map(Object.entries(options.details ?? {}));
   settings = fakeSettings({ enabled: options.enabled ?? true });
   placesOf = new Map(Object.entries(options.places ?? {}));
 }
@@ -100,8 +146,20 @@ function detail(a: AlertResponse): AlertDetailResponse {
       })),
     removed_locations: [],
     dispatches: [],
+    ...extras.get(a.id),
   };
 }
+
+export function storedAlert(id: string): AlertResponse | undefined {
+  return alerts.find((a) => a.id === id);
+}
+
+function save(a: AlertResponse): AlertResponse {
+  alerts = alerts.map((x) => (x.id === a.id ? a : x));
+  return a;
+}
+
+const NOW = () => new Date().toISOString();
 
 /** Newest first, as the API lists alerts; filters status, hazard, level, source. */
 export const weatherHandlers = [
@@ -134,6 +192,59 @@ export const weatherHandlers = [
         ? HttpResponse.json<AlertDetailResponse>(detail(a))
         : errorResponse(404, 'not_found', 'Alert not found');
     },
+  ),
+  // FE-WTH-8: only a held alert can be approved; switched off → 409 weather_disabled.
+  http.post<{ id: string }, never, AlertDetailResponse | ErrorEnvelope>(
+    apiPath('/weather/alerts/:id/approve'),
+    ({ params }) => {
+      const a = alerts.find((x) => x.id === params.id);
+      if (!a) return errorResponse(404, 'not_found', 'Alert not found');
+      if (a.status !== 'held') {
+        return errorResponse(409, 'invalid_state_transition', 'The alert is no longer held.');
+      }
+      if (!settings.enabled) {
+        return errorResponse(409, 'weather_disabled', 'Weather alerts are switched off.');
+      }
+      const now = NOW();
+      return HttpResponse.json<AlertDetailResponse>(
+        detail(
+          save({
+            ...a,
+            status: 'released',
+            release_reason: 'approved',
+            approved_at: now,
+            approved_by: '00000000-0000-4000-8000-000000000001',
+            released_at: now,
+          }),
+        ),
+      );
+    },
+  ),
+  // FE-WTH-9: held, released or dispatched alerts can be cancelled with a reason.
+  http.post<{ id: string }, CancelAlertRequest, AlertDetailResponse | ErrorEnvelope>(
+    apiPath('/weather/alerts/:id/cancel'),
+    async ({ params, request }) => {
+      const a = alerts.find((x) => x.id === params.id);
+      if (!a) return errorResponse(404, 'not_found', 'Alert not found');
+      if (a.status === 'cancelled') {
+        return errorResponse(409, 'invalid_state_transition', 'The alert is already cancelled.');
+      }
+      const { reason } = await request.json();
+      return HttpResponse.json<AlertDetailResponse>(
+        detail(
+          save({
+            ...a,
+            status: 'cancelled',
+            cancel_reason: reason,
+            cancelled_at: NOW(),
+            cancelled_by: '00000000-0000-4000-8000-000000000001',
+          }),
+        ),
+      );
+    },
+  ),
+  http.get<PathParams, never, LevelListResponse>(apiPath('/weather/levels'), () =>
+    HttpResponse.json<LevelListResponse>(fakeLevels()),
   ),
   http.get<PathParams, never, WeatherSettingsResponse>(apiPath('/weather/settings'), () =>
     HttpResponse.json<WeatherSettingsResponse>(settings),

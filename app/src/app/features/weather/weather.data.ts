@@ -3,6 +3,11 @@ import { Observable, map, shareReplay } from 'rxjs';
 
 import type { AlertDetailResponse } from '../../api/generated/models/alert-detail-response';
 import type { AlertListResponse } from '../../api/generated/models/alert-list-response';
+import type { AlertStatus } from '../../api/generated/models/alert-status';
+import type { EventSource } from '../../api/generated/models/event-source';
+import type { Hazard } from '../../api/generated/models/hazard';
+import type { Level } from '../../api/generated/models/level';
+import type { LevelResponse } from '../../api/generated/models/level-response';
 import type { LocationResponse } from '../../api/generated/models/location-response';
 import type { WeatherSettingsResponse } from '../../api/generated/models/weather-settings-response';
 import { WeatherService } from '../../api/generated/services/weather.service';
@@ -38,6 +43,36 @@ export class WeatherData {
       page: 1,
       page_size: MAX_PAGE_SIZE,
     });
+  }
+
+  /** FE-WTH-6 "All alerts": newest first, filtered, one page. */
+  alerts(params: {
+    status?: AlertStatus | null;
+    hazard?: Hazard | null;
+    level?: Level | null;
+    source?: EventSource | null;
+    page: number;
+    page_size: number;
+  }): Observable<AlertListResponse> {
+    return this.#weather.listAlertsApiV1WeatherAlertsGet(params);
+  }
+
+  /** FE-WTH-8: no body; the backend answers 409 when the alert is no longer held. */
+  approve(id: string): Observable<AlertDetailResponse> {
+    return this.#weather.approveAlertApiV1WeatherAlertsAlertIdApprovePost({ alert_id: id });
+  }
+
+  /** FE-WTH-9: the reason is sent and not kept here. */
+  cancel(id: string, reason: string): Observable<AlertDetailResponse> {
+    return this.#weather.cancelAlertApiV1WeatherAlertsAlertIdCancelPost({
+      alert_id: id,
+      body: { reason },
+    });
+  }
+
+  /** Hold minutes per hazard and level (FE-WTH-6 night hold). */
+  levels(): Observable<LevelResponse[]> {
+    return this.#weather.listLevelsApiV1WeatherLevelsGet().pipe(map((list) => list.results));
   }
 
   alert(id: string): Observable<AlertDetailResponse> {

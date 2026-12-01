@@ -52,7 +52,7 @@ function paged<T>(items: readonly T[], url: URL) {
   };
 }
 
-/** `GET /campaigns` over the given rows, honouring status and name search. */
+/** `GET /campaigns` over the given rows, honouring status, name search and `origin` (B-4). */
 export function campaignsListHandler(
   rows: () => readonly CampaignResponse[] = () => [...store.values()],
 ) {
@@ -60,8 +60,12 @@ export function campaignsListHandler(
     const url = new URL(request.url);
     const status = url.searchParams.get('status');
     const q = url.searchParams.get('q')?.toLowerCase();
+    const origin = url.searchParams.get('origin');
     const filtered = rows().filter(
-      (row) => (!status || row.status === status) && (!q || row.name.toLowerCase().includes(q)),
+      (row) =>
+        (!status || row.status === status) &&
+        (!q || row.name.toLowerCase().includes(q)) &&
+        (!origin || (origin === 'weather_alert') === Boolean(row.weather_alert_id)),
     );
     return HttpResponse.json<CampaignListResponse>(paged(filtered, url));
   });
