@@ -57,6 +57,17 @@ export const APP_NAVIGATION: readonly NavSection[] = [
     items: [
       { label: 'Users', link: '/admin/users', permission: 'users.read' },
       { label: 'Roles', link: '/admin/roles', permission: 'users.read' },
+      {
+        label: 'Business settings',
+        link: '/admin/settings',
+        // All roles can read the settings; the entry is for those who can change them.
+        permission: 'business_settings.manage',
+      },
+      {
+        label: 'WhatsApp accounts',
+        link: '/admin/whatsapp-accounts',
+        permission: 'whatsapp_accounts.manage',
+      },
     ],
   },
 ];

@@ -70,3 +70,76 @@ test('users: create a user, change their role, deactivate and activate; roles ma
   expect(problems).toEqual([]);
   await expectNoSensitiveData();
 });
+
+// covers: FE-ADM-4, FE-ADM-5, FE-ADM-6, AC-FE-ADM-3, AC-FE-ADM-5
+test('business settings and WhatsApp accounts: save settings, add, edit, test, rotate, disable', async ({
+  page,
+}) => {
+  const problems = collectConsoleProblems(page);
+  // The API key and webhook secrets match the privacy patterns: never stored or logged.
+  const expectNoSensitiveData = trackPrivacy(page);
+  await signIn(page);
+  const admin = page.getByRole('navigation', { name: 'Main' }).getByRole('list', { name: 'Admin' });
+
+  await admin.getByRole('link', { name: 'Business settings' }).click();
+  const zone = page.getByRole('combobox', { name: 'Default time zone' });
+  await expect(zone).toHaveValue('Asia/Kolkata');
+  await page.getByRole('textbox', { name: 'Organisation name' }).fill('Test organisation 02');
+  await zone.fill('Europe/Lon');
+  await page.getByRole('option', { name: 'Europe/London' }).click();
+  const saved = page.waitForRequest(
+    (r) => r.method() === 'PUT' && r.url().includes('/business-settings'),
+  );
+  await page.getByRole('button', { name: 'Save' }).click();
+  expect((await saved).postDataJSON()).toEqual({
+    name: 'Test organisation 02',
+    timezone: 'Europe/London',
+    default_country: 'IN',
+  });
+  await expect(page.getByText('✓ Business settings saved.')).toBeVisible();
+
+  await admin.getByRole('link', { name: 'WhatsApp accounts' }).click();
+  const table = page.getByRole('table', { name: 'WhatsApp accounts' });
+  await expect(table).toContainText('Test account 01');
+  await page.getByRole('button', { name: 'Add account' }).click();
+  const add = page.getByRole('dialog', { name: 'Add WhatsApp account' });
+  await add.getByRole('textbox', { name: 'Name' }).fill('Test account 04');
+  await add.getByRole('textbox', { name: 'Phone number ID' }).fill('fake-phone-number-id-04');
+  await add.getByRole('textbox', { name: 'WhatsApp Business Account ID' }).fill('fake-waba-04');
+  await add.getByLabel('360dialog API key').fill('fake-api-key-04');
+  await add.getByRole('button', { name: 'Add account' }).click();
+  const secret = page.getByRole('dialog', { name: 'Test account 04 added' });
+  await expect(secret).toContainText('fake-webhook-secret-01');
+  await expect(secret).toContainText('/webhooks/360dialog/');
+  await secret.getByRole('checkbox', { name: 'I have copied it' }).check();
+  await secret.getByRole('button', { name: 'Close' }).click();
+  await expect(page.getByText('✓ Test account 04 added.')).toBeVisible();
+  await expect(page.getByText(/fake-webhook-secret/)).toHaveCount(0);
+
+  // AC-FE-ADM-3: an empty key field sends no api_key.
+  await page.getByRole('button', { name: 'Edit Test account 04' }).click();
+  const edit = page.getByRole('dialog', { name: 'Edit Test account 04' });
+  await edit.getByRole('spinbutton', { name: /Send rate/ }).fill('20');
+  const patched = page.waitForRequest((r) => r.method() === 'PATCH');
+  await edit.getByRole('button', { name: 'Save' }).click();
+  expect((await patched).postDataJSON()).toEqual({ send_rate_per_second: 20 });
+  await expect(table.getByRole('row', { name: /Test account 04/ })).toContainText('20/s');
+
+  await page.getByRole('button', { name: 'Test connection of Test account 04' }).click();
+  await expect(page.getByText(/Test account 04: connection OK\./)).toBeVisible();
+
+  await page.getByRole('button', { name: 'Rotate webhook secret of Test account 04' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Rotate secret' }).click();
+  const rotated = page.getByRole('dialog', { name: 'New webhook secret for Test account 04' });
+  await expect(rotated).toContainText('fake-webhook-secret-02');
+  await rotated.getByRole('checkbox', { name: 'I have copied it' }).check();
+  await rotated.getByRole('button', { name: 'Close' }).click();
+
+  await page.getByRole('button', { name: 'Disable Test account 04' }).click();
+  await expect(page.getByRole('dialog')).toContainText('stop sending');
+  await page.getByRole('dialog').getByRole('button', { name: 'Disable' }).click();
+  await expect(page.getByText('✓ Test account 04 disabled.')).toBeVisible();
+
+  expect(problems).toEqual([]);
+  await expectNoSensitiveData();
+});

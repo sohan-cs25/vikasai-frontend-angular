@@ -1,4 +1,4 @@
-import { adminHandlers } from './admin';
+import { accountsAdminHandlers, adminHandlers } from './admin';
 import { audiencesHandlers } from './audiences';
 import { campaignsHandlers } from './campaigns';
 import { attributeValuesHandlers, contactsHandlers, importsHandlers } from './contacts';
@@ -18,6 +18,8 @@ import { templatesHandlers } from './templates';
 /** Default handlers for every area; each feature task adds its own file here. */
 export const handlers = [
   ...foundationHandlers,
+  // Before campaignsHandlers: the stored accounts answer `/whatsapp-accounts` (FE-ADM-5).
+  ...accountsAdminHandlers,
   ...campaignsHandlers,
   ...recipientsHandlers,
   ...launchHandlers,

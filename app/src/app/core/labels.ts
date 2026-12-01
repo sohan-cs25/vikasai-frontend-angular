@@ -93,6 +93,22 @@ const LABELS = {
     active: { label: 'Active', tone: 'success' },
     archived: { label: 'Archived', tone: 'neutral' },
   },
+  // 06-admin FE-ADM-5
+  account_status: {
+    active: { label: 'Active', tone: 'success' },
+    disabled: { label: 'Disabled', tone: 'neutral' },
+    error: { label: 'Connection problem', tone: 'error' },
+  },
+  // 06-admin FE-ADM-6: the safe code of a connection test, in plain English
+  connection_check: {
+    provider_auth_failed: { label: '360dialog did not accept the API key.' },
+    provider_limited: { label: 'Connected, but WhatsApp limits this number.' },
+    provider_unavailable: { label: '360dialog could not be reached.' },
+    provider_timeout: { label: '360dialog did not answer in time.' },
+    provider_rejected: { label: '360dialog refused the check.' },
+    provider_invalid_response: { label: '360dialog gave an answer the app could not read.' },
+    real_provider_calls_disabled: { label: 'Calls to WhatsApp are switched off on this server.' },
+  },
   // 06-admin FE-ADM-1..3
   user_role: {
     administrator: { label: 'Administrator' },

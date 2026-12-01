@@ -1,14 +1,22 @@
 import { http, HttpResponse, type PathParams } from 'msw';
 
+import type { BusinessSettingsResponse } from '../../../src/app/api/generated/models/business-settings-response';
 import type { ChangeRoleRequest } from '../../../src/app/api/generated/models/change-role-request';
 import type { CreateUserRequest } from '../../../src/app/api/generated/models/create-user-request';
 import type { ErrorEnvelope } from '../../../src/app/api/generated/models/error-envelope';
 import type { RoleListResponse } from '../../../src/app/api/generated/models/role-list-response';
+import type { CreateWhatsAppAccountRequest } from '../../../src/app/api/generated/models/create-whats-app-account-request';
+import type { UpdateBusinessSettingsRequest } from '../../../src/app/api/generated/models/update-business-settings-request';
+import type { UpdateWhatsAppAccountRequest } from '../../../src/app/api/generated/models/update-whats-app-account-request';
+import type { WhatsAppAccountListResponse } from '../../../src/app/api/generated/models/whats-app-account-list-response';
+import type { WhatsAppAccountResponse } from '../../../src/app/api/generated/models/whats-app-account-response';
+import type { WhatsAppAccountWithSecretResponse } from '../../../src/app/api/generated/models/whats-app-account-with-secret-response';
 import type { UpdateUserRequest } from '../../../src/app/api/generated/models/update-user-request';
 import type { UserListResponse } from '../../../src/app/api/generated/models/user-list-response';
 import type { UserResponse } from '../../../src/app/api/generated/models/user-response';
 import type { UserRole } from '../../../src/app/api/generated/models/user-role';
 import { PERMISSION_CODES } from '../../../src/app/core/permission-codes';
+import { fakeAccount, fakeAccounts } from '../../fixtures/campaigns';
 import { fakeUser } from '../../fixtures/foundation';
 import { FAKE_OTHER_USER_ID, FAKE_OTHER_USER_NAME } from '../../fixtures/notifications';
 import { apiPath } from '../api';
@@ -195,5 +203,221 @@ export const adminHandlers = [
   ),
   http.get<PathParams, never, RoleListResponse>(apiPath('/roles'), () =>
     HttpResponse.json<RoleListResponse>(FAKE_ROLES),
+  ),
+];
+
+// ---------------------------------------------------------------------------
+// T-602: business settings and WhatsApp accounts (FE-ADM-4..6).
+// ---------------------------------------------------------------------------
+
+export function defaultSettings(): BusinessSettingsResponse {
+  return {
+    id: 1,
+    name: 'Test organisation 01',
+    timezone: 'Asia/Kolkata',
+    default_country: 'IN',
+    created_at: '2026-11-01T09:00:00Z',
+    updated_at: '2026-11-01T09:00:00Z',
+  };
+}
+
+let settings = defaultSettings();
+let accounts: WhatsAppAccountResponse[] = fakeAccounts();
+let secrets = 0;
+
+/** Resets the mocked settings and accounts (`testing/setup.ts`). */
+export function seedAccounts(list: WhatsAppAccountResponse[] = fakeAccounts()): void {
+  settings = defaultSettings();
+  accounts = list.map((a) => ({ ...a }));
+  secrets = 0;
+}
+
+export function storedAccounts(): readonly WhatsAppAccountResponse[] {
+  return accounts;
+}
+
+export function storedSettings(): BusinessSettingsResponse {
+  return settings;
+}
+
+function account(id: unknown): WhatsAppAccountResponse | undefined {
+  return accounts.find((a) => a.id === id);
+}
+
+function saveAccount(a: WhatsAppAccountResponse): WhatsAppAccountResponse {
+  const updated = { ...a, updated_at: '2026-11-28T09:00:00Z' };
+  accounts = accounts.map((x) => (x.id === a.id ? updated : x));
+  return updated;
+}
+
+function withSecret(a: WhatsAppAccountResponse): WhatsAppAccountWithSecretResponse {
+  secrets += 1;
+  return { ...a, webhook_secret: `fake-webhook-secret-${String(secrets).padStart(2, '0')}` };
+}
+
+function nameTaken(name: string, exceptId?: string): boolean {
+  return accounts.some((a) => a.id !== exceptId && a.name.toLowerCase() === name.toLowerCase());
+}
+
+const notFound = () => errorResponse(404, 'not_found', 'WhatsApp account not found');
+
+/**
+ * Settings and accounts as the backend answers: names and phone number IDs are unique
+ * (`409 already_exists`); a connection test is a 200 whose `last_check_ok` says how it
+ * went (an account without an API key fails with `provider_auth_failed`); secrets are
+ * fake values that the privacy checks look for.
+ */
+export const accountsAdminHandlers = [
+  http.get<PathParams, never, BusinessSettingsResponse>(apiPath('/business-settings'), () =>
+    HttpResponse.json<BusinessSettingsResponse>(settings),
+  ),
+  http.put<PathParams, UpdateBusinessSettingsRequest, BusinessSettingsResponse | ErrorEnvelope>(
+    apiPath('/business-settings'),
+    async ({ request }) => {
+      const body = await request.json();
+      if (body.timezone !== undefined && body.timezone !== null) {
+        try {
+          new Intl.DateTimeFormat('en-GB', { timeZone: body.timezone });
+        } catch {
+          return errorResponse(400, 'validation_error', 'The request is not valid.', {
+            details: [{ field: 'timezone', code: 'invalid_value', message: 'Unknown time zone' }],
+          });
+        }
+      }
+      settings = {
+        ...settings,
+        name: body.name ?? settings.name,
+        timezone: body.timezone ?? settings.timezone,
+        default_country:
+          body.default_country === undefined ? settings.default_country : body.default_country,
+        updated_at: '2026-11-28T09:00:00Z',
+      };
+      return HttpResponse.json<BusinessSettingsResponse>(settings);
+    },
+  ),
+  http.get<PathParams, never, WhatsAppAccountListResponse>(
+    apiPath('/whatsapp-accounts'),
+    ({ request }) => {
+      const url = new URL(request.url);
+      const all = url.searchParams.get('include_disabled') === 'true';
+      const page = Number(url.searchParams.get('page') ?? 1) || 1;
+      const size = Number(url.searchParams.get('page_size') ?? 50) || 50;
+      const list = accounts.filter((a) => all || a.status !== 'disabled');
+      return HttpResponse.json<WhatsAppAccountListResponse>({
+        count: list.length,
+        page,
+        page_size: size,
+        results: list.slice((page - 1) * size, page * size),
+      });
+    },
+  ),
+  http.post<
+    PathParams,
+    CreateWhatsAppAccountRequest,
+    WhatsAppAccountWithSecretResponse | ErrorEnvelope
+  >(apiPath('/whatsapp-accounts'), async ({ request }) => {
+    const body = await request.json();
+    if (nameTaken(body.name)) {
+      return errorResponse(
+        409,
+        'already_exists',
+        `Account with name '${body.name}' already exists`,
+      );
+    }
+    if (accounts.some((a) => a.phone_number_id === body.phone_number_id)) {
+      return errorResponse(
+        409,
+        'already_exists',
+        `Account with phone_number_id '${body.phone_number_id}' already exists`,
+      );
+    }
+    const n = String(accounts.length + 1).padStart(2, '0');
+    const created = fakeAccount({
+      id: `00000000-0000-4000-8000-0000000000d${n.slice(-1)}`,
+      name: body.name,
+      phone_number_id: body.phone_number_id,
+      waba_id: body.waba_id,
+      display_phone_number: body.display_phone_number ?? null,
+      send_rate_per_second: body.send_rate_per_second ?? 10,
+      has_api_key: true,
+    });
+    accounts = [...accounts, created];
+    return HttpResponse.json<WhatsAppAccountWithSecretResponse>(withSecret(created), {
+      status: 201,
+    });
+  }),
+  http.get<{ id: string }, never, WhatsAppAccountResponse | ErrorEnvelope>(
+    apiPath('/whatsapp-accounts/:id'),
+    ({ params }) => {
+      const a = account(params.id);
+      return a ? HttpResponse.json<WhatsAppAccountResponse>(a) : notFound();
+    },
+  ),
+  http.patch<{ id: string }, UpdateWhatsAppAccountRequest, WhatsAppAccountResponse | ErrorEnvelope>(
+    apiPath('/whatsapp-accounts/:id'),
+    async ({ params, request }) => {
+      const a = account(params.id);
+      if (!a) return notFound();
+      const body = await request.json();
+      if (body.name && nameTaken(body.name, a.id)) {
+        return errorResponse(
+          409,
+          'already_exists',
+          `Account with name '${body.name}' already exists`,
+        );
+      }
+      return HttpResponse.json<WhatsAppAccountResponse>(
+        saveAccount({
+          ...a,
+          name: body.name ?? a.name,
+          display_phone_number:
+            body.display_phone_number === undefined
+              ? a.display_phone_number
+              : body.display_phone_number,
+          send_rate_per_second: body.send_rate_per_second ?? a.send_rate_per_second,
+          has_api_key: body.api_key ? true : a.has_api_key,
+        }),
+      );
+    },
+  ),
+  http.post<{ id: string }, never, WhatsAppAccountResponse | ErrorEnvelope>(
+    apiPath('/whatsapp-accounts/:id/test-connection'),
+    ({ params }) => {
+      const a = account(params.id);
+      if (!a) return notFound();
+      return HttpResponse.json<WhatsAppAccountResponse>(
+        saveAccount({
+          ...a,
+          last_check_at: '2026-11-28T09:00:00Z',
+          last_check_ok: a.has_api_key,
+          last_check_error_code: a.has_api_key ? null : 'provider_auth_failed',
+        }),
+      );
+    },
+  ),
+  http.post<{ id: string }, never, WhatsAppAccountWithSecretResponse | ErrorEnvelope>(
+    apiPath('/whatsapp-accounts/:id/rotate-webhook-secret'),
+    ({ params }) => {
+      const a = account(params.id);
+      return a ? HttpResponse.json<WhatsAppAccountWithSecretResponse>(withSecret(a)) : notFound();
+    },
+  ),
+  http.post<{ id: string }, never, WhatsAppAccountResponse | ErrorEnvelope>(
+    apiPath('/whatsapp-accounts/:id/disable'),
+    ({ params }) => {
+      const a = account(params.id);
+      return a
+        ? HttpResponse.json<WhatsAppAccountResponse>(saveAccount({ ...a, status: 'disabled' }))
+        : notFound();
+    },
+  ),
+  http.post<{ id: string }, never, WhatsAppAccountResponse | ErrorEnvelope>(
+    apiPath('/whatsapp-accounts/:id/enable'),
+    ({ params }) => {
+      const a = account(params.id);
+      return a
+        ? HttpResponse.json<WhatsAppAccountResponse>(saveAccount({ ...a, status: 'active' }))
+        : notFound();
+    },
   ),
 ];

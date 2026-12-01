@@ -1,6 +1,7 @@
 import { inject } from '@angular/core';
 import type { CanMatchFn, Routes } from '@angular/router';
 
+import { leaveGuard } from '../../core/leave-guard';
 import type { PermissionCode } from '../../core/permission-codes';
 import { withPermission } from '../../core/permission.guard';
 import { PermissionService } from '../../core/permission.service';
@@ -8,7 +9,11 @@ import { ForbiddenComponent } from '../../ui/forbidden.component';
 import { NotFoundComponent } from '../../ui/not-found.component';
 
 /** The codes of the Admin screens (06-admin); later admin tasks add theirs here. */
-export const ADMIN_CODES: readonly PermissionCode[] = ['users.read'];
+export const ADMIN_CODES: readonly PermissionCode[] = [
+  'users.read',
+  'business_settings.manage',
+  'whatsapp_accounts.manage',
+];
 
 /** True when the user has any Admin screen's code. */
 const anyAdminCode: CanMatchFn = () => {
@@ -34,6 +39,21 @@ export const adminRoutes: Routes = [
     title: 'Roles · VikasAI',
     data: { heading: 'Roles' },
     loadComponent: () => import('./roles-page.component').then((m) => m.RolesPageComponent),
+  }),
+  ...withPermission('business_settings.manage', {
+    path: 'settings',
+    title: 'Business settings · VikasAI',
+    data: { heading: 'Business settings' },
+    canDeactivate: [leaveGuard],
+    loadComponent: () =>
+      import('./business-settings.component').then((m) => m.BusinessSettingsComponent),
+  }),
+  ...withPermission('whatsapp_accounts.manage', {
+    path: 'whatsapp-accounts',
+    title: 'WhatsApp accounts · VikasAI',
+    data: { heading: 'WhatsApp accounts' },
+    loadComponent: () =>
+      import('./whatsapp-accounts.component').then((m) => m.WhatsAppAccountsComponent),
   }),
   {
     path: '**',

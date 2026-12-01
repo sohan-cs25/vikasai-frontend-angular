@@ -8,7 +8,7 @@ import { resetRecipientStore } from './msw/handlers/recipients';
 import { overridePreview } from './msw/handlers/launch';
 import { resetDeliveryStore } from './msw/handlers/deliveries';
 import { resetRuleStore } from './msw/handlers/notifications';
-import { seedUsers } from './msw/handlers/admin';
+import { seedAccounts, seedUsers } from './msw/handlers/admin';
 import { seedAudiences } from './msw/handlers/audiences';
 import { resetImports, seedContacts } from './msw/handlers/contacts';
 import { executionPayloadVisible, resetExecutionStore } from './msw/handlers/executions';
@@ -30,6 +30,7 @@ afterEach(() => {
   resetImports();
   seedAudiences();
   seedUsers();
+  seedAccounts();
   resetRecipientStore();
   overridePreview(null);
   resetDeliveryStore();

@@ -9,6 +9,8 @@ export const SENSITIVE_PATTERNS: readonly RegExp[] = [
   /fake-access-token/,
   /Bearer\s+\S+/i,
   /fake-password/,
+  /fake-api-key/, // WhatsApp account API keys (FE-ADM-5)
+  /fake-webhook-secret/, // webhook secrets, shown once (AC-FE-ADM-5)
   /Test Member \d+/, // message-parameter fixtures
 ];
 

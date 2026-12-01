@@ -9,6 +9,10 @@ export interface SecretOnceDialogData {
   /** For example "API key". */
   readonly label: string;
   readonly value: string;
+  /** Other values to note with it, shown before the secret (for example a callback URL). */
+  readonly details?: readonly { readonly label: string; readonly value: string }[];
+  /** What to do with the secret, for example where to enter it. */
+  readonly hint?: string;
 }
 
 /**
@@ -25,6 +29,15 @@ export interface SecretOnceDialogData {
       <p class="warning">
         <span aria-hidden="true">⚠</span> You will not be able to see this again.
       </p>
+      @if (data.hint) {
+        <p>{{ data.hint }}</p>
+      }
+      @for (d of data.details ?? []; track d.label) {
+        <p>
+          <span class="label">{{ d.label }}:</span>
+          <code class="value">{{ d.value }}</code>
+        </p>
+      }
       <p>
         <span class="label">{{ data.label }}:</span>
         <code class="value">{{ value() }}</code>
