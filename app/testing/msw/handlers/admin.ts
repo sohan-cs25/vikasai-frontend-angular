@@ -1,5 +1,9 @@
 import { http, HttpResponse, type PathParams } from 'msw';
 
+import type { AuditEventListResponse } from '../../../src/app/api/generated/models/audit-event-list-response';
+import type { AuditEventResponse } from '../../../src/app/api/generated/models/audit-event-response';
+import type { FailedWorkItem } from '../../../src/app/api/generated/models/failed-work-item';
+import type { FailedWorkListResponse } from '../../../src/app/api/generated/models/failed-work-list-response';
 import type { ApiClientListResponse } from '../../../src/app/api/generated/models/api-client-list-response';
 import type { ApiClientResponse } from '../../../src/app/api/generated/models/api-client-response';
 import type { ApiClientWithKeyResponse } from '../../../src/app/api/generated/models/api-client-with-key-response';
@@ -553,6 +557,132 @@ export const apiClientsHandlers = [
       return c
         ? HttpResponse.json<ApiClientResponse>(saveClient({ ...c, is_active: true }))
         : clientNotFound();
+    },
+  ),
+];
+
+// ---------------------------------------------------------------------------
+// T-604: audit log and failed work (FE-ADM-8, FE-ADM-9).
+// ---------------------------------------------------------------------------
+
+export const FAKE_CAMPAIGN_FAILED_ID = '00000000-0000-4000-8000-0000000000c1';
+
+/** Newest first, as the backend lists them; metadata never holds secrets or full numbers. */
+export function fakeAuditEvents(): AuditEventResponse[] {
+  return [
+    {
+      id: '00000000-0000-4000-8000-0000000000f1',
+      occurred_at: '2026-11-28T10:00:00Z',
+      actor_type: 'user',
+      actor_id: FAKE_OTHER_USER_ID,
+      action: 'campaign.launch',
+      resource_type: 'campaign',
+      resource_id: FAKE_CAMPAIGN_FAILED_ID,
+      request_id: '00000000-0000-4000-8000-0000000000aa',
+      event_metadata: { recipients: '1020', excluded: '3' },
+    },
+    {
+      id: '00000000-0000-4000-8000-0000000000f2',
+      occurred_at: '2026-11-27T08:30:00Z',
+      actor_type: 'system',
+      actor_id: null,
+      action: 'campaign.schedule_failed',
+      resource_type: 'campaign',
+      resource_id: FAKE_CAMPAIGN_FAILED_ID,
+      request_id: null,
+      event_metadata: { reasons: 'missed', late_by_seconds: '5400' },
+    },
+    {
+      id: '00000000-0000-4000-8000-0000000000f3',
+      occurred_at: '2026-11-26T12:00:00Z',
+      actor_type: 'api_client',
+      actor_id: '00000000-0000-4000-8000-0000000000e1',
+      action: 'event.received',
+      resource_type: 'business_event',
+      resource_id: null,
+      request_id: '00000000-0000-4000-8000-0000000000ab',
+      event_metadata: null,
+    },
+  ];
+}
+
+/** One item per kind the screen explains, a weather one and an unknown reason included. */
+export function fakeFailedWork(): FailedWorkItem[] {
+  return [
+    {
+      source: 'campaign_schedule',
+      id: FAKE_CAMPAIGN_FAILED_ID,
+      kind: 'campaign.schedule',
+      state: 'draft',
+      reason: 'missed',
+      attempts: 1,
+      occurred_at: '2026-11-27T08:30:00Z',
+    },
+    {
+      source: 'delivery',
+      id: '00000000-0000-4000-8000-0000000000d9',
+      kind: 'message',
+      state: 'unknown_outcome',
+      reason: 'unknown_outcome',
+      attempts: 3,
+      occurred_at: '2026-11-26T09:00:00Z',
+    },
+    {
+      source: 'weather_dispatch',
+      id: '00000000-0000-4000-8000-0000000000d8',
+      kind: 'weather_alert',
+      state: 'failed',
+      reason: 'template_not_approved',
+      attempts: 2,
+      occurred_at: '2026-11-25T09:00:00Z',
+    },
+    {
+      source: 'outbox',
+      id: '00000000-0000-4000-8000-0000000000d7',
+      kind: 'campaign.expand',
+      state: 'dead',
+      reason: 'something_new',
+      attempts: 5,
+      occurred_at: '2026-11-24T09:00:00Z',
+    },
+  ];
+}
+
+function page<T>(items: readonly T[], url: URL) {
+  const p = Number(url.searchParams.get('page') ?? 1) || 1;
+  const size = Number(url.searchParams.get('page_size') ?? 50) || 50;
+  return {
+    count: items.length,
+    page: p,
+    page_size: size,
+    results: items.slice((p - 1) * size, p * size),
+  };
+}
+
+/** Filters as the backend applies them: exact actor, action and resource type; dates inclusive. */
+export const opsHandlers = [
+  http.get<PathParams, never, AuditEventListResponse>(apiPath('/audit-events'), ({ request }) => {
+    const url = new URL(request.url);
+    const q = url.searchParams;
+    const start = q.get('start_date');
+    const end = q.get('end_date');
+    const list = fakeAuditEvents().filter(
+      (e) =>
+        (!q.get('actor_id') || e.actor_id === q.get('actor_id')) &&
+        (!q.get('action') || e.action === q.get('action')) &&
+        (!q.get('resource_type') || e.resource_type === q.get('resource_type')) &&
+        (!start || e.occurred_at >= new Date(start).toISOString()) &&
+        (!end || e.occurred_at <= new Date(end).toISOString()),
+    );
+    return HttpResponse.json<AuditEventListResponse>(page(list, url));
+  }),
+  http.get<PathParams, never, FailedWorkListResponse>(
+    apiPath('/ops/failed-work'),
+    ({ request }) => {
+      const url = new URL(request.url);
+      const source = url.searchParams.get('source');
+      const list = fakeFailedWork().filter((i) => !source || i.source === source);
+      return HttpResponse.json<FailedWorkListResponse>(page(list, url));
     },
   ),
 ];

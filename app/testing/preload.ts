@@ -31,5 +31,7 @@ export async function preloadPages(): Promise<void> {
     import('../src/app/features/admin/business-settings.component'),
     import('../src/app/features/admin/whatsapp-accounts.component'),
     import('../src/app/features/admin/api-clients.component'),
+    import('../src/app/features/admin/audit-page.component'),
+    import('../src/app/features/admin/failed-work.component'),
   ]);
 }

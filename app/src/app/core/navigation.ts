@@ -69,6 +69,8 @@ export const APP_NAVIGATION: readonly NavSection[] = [
         permission: 'whatsapp_accounts.manage',
       },
       { label: 'API clients', link: '/admin/api-clients', permission: 'api_clients.manage' },
+      { label: 'Audit log', link: '/admin/audit', permission: 'audit.read' },
+      { label: 'Failed work', link: '/admin/failed-work', permission: 'ops.read' },
     ],
   },
 ];

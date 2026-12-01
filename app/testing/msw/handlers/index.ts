@@ -1,4 +1,4 @@
-import { accountsAdminHandlers, adminHandlers, apiClientsHandlers } from './admin';
+import { accountsAdminHandlers, adminHandlers, apiClientsHandlers, opsHandlers } from './admin';
 import { audiencesHandlers } from './audiences';
 import { campaignsHandlers } from './campaigns';
 import { attributeValuesHandlers, contactsHandlers, importsHandlers } from './contacts';
@@ -37,4 +37,5 @@ export const handlers = [
   ...audiencesHandlers,
   ...adminHandlers,
   ...apiClientsHandlers,
+  ...opsHandlers,
 ];

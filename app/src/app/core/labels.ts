@@ -93,6 +93,24 @@ const LABELS = {
     active: { label: 'Active', tone: 'success' },
     archived: { label: 'Archived', tone: 'neutral' },
   },
+  // 06-admin FE-ADM-9: failed-work sources (the backend's nine; owner, T-604)
+  failed_work_source: {
+    outbox: { label: 'Background task' },
+    inbound_event: { label: 'WhatsApp status update' },
+    delivery: { label: 'Message delivery' },
+    campaign_expansion: { label: 'Campaign recipients' },
+    campaign_schedule: { label: 'Scheduled campaign' },
+    schedule_occurrence: { label: 'Scheduled rule run' },
+    weather_check: { label: 'Weather check' },
+    weather_check_run: { label: 'Weather check run' },
+    weather_dispatch: { label: 'Weather alert sending' },
+  },
+  // 06-admin FE-ADM-8: who did it
+  actor_type: {
+    user: { label: 'Staff member' },
+    system: { label: 'System' },
+    api_client: { label: 'API client' },
+  },
   // 06-admin FE-ADM-5
   account_status: {
     active: { label: 'Active', tone: 'success' },

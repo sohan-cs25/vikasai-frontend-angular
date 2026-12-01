@@ -14,6 +14,8 @@ export const ADMIN_CODES: readonly PermissionCode[] = [
   'business_settings.manage',
   'whatsapp_accounts.manage',
   'api_clients.manage',
+  'audit.read',
+  'ops.read',
 ];
 
 /** True when the user has any Admin screen's code. */
@@ -61,6 +63,18 @@ export const adminRoutes: Routes = [
     title: 'API clients · VikasAI',
     data: { heading: 'API clients' },
     loadComponent: () => import('./api-clients.component').then((m) => m.ApiClientsComponent),
+  }),
+  ...withPermission('audit.read', {
+    path: 'audit',
+    title: 'Audit log · VikasAI',
+    data: { heading: 'Audit log' },
+    loadComponent: () => import('./audit-page.component').then((m) => m.AuditPageComponent),
+  }),
+  ...withPermission('ops.read', {
+    path: 'failed-work',
+    title: 'Failed work · VikasAI',
+    data: { heading: 'Failed work' },
+    loadComponent: () => import('./failed-work.component').then((m) => m.FailedWorkComponent),
   }),
   {
     path: '**',

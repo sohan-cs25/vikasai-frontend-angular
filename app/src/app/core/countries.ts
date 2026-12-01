@@ -21,24 +21,3 @@ export function countryLabel(code: string): string {
   const name = names.of(code);
   return name && name !== code ? `${name} (${code})` : code;
 }
-
-/**
- * IANA time zones to suggest for the business time zone (FE-ADM-4): the browser's list,
- * plus UTC and India's current name, which some browsers list under older names.
- */
-export function timeZones(): readonly string[] {
-  const zones = new Set(Intl.supportedValuesOf('timeZone'));
-  zones.add('Asia/Kolkata');
-  zones.add('UTC');
-  return [...zones].sort();
-}
-
-/** Whether the browser accepts the name as a time zone (the backend checks it too). */
-export function isTimeZone(name: string): boolean {
-  try {
-    new Intl.DateTimeFormat('en-GB', { timeZone: name });
-    return name.trim() !== '';
-  } catch {
-    return false;
-  }
-}

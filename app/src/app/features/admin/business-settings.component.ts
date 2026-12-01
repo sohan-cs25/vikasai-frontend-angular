@@ -24,8 +24,9 @@ import { firstValueFrom, map, startWith } from 'rxjs';
 
 import type { BusinessSettingsResponse } from '../../api/generated/models/business-settings-response';
 import { asApiError, isApiError, type ApiError } from '../../core/api-error';
-import { COUNTRY_CODES, countryLabel, isTimeZone, timeZones } from '../../core/countries';
+import { COUNTRY_CODES, countryLabel } from '../../core/countries';
 import { messageFor } from '../../core/error-messages';
+import { isKnownTimeZone, timeZones } from '../../core/formatters';
 import { applyServerErrors } from '../../core/form-errors';
 import type { HasUnsavedChanges } from '../../core/leave-guard';
 import { ErrorSummaryComponent } from '../../ui/error-summary.component';
@@ -38,7 +39,7 @@ const SUGGESTIONS = 30;
 
 function timeZoneRule(control: AbstractControl): ValidationErrors | null {
   const value = String(control.value ?? '').trim();
-  return value === '' || isTimeZone(value) ? null : { timeZone: true };
+  return value === '' || isKnownTimeZone(value) ? null : { timeZone: true };
 }
 
 type PageState =

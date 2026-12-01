@@ -206,3 +206,43 @@ test('API clients: create with event types, key shown once, rotate, deactivate',
   expect(problems).toEqual([]);
   await expectNoSensitiveData();
 });
+
+// covers: FE-ADM-8, FE-ADM-9, AC-FE-ADM-6 (failed-work part)
+test('audit log and failed work: filter, expand details, weather source, campaign link', async ({
+  page,
+}) => {
+  const problems = collectConsoleProblems(page);
+  const expectNoSensitiveData = trackPrivacy(page);
+  await signIn(page);
+  const admin = page.getByRole('navigation', { name: 'Main' }).getByRole('list', { name: 'Admin' });
+
+  await admin.getByRole('link', { name: 'Audit log' }).click();
+  const events = page.getByRole('table', { name: 'Audit events' });
+  await expect(events.getByRole('row')).toHaveCount(4);
+  const first = events.getByRole('row').nth(1);
+  await expect(first).toContainText('Test User 02');
+  await first.getByText('Details').click();
+  await expect(first).toContainText('recipients');
+  const filtered = page.waitForRequest(
+    (r) => r.url().includes('/audit-events') && r.url().includes('action=campaign.schedule_failed'),
+  );
+  await page.getByRole('textbox', { name: 'Action' }).fill('campaign.schedule_failed');
+  await filtered;
+  await expect(page).toHaveURL(/action=campaign\.schedule_failed/);
+  await expect(events.getByRole('row')).toHaveCount(2);
+  await expect(events).toContainText('System');
+
+  await admin.getByRole('link', { name: 'Failed work' }).click();
+  const work = page.getByRole('table', { name: 'Failed work' });
+  await expect(work).toContainText('The start time passed while the system could not start it.');
+  await page.getByRole('combobox', { name: 'Source' }).click();
+  await expect(page.getByRole('option', { name: 'Weather check run' })).toBeVisible();
+  await page.getByRole('option', { name: 'Scheduled campaign' }).click();
+  await expect(page).toHaveURL(/source=campaign_schedule/);
+  await expect(work.getByRole('row')).toHaveCount(2);
+  await work.getByRole('link', { name: 'Open the campaign' }).click();
+  await expect(page).toHaveURL(/\/campaigns\/00000000-0000-4000-8000-0000000000c1$/);
+
+  expect(problems).toEqual([]);
+  await expectNoSensitiveData();
+});
