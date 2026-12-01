@@ -13,6 +13,7 @@ export const ADMIN_CODES: readonly PermissionCode[] = [
   'users.read',
   'business_settings.manage',
   'whatsapp_accounts.manage',
+  'api_clients.manage',
 ];
 
 /** True when the user has any Admin screen's code. */
@@ -54,6 +55,12 @@ export const adminRoutes: Routes = [
     data: { heading: 'WhatsApp accounts' },
     loadComponent: () =>
       import('./whatsapp-accounts.component').then((m) => m.WhatsAppAccountsComponent),
+  }),
+  ...withPermission('api_clients.manage', {
+    path: 'api-clients',
+    title: 'API clients · VikasAI',
+    data: { heading: 'API clients' },
+    loadComponent: () => import('./api-clients.component').then((m) => m.ApiClientsComponent),
   }),
   {
     path: '**',

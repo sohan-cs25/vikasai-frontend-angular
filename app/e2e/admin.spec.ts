@@ -143,3 +143,66 @@ test('business settings and WhatsApp accounts: save settings, add, edit, test, r
   expect(problems).toEqual([]);
   await expectNoSensitiveData();
 });
+
+// covers: FE-ADM-7, AC-FE-ADM-2
+test('API clients: create with event types, key shown once, rotate, deactivate', async ({
+  page,
+}) => {
+  const problems = collectConsoleProblems(page);
+  // The keys match the privacy patterns: never stored, logged or put in a URL.
+  const expectNoSensitiveData = trackPrivacy(page);
+  await signIn(page);
+  await page
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('list', { name: 'Admin' })
+    .getByRole('link', { name: 'API clients' })
+    .click();
+  const table = page.getByRole('table', { name: 'API clients' });
+  await expect(table).toContainText('Test client 01');
+
+  await page.getByRole('button', { name: 'New API client' }).click();
+  const dialog = page.getByRole('dialog', { name: 'New API client' });
+  await dialog.getByRole('textbox', { name: 'Name' }).fill('Test client 02');
+  const types = dialog.getByRole('textbox', { name: 'Add an event type' });
+  await types.fill('member.joined');
+  await types.press('Enter');
+  await types.fill('loan.paid');
+  await types.press(',');
+  const created = page.waitForRequest(
+    (r) => r.method() === 'POST' && r.url().endsWith('/api-clients'),
+  );
+  await dialog.getByRole('button', { name: 'Create API client' }).click();
+  expect((await created).postDataJSON()).toEqual({
+    name: 'Test client 02',
+    allowed_event_types: ['member.joined', 'loan.paid'],
+  });
+
+  // AC-FE-ADM-2: shown once, Copy, and no closing until "I have copied it".
+  const shown = page.getByRole('dialog', { name: 'API key for Test client 02' });
+  await expect(shown).toContainText('fake-client-key-01');
+  await expect(shown.getByRole('button', { name: 'Close' })).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(shown).toBeVisible();
+  await shown.getByRole('checkbox', { name: 'I have copied it' }).check();
+  await shown.getByRole('button', { name: 'Close' }).click();
+  await expect(page.getByText('✓ Test client 02 created.')).toBeVisible();
+  await expect(page.getByText(/fake-client-key/)).toHaveCount(0);
+  await expect(table.getByRole('row', { name: /Test client 02/ })).toContainText(
+    'member.joined, loan.paid',
+  );
+
+  await page.getByRole('button', { name: 'Rotate key of Test client 02' }).click();
+  await expect(page.getByRole('dialog')).toContainText('the old key stops working immediately');
+  await page.getByRole('dialog').getByRole('button', { name: 'Rotate key' }).click();
+  const rotated = page.getByRole('dialog', { name: 'New API key for Test client 02' });
+  await expect(rotated).toContainText('fake-client-key-02');
+  await rotated.getByRole('checkbox', { name: 'I have copied it' }).check();
+  await rotated.getByRole('button', { name: 'Close' }).click();
+
+  await page.getByRole('button', { name: 'Deactivate Test client 02' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Deactivate' }).click();
+  await expect(table.getByRole('row', { name: /Test client 02/ })).toContainText('Deactivated');
+
+  expect(problems).toEqual([]);
+  await expectNoSensitiveData();
+});

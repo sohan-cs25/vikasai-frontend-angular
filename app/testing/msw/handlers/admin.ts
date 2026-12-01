@@ -1,11 +1,16 @@
 import { http, HttpResponse, type PathParams } from 'msw';
 
+import type { ApiClientListResponse } from '../../../src/app/api/generated/models/api-client-list-response';
+import type { ApiClientResponse } from '../../../src/app/api/generated/models/api-client-response';
+import type { ApiClientWithKeyResponse } from '../../../src/app/api/generated/models/api-client-with-key-response';
 import type { BusinessSettingsResponse } from '../../../src/app/api/generated/models/business-settings-response';
 import type { ChangeRoleRequest } from '../../../src/app/api/generated/models/change-role-request';
 import type { CreateUserRequest } from '../../../src/app/api/generated/models/create-user-request';
 import type { ErrorEnvelope } from '../../../src/app/api/generated/models/error-envelope';
 import type { RoleListResponse } from '../../../src/app/api/generated/models/role-list-response';
+import type { CreateApiClientRequest } from '../../../src/app/api/generated/models/create-api-client-request';
 import type { CreateWhatsAppAccountRequest } from '../../../src/app/api/generated/models/create-whats-app-account-request';
+import type { UpdateApiClientRequest } from '../../../src/app/api/generated/models/update-api-client-request';
 import type { UpdateBusinessSettingsRequest } from '../../../src/app/api/generated/models/update-business-settings-request';
 import type { UpdateWhatsAppAccountRequest } from '../../../src/app/api/generated/models/update-whats-app-account-request';
 import type { WhatsAppAccountListResponse } from '../../../src/app/api/generated/models/whats-app-account-list-response';
@@ -418,6 +423,136 @@ export const accountsAdminHandlers = [
       return a
         ? HttpResponse.json<WhatsAppAccountResponse>(saveAccount({ ...a, status: 'active' }))
         : notFound();
+    },
+  ),
+];
+
+// ---------------------------------------------------------------------------
+// T-603: API clients (FE-ADM-7).
+// ---------------------------------------------------------------------------
+
+export function fakeApiClient(overrides: Partial<ApiClientResponse> = {}): ApiClientResponse {
+  return {
+    id: '00000000-0000-4000-8000-0000000000e1',
+    name: 'Test client 01',
+    key_prefix: 'vk_test01',
+    allowed_event_types: ['member.joined', 'loan.approved'],
+    is_active: true,
+    last_used_at: '2026-11-27T10:00:00Z',
+    created_at: '2026-11-01T09:00:00Z',
+    created_by: null,
+    updated_at: '2026-11-01T09:00:00Z',
+    updated_by: null,
+    ...overrides,
+  };
+}
+
+let clients: ApiClientResponse[] = [fakeApiClient()];
+let keys = 0;
+
+/** Resets the mocked API clients (`testing/setup.ts`). */
+export function seedApiClients(list: ApiClientResponse[] = [fakeApiClient()]): void {
+  clients = list.map((c) => ({ ...c }));
+  keys = 0;
+}
+
+export function storedApiClients(): readonly ApiClientResponse[] {
+  return clients;
+}
+
+function client(id: unknown): ApiClientResponse | undefined {
+  return clients.find((c) => c.id === id);
+}
+
+function saveClient(c: ApiClientResponse): ApiClientResponse {
+  const updated = { ...c, updated_at: '2026-11-28T09:00:00Z' };
+  clients = clients.map((x) => (x.id === c.id ? updated : x));
+  return updated;
+}
+
+function withKey(c: ApiClientResponse): ApiClientWithKeyResponse {
+  keys += 1;
+  const n = String(keys).padStart(2, '0');
+  const updated = saveClient({ ...c, key_prefix: `vk_new${n}` });
+  return { ...updated, api_key: `fake-client-key-${n}` };
+}
+
+function clientNameTaken(name: string, exceptId?: string): boolean {
+  return clients.some((c) => c.id !== exceptId && c.name === name);
+}
+
+const clientNotFound = () => errorResponse(404, 'not_found', 'API client not found');
+const clientExists = () =>
+  errorResponse(409, 'already_exists', 'An API client with this name exists');
+
+/** API clients as the backend answers: newest first; names unique; keys are fake values. */
+export const apiClientsHandlers = [
+  http.get<PathParams, never, ApiClientListResponse>(apiPath('/api-clients'), ({ request }) => {
+    const url = new URL(request.url);
+    const page = Number(url.searchParams.get('page') ?? 1) || 1;
+    const size = Number(url.searchParams.get('page_size') ?? 50) || 50;
+    const list = [...clients].reverse();
+    return HttpResponse.json<ApiClientListResponse>({
+      count: list.length,
+      page,
+      page_size: size,
+      results: list.slice((page - 1) * size, page * size),
+    });
+  }),
+  http.post<PathParams, CreateApiClientRequest, ApiClientWithKeyResponse | ErrorEnvelope>(
+    apiPath('/api-clients'),
+    async ({ request }) => {
+      const body = await request.json();
+      if (clientNameTaken(body.name)) return clientExists();
+      const created = fakeApiClient({
+        id: `00000000-0000-4000-8000-0000000000e${clients.length + 1}`,
+        name: body.name,
+        allowed_event_types: [...body.allowed_event_types],
+        last_used_at: null,
+      });
+      clients = [...clients, created];
+      return HttpResponse.json<ApiClientWithKeyResponse>(withKey(created), { status: 201 });
+    },
+  ),
+  http.patch<{ id: string }, UpdateApiClientRequest, ApiClientResponse | ErrorEnvelope>(
+    apiPath('/api-clients/:id'),
+    async ({ params, request }) => {
+      const c = client(params.id);
+      if (!c) return clientNotFound();
+      const body = await request.json();
+      if (body.name && clientNameTaken(body.name, c.id)) return clientExists();
+      return HttpResponse.json<ApiClientResponse>(
+        saveClient({
+          ...c,
+          name: body.name ?? c.name,
+          allowed_event_types: body.allowed_event_types ?? c.allowed_event_types,
+        }),
+      );
+    },
+  ),
+  http.post<{ id: string }, never, ApiClientWithKeyResponse | ErrorEnvelope>(
+    apiPath('/api-clients/:id/rotate-key'),
+    ({ params }) => {
+      const c = client(params.id);
+      return c ? HttpResponse.json<ApiClientWithKeyResponse>(withKey(c)) : clientNotFound();
+    },
+  ),
+  http.post<{ id: string }, never, ApiClientResponse | ErrorEnvelope>(
+    apiPath('/api-clients/:id/deactivate'),
+    ({ params }) => {
+      const c = client(params.id);
+      return c
+        ? HttpResponse.json<ApiClientResponse>(saveClient({ ...c, is_active: false }))
+        : clientNotFound();
+    },
+  ),
+  http.post<{ id: string }, never, ApiClientResponse | ErrorEnvelope>(
+    apiPath('/api-clients/:id/activate'),
+    ({ params }) => {
+      const c = client(params.id);
+      return c
+        ? HttpResponse.json<ApiClientResponse>(saveClient({ ...c, is_active: true }))
+        : clientNotFound();
     },
   ),
 ];
