@@ -1,0 +1,73 @@
+import { Injectable, inject } from '@angular/core';
+import { Observable, map, shareReplay } from 'rxjs';
+
+import type { AlertDetailResponse } from '../../api/generated/models/alert-detail-response';
+import type { AlertListResponse } from '../../api/generated/models/alert-list-response';
+import type { LocationResponse } from '../../api/generated/models/location-response';
+import type { WeatherSettingsResponse } from '../../api/generated/models/weather-settings-response';
+import { WeatherService } from '../../api/generated/services/weather.service';
+import { MAX_PAGE_SIZE, allPages } from '../../core/all-pages';
+import { formatPlace } from '../../core/formatters';
+import { SessionService } from '../../core/session.service';
+
+/**
+ * Weather data (07-weather), through the generated client only. Callers make sure the
+ * user has the permission first (FE-WTH-4): this service never checks or calls on its own.
+ */
+@Injectable({ providedIn: 'root' })
+export class WeatherData {
+  readonly #weather = inject(WeatherService);
+  #places: Observable<ReadonlyMap<string, string>> | null = null;
+
+  constructor() {
+    // Place names belong to the session: a new session loads them again.
+    inject(SessionService).cleared$.subscribe(() => (this.#places = null));
+  }
+
+  /** FE-WTH-2: how many alerts are held (`count`; one row is enough). */
+  heldCount(): Observable<number> {
+    return this.#weather
+      .listAlertsApiV1WeatherAlertsGet({ status: 'held', page: 1, page_size: 1 })
+      .pipe(map((list) => list.count));
+  }
+
+  /** FE-WTH-3: the held alerts (up to 100) and how many there are. */
+  heldAlerts(): Observable<AlertListResponse> {
+    return this.#weather.listAlertsApiV1WeatherAlertsGet({
+      status: 'held',
+      page: 1,
+      page_size: MAX_PAGE_SIZE,
+    });
+  }
+
+  alert(id: string): Observable<AlertDetailResponse> {
+    return this.#weather.getAlertApiV1WeatherAlertsAlertIdGet({ alert_id: id });
+  }
+
+  settings(): Observable<WeatherSettingsResponse> {
+    return this.#weather.getSettingsApiV1WeatherSettingsGet();
+  }
+
+  /** Every covered place, active or not. */
+  locations(): Observable<LocationResponse[]> {
+    return allPages((page) =>
+      this.#weather.listLocationsApiV1WeatherLocationsGet({ page, page_size: MAX_PAGE_SIZE }),
+    );
+  }
+
+  /**
+   * Place names by location id ("Rapar (Kutch)"), loaded once per session and shared
+   * (07-weather: ids are never shown). A failed load is tried again next time.
+   */
+  placeNames(): Observable<ReadonlyMap<string, string>> {
+    if (!this.#places) {
+      const loading = this.locations().pipe(
+        map((list) => new Map(list.map((l) => [l.id, formatPlace(l)]))),
+        shareReplay({ bufferSize: 1, refCount: false }),
+      );
+      this.#places = loading;
+      loading.subscribe({ error: () => (this.#places = null) });
+    }
+    return this.#places;
+  }
+}

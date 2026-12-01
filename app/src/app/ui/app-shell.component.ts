@@ -16,6 +16,7 @@ import { NAVIGATION, type NavItem, type NavSection } from '../core/navigation';
 import { PermissionService } from '../core/permission.service';
 import { SessionService } from '../core/session.service';
 import { NoticeAreaComponent } from './notice-area.component';
+import { NavBadgesService } from './nav-badges.service';
 import { PageHeadingService } from './page-heading.service';
 
 /** The page heading: the deepest `data.heading` of the active route. */
@@ -56,6 +57,10 @@ function headingOf(root: ActivatedRouteSnapshot): string {
               <li>
                 <a [routerLink]="item.link" routerLinkActive="active" ariaCurrentWhenActive="page">
                   {{ item.label }}
+                  @if (badges.of(item.link); as badge) {
+                    <span class="badge" aria-hidden="true">{{ badge.count }}</span>
+                    <span class="visually-hidden">, {{ badge.text }}</span>
+                  }
                 </a>
                 @if (item.children?.length) {
                   <ul>
@@ -103,6 +108,7 @@ export class AppShellComponent {
   readonly #session = inject(SessionService);
   readonly #router = inject(Router);
   readonly #navigation = inject(NAVIGATION);
+  readonly badges = inject(NavBadgesService);
 
   readonly userName = computed(() => this.#session.user()?.full_name ?? '');
 

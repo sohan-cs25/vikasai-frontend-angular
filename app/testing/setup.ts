@@ -13,6 +13,7 @@ import { seedAudiences } from './msw/handlers/audiences';
 import { resetImports, seedContacts } from './msw/handlers/contacts';
 import { executionPayloadVisible, resetExecutionStore } from './msw/handlers/executions';
 import { resetSyncStore } from './msw/handlers/templates';
+import { seedWeather } from './msw/handlers/weather';
 import { findSensitive } from './privacy';
 
 // Date and time tests run in a fixed zone that is not India (test-strategy.md §1).
@@ -39,6 +40,7 @@ afterEach(() => {
   resetExecutionStore();
   executionPayloadVisible(true);
   resetSyncStore();
+  seedWeather();
 });
 afterAll(() => server.close());
 

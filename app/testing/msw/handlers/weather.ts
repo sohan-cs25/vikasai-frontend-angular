@@ -1,0 +1,154 @@
+import { http, HttpResponse, type PathParams } from 'msw';
+
+import type { AlertDetailResponse } from '../../../src/app/api/generated/models/alert-detail-response';
+import type { AlertListResponse } from '../../../src/app/api/generated/models/alert-list-response';
+import type { AlertResponse } from '../../../src/app/api/generated/models/alert-response';
+import type { ErrorEnvelope } from '../../../src/app/api/generated/models/error-envelope';
+import type { LocationListResponse } from '../../../src/app/api/generated/models/location-list-response';
+import type { LocationResponse } from '../../../src/app/api/generated/models/location-response';
+import type { WeatherSettingsResponse } from '../../../src/app/api/generated/models/weather-settings-response';
+import { apiPath } from '../api';
+import { errorResponse } from '../errors';
+
+/** Fake covered places: a district-level place and two talukas (07-weather). */
+export function fakeLocations(): LocationResponse[] {
+  const base = {
+    active: true,
+    hazards: ['heatwave' as const],
+    imd_district_code: null,
+    latitude: 23.7,
+    longitude: 69.8,
+    created_at: '2026-11-01T09:00:00Z',
+    updated_at: '2026-11-01T09:00:00Z',
+  };
+  return [
+    { ...base, id: '00000000-0000-4000-8000-00000000b101', district: 'Kutch', taluka: null },
+    { ...base, id: '00000000-0000-4000-8000-00000000b102', district: 'Kutch', taluka: 'Rapar' },
+    { ...base, id: '00000000-0000-4000-8000-00000000b103', district: 'Patan', taluka: 'Sami' },
+  ];
+}
+
+export function fakeAlert(overrides: Partial<AlertResponse> = {}): AlertResponse {
+  return {
+    id: '00000000-0000-4000-8000-00000000a701',
+    hazard: 'heatwave',
+    level: 'orange',
+    source: 'forecast',
+    status: 'held',
+    urgent: false,
+    hold_until: '2026-12-01T11:00:00Z',
+    created_at: '2026-12-01T10:00:00Z',
+    approved_at: null,
+    approved_by: null,
+    cancel_reason: null,
+    cancelled_at: null,
+    cancelled_by: null,
+    dispatched_at: null,
+    release_reason: null,
+    released_at: null,
+    ...overrides,
+  };
+}
+
+export function fakeSettings(
+  overrides: Partial<WeatherSettingsResponse> = {},
+): WeatherSettingsResponse {
+  return {
+    enabled: true,
+    account_id: null,
+    check_interval_hours: 6,
+    night_start: '22:00:00',
+    night_end: '07:00:00',
+    district_key: 'district',
+    taluka_key: 'taluka',
+    occupation_key: 'occupation',
+    updated_at: '2026-11-01T09:00:00Z',
+    updated_by: null,
+    ...overrides,
+  };
+}
+
+let alerts: AlertResponse[] = [];
+let settings = fakeSettings();
+/** Places per alert id (by location index); two by default. */
+let placesOf = new Map<string, number>();
+
+/**
+ * Resets the mocked weather data (`testing/setup.ts`): no alerts by default, so no other
+ * screen shows the held-alerts banner; tests seed what they need.
+ */
+export function seedWeather(
+  list: AlertResponse[] = [],
+  options: { enabled?: boolean; places?: Readonly<Record<string, number>> } = {},
+): void {
+  alerts = list.map((a) => ({ ...a }));
+  settings = fakeSettings({ enabled: options.enabled ?? true });
+  placesOf = new Map(Object.entries(options.places ?? {}));
+}
+
+function detail(a: AlertResponse): AlertDetailResponse {
+  const n = placesOf.get(a.id) ?? 2;
+  return {
+    ...a,
+    locations: fakeLocations()
+      .slice(0, n)
+      .map((l, i) => ({
+        location_id: l.id,
+        district: l.district,
+        taluka: l.taluka,
+        event_id: `00000000-0000-4000-8000-00000000e70${i}`,
+      })),
+    removed_locations: [],
+    dispatches: [],
+  };
+}
+
+/** Newest first, as the API lists alerts; filters status, hazard, level, source. */
+export const weatherHandlers = [
+  http.get<PathParams, never, AlertListResponse>(apiPath('/weather/alerts'), ({ request }) => {
+    const url = new URL(request.url);
+    const q = url.searchParams;
+    const list = [...alerts]
+      .filter(
+        (a) =>
+          (!q.get('status') || a.status === q.get('status')) &&
+          (!q.get('hazard') || a.hazard === q.get('hazard')) &&
+          (!q.get('level') || a.level === q.get('level')) &&
+          (!q.get('source') || a.source === q.get('source')),
+      )
+      .sort((a, b) => b.created_at.localeCompare(a.created_at));
+    const page = Number(q.get('page') ?? 1) || 1;
+    const size = Number(q.get('page_size') ?? 50) || 50;
+    return HttpResponse.json<AlertListResponse>({
+      count: list.length,
+      page,
+      page_size: size,
+      results: list.slice((page - 1) * size, page * size),
+    });
+  }),
+  http.get<{ id: string }, never, AlertDetailResponse | ErrorEnvelope>(
+    apiPath('/weather/alerts/:id'),
+    ({ params }) => {
+      const a = alerts.find((x) => x.id === params.id);
+      return a
+        ? HttpResponse.json<AlertDetailResponse>(detail(a))
+        : errorResponse(404, 'not_found', 'Alert not found');
+    },
+  ),
+  http.get<PathParams, never, WeatherSettingsResponse>(apiPath('/weather/settings'), () =>
+    HttpResponse.json<WeatherSettingsResponse>(settings),
+  ),
+  http.get<PathParams, never, LocationListResponse>(
+    apiPath('/weather/locations'),
+    ({ request }) => {
+      const q = new URL(request.url).searchParams;
+      const list = fakeLocations();
+      return HttpResponse.json<LocationListResponse>({
+        count: list.length,
+        page: Number(q.get('page') ?? 1) || 1,
+        page_size: Number(q.get('page_size') ?? 50) || 50,
+        results: list,
+      });
+    },
+  ),
+];

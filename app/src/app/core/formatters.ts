@@ -298,3 +298,56 @@ export function localDayBoundary(day: string, edge: 'start' | 'end'): string | n
       : new Date(year, month, date, 23, 59, 59, 999);
   return Number.isNaN(instant.getTime()) ? null : instant.toISOString();
 }
+
+/** A covered place as the API names it (district, optional taluka). */
+export interface PlaceName {
+  readonly district: string;
+  readonly taluka?: string | null;
+}
+
+/** "Rapar (Kutch)" for a taluka, "Kutch (district)" for a district-level place (07-weather). */
+export function formatPlace(place: PlaceName | null | undefined): string {
+  if (!place) return '';
+  return place.taluka ? `${place.taluka} (${place.district})` : `${place.district} (district)`;
+}
+
+/** Midnight at the start of the instant's day in the browser's time zone. */
+function startOfLocalDay(date: Date): number {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+}
+
+/**
+ * The addition after a future weather time (FE-WTH-5): "in about 23 min" within the hour,
+ * "in about 3 h" later the same day, "tomorrow" the next day, "in 3 days" beyond. Empty
+ * for a time that has passed: weather screens never show a negative "in about".
+ */
+export function weatherRelative(
+  value: string | Date | null | undefined,
+  now: Date = new Date(),
+): string {
+  if (value === null || value === undefined || value === '') return '';
+  const date = toDate(value);
+  if (Number.isNaN(date.getTime())) return '';
+  const diff = date.getTime() - now.getTime();
+  if (diff <= 0) return '';
+  const days = Math.round((startOfLocalDay(date) - startOfLocalDay(now)) / DAY);
+  if (days === 0) {
+    return diff < HOUR
+      ? `in about ${Math.max(1, Math.round(diff / MINUTE))} min`
+      : `in about ${Math.round(diff / HOUR)} h`;
+  }
+  return days === 1 ? 'tomorrow' : `in ${days} days`;
+}
+
+/** The label of the night window's zone (FE-WTH-5): the backend keeps it in Asia/Kolkata. */
+export const NIGHT_WINDOW_ZONE_LABEL = 'India time (IST)';
+
+/**
+ * The night window as stored ("22:00:00", "07:00:00"), in India time (FE-WTH-5):
+ * "22:00–07:00 India time (IST) — next day" when it ends the next day.
+ */
+export function formatNightWindow(start: string, end: string): string {
+  const hhmm = (t: string) => t.slice(0, 5);
+  const nextDay = hhmm(end) < hhmm(start) ? ' — next day' : '';
+  return `${hhmm(start)}–${hhmm(end)} ${NIGHT_WINDOW_ZONE_LABEL}${nextDay}`;
+}

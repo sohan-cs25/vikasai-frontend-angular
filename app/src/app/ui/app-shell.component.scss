@@ -23,6 +23,28 @@
     border-left: 3px solid transparent;
   }
 
+  .badge {
+    display: inline-block;
+    min-width: 1.5em;
+    margin-left: var(--app-space-1);
+    padding: 0 var(--app-space-1);
+    border-radius: 999px;
+    background: var(--app-badge-warning-bg);
+    color: var(--app-badge-warning-text);
+    font-size: 12px;
+    font-weight: 600;
+    text-align: center;
+  }
+
+  .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
   a.sub {
     padding-left: var(--app-space-6);
   }

@@ -50,6 +50,17 @@ export const APP_NAVIGATION: readonly NavSection[] = [
       },
       { label: 'Audiences', link: '/audiences', permission: 'audiences.read' },
       { label: 'Templates', link: '/templates', permission: 'templates.read' },
+      {
+        label: 'Weather',
+        link: '/weather/alerts',
+        permission: 'weather.read',
+        children: [
+          { label: 'Alerts', link: '/weather/alerts', permission: 'weather.read' },
+          { label: 'Events', link: '/weather/events', permission: 'weather.read' },
+          { label: 'Checks', link: '/weather/checks', permission: 'weather.read' },
+          { label: 'Setup', link: '/weather/setup', permission: 'weather.read' },
+        ],
+      },
     ],
   },
   {

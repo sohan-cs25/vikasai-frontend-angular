@@ -1,6 +1,12 @@
 import { Pipe, type PipeTransform } from '@angular/core';
 
-import { formatCount, formatDateTime, formatRelative } from './formatters';
+import {
+  formatCount,
+  formatDateTime,
+  formatPlace,
+  formatRelative,
+  type PlaceName,
+} from './formatters';
 import { labelFor, type LabelKind } from './labels';
 
 /** `{{ campaign.created_at | appDateTime }}` → "17 Nov 2026, 14:05 IST" (FE-FND-13). */
@@ -36,5 +42,13 @@ export class LabelPipe implements PipeTransform {
     params?: Record<string, string>,
   ): string {
     return value ? labelFor(kind, value, params) : '';
+  }
+}
+
+/** `{{ location | appPlace }}` → "Rapar (Kutch)" or "Kutch (district)" (07-weather). */
+@Pipe({ name: 'appPlace' })
+export class PlacePipe implements PipeTransform {
+  transform(value: PlaceName | null | undefined): string {
+    return formatPlace(value);
   }
 }

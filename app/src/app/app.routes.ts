@@ -45,6 +45,11 @@ export const routes: Routes = [
         loadChildren: () =>
           import('./features/templates/templates.routes').then((m) => m.templatesRoutes),
       }),
+      ...withPermission('weather.read', {
+        path: 'weather',
+        loadChildren: () =>
+          import('./features/weather/weather.routes').then((m) => m.weatherRoutes),
+      }),
       {
         path: 'admin',
         loadChildren: () => import('./features/admin/admin.routes').then((m) => m.adminRoutes),

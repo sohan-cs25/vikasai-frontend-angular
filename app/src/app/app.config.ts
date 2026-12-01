@@ -14,6 +14,7 @@ import { appInterceptors } from './api/interceptors';
 import { routes } from './app.routes';
 import { PrivacyErrorHandler } from './core/privacy-error-handler';
 import { SessionService } from './core/session.service';
+import { HeldAlertsService } from './features/weather/held-alerts.service';
 
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -24,5 +25,10 @@ export const appConfig: ApplicationConfig = {
     provideApiConfiguration(environment.apiBaseUrl),
     // Session start (FE-FND-2): one refresh restores the session before any route opens.
     provideAppInitializer(() => inject(SessionService).start()),
+    // The held weather alerts badge and banner on every page (FE-WTH-2, FE-WTH-3); they
+    // poll only for users with the weather codes (FE-WTH-4).
+    provideAppInitializer(() => {
+      inject(HeldAlertsService);
+    }),
   ],
 };

@@ -4,6 +4,9 @@ import { setupWorker } from 'msw/browser';
 import { apiPath } from './api';
 
 import { handlers } from './handlers';
+import { fakeMe, type PermissionCode } from '../fixtures/foundation';
+import { meHandler } from './handlers/foundation';
+import { fakeAlert, seedWeather } from './handlers/weather';
 import { requests } from './requests';
 import { recordRequests } from './requests';
 
@@ -53,6 +56,15 @@ export interface MockApiHooks {
   failNextRequest(method: 'GET' | 'POST', path: `/${string}`): void;
   /** How many requests reached a host since the page loaded (AC-FE-TPL-8). */
   requestsToHost(host: string): number;
+  /** How many API requests had a path starting with the prefix (AC-FE-WTH-1). */
+  requestsUnder(prefix: string): number;
+  /**
+   * Held weather alerts for the badge and banner (FE-WTH-2, FE-WTH-3): `hold_until` in
+   * minutes from now (negative: already due); `enabled` is the weather switch.
+   */
+  holdWeatherAlerts(minutesFromNow: readonly number[], enabled?: boolean): void;
+  /** Call before signing in: `/auth/me` returns only these codes (role variants). */
+  usePermissions(codes: readonly PermissionCode[]): void;
 }
 
 declare global {
@@ -69,6 +81,27 @@ function exposeTestHooks(): void {
     },
     requestsToHost(host) {
       return requests().filter((r) => r.host === host).length;
+    },
+    requestsUnder(prefix) {
+      return requests().filter((r) => r.path.startsWith(prefix)).length;
+    },
+    usePermissions(codes) {
+      worker.use(meHandler(fakeMe(codes)));
+    },
+    holdWeatherAlerts(minutesFromNow, enabled = true) {
+      const now = Date.now();
+      seedWeather(
+        minutesFromNow.map((m, i) =>
+          fakeAlert({
+            id: `00000000-0000-4000-8000-00000000a7${String(i + 1).padStart(2, '0')}`,
+            hazard: i % 2 === 0 ? 'heatwave' : 'heavy_rainfall',
+            level: i % 2 === 0 ? 'orange' : 'yellow',
+            hold_until: new Date(now + m * 60_000).toISOString(),
+            created_at: new Date(now - (i + 1) * 60_000).toISOString(),
+          }),
+        ),
+        { enabled },
+      );
     },
   };
 }

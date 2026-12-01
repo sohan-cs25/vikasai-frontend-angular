@@ -14,6 +14,7 @@ import {
 } from './notifications';
 import { recipientsHandlers } from './recipients';
 import { templatesHandlers } from './templates';
+import { weatherHandlers } from './weather';
 
 /** Default handlers for every area; each feature task adds its own file here. */
 export const handlers = [
@@ -38,4 +39,5 @@ export const handlers = [
   ...adminHandlers,
   ...apiClientsHandlers,
   ...opsHandlers,
+  ...weatherHandlers,
 ];
