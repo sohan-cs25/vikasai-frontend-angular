@@ -1,4 +1,15 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  untracked,
+  viewChild,
+} from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatMenuModule } from '@angular/material/menu';
@@ -15,9 +26,24 @@ import { filter, map } from 'rxjs';
 import { NAVIGATION, type NavItem, type NavSection } from '../core/navigation';
 import { PermissionService } from '../core/permission.service';
 import { SessionService } from '../core/session.service';
+import { visibleGuides } from './help/guide-visibility';
+import { GUIDES } from './help/guides';
+import { HelpPanelComponent } from './help/help-panel.component';
+import { HelpPanelService } from './help/help-panel.service';
+import { guidesForScreen, routePatternOf, type Screen } from './help/screen-guides';
 import { NoticeAreaComponent } from './notice-area.component';
 import { NavBadgesService } from './nav-badges.service';
 import { PageHeadingService } from './page-heading.service';
+
+/** The screen shown, for the Help panel (FE-HLP-5): matched route, path and query. */
+function screenOf(router: Router): Screen {
+  const snapshot = router.routerState.snapshot;
+  const query: Record<string, string> = {};
+  for (const [key, value] of Object.entries(snapshot.root.queryParams)) {
+    if (typeof value === 'string') query[key] = value;
+  }
+  return { route: routePatternOf(snapshot.root), path: snapshot.url.split(/[?#]/)[0], query };
+}
 
 /** The page heading: the deepest `data.heading` of the active route. */
 function headingOf(root: ActivatedRouteSnapshot): string {
@@ -43,9 +69,10 @@ function headingOf(root: ActivatedRouteSnapshot): string {
     MatButtonModule,
     MatMenuModule,
     NoticeAreaComponent,
+    HelpPanelComponent,
   ],
   template: `
-    <div class="shell">
+    <div class="shell" [class.with-help]="helpOpen()">
       <nav class="nav" aria-label="Main">
         <div class="logo" role="img" aria-label="VikasAI"></div>
         @for (section of sections(); track $index) {
@@ -86,6 +113,21 @@ function headingOf(root: ActivatedRouteSnapshot): string {
       <div class="main">
         <header class="header">
           <h1>{{ heading() }}</h1>
+          <span class="spacer"></span>
+          @if (screenGuides().length) {
+            <!-- This screen's guides in a panel beside the page (FE-HLP-4). -->
+            <button
+              mat-stroked-button
+              type="button"
+              class="help-button"
+              [attr.aria-expanded]="helpOpen()"
+              [attr.aria-controls]="helpOpen() ? 'help-panel' : null"
+              (click)="help.toggle()"
+              #helpButton
+            >
+              ? Help
+            </button>
+          }
           <!-- The name includes the visible text (WCAG 2.5.3, label in name). -->
           <button
             mat-button
@@ -104,6 +146,9 @@ function headingOf(root: ActivatedRouteSnapshot): string {
           <router-outlet />
         </main>
       </div>
+      @if (helpOpen()) {
+        <app-help-panel id="help-panel" class="help" [screenGuides]="screenGuides()" />
+      }
     </div>
   `,
   styleUrl: './app-shell.component.scss',
@@ -143,9 +188,44 @@ export class AppShellComponent {
     ),
     { initialValue: headingOf(this.#router.routerState.snapshot.root) },
   );
+  readonly #screen = toSignal(
+    this.#router.events.pipe(
+      filter((event) => event instanceof NavigationEnd),
+      map(() => screenOf(this.#router)),
+    ),
+    { initialValue: screenOf(this.#router) },
+  );
+  readonly help = inject(HelpPanelService);
+  readonly #injector = inject(Injector);
+  // `read`: the template variable is on a Material button, which would give the component.
+  private readonly helpButton = viewChild('helpButton', { read: ElementRef<HTMLElement> });
+  /** The guides of the screen shown that the user may see (FE-HLP-3, FE-HLP-5). */
+  readonly screenGuides = computed(() =>
+    visibleGuides(guidesForScreen(GUIDES, this.#screen()), (code) => this.#permissions.can(code)),
+  );
+  readonly helpOpen = computed(() => this.help.open() && this.screenGuides().length > 0);
+
   readonly #pageHeading = inject(PageHeadingService);
   /** The page's own heading (a campaign's name) or the route's. */
   readonly heading = computed(() => this.#pageHeading.override() ?? this.#routeHeading());
+
+  constructor() {
+    // The panel follows the page (FE-HLP-5): another screen shows its own guides.
+    effect(() => {
+      const ids = this.screenGuides().map((g) => g.id);
+      this.#screen();
+      untracked(() => this.help.followScreen(ids));
+    });
+    // Closing the panel returns focus to the "? Help" button (FE-HLP-9).
+    effect(() => {
+      if (this.help.focusButton() === 0) return;
+      untracked(() =>
+        afterNextRender(() => this.helpButton()?.nativeElement.focus(), {
+          injector: this.#injector,
+        }),
+      );
+    });
+  }
 
   signOut(): void {
     void this.#session.signOut();

@@ -45,6 +45,10 @@ describe('in-app help content check (FE-HLP-8)', () => {
     expect(check([GOOD])).toEqual([]);
   });
 
+  it('a screen may name the tab it is about', () => {
+    expect(check([{ ...GOOD, screens: ['/weather/checks?tab=list'] }])).toEqual([]);
+  });
+
   // covers: AC-FE-HLP-5 (fails for a broken guide)
   it.each<[string, Guide[], RegExp]>([
     [
@@ -78,6 +82,11 @@ describe('in-app help content check (FE-HLP-8)', () => {
       /the screen "\/weather\/nowhere\/else" is not a route/,
     ],
     ['no screen', [{ ...GOOD, screens: [] }], /declares no screen/],
+    [
+      'a screen query that is not key=value',
+      [{ ...GOOD, screens: ['/weather/checks?tab'] }],
+      /has a query that is not key=value/,
+    ],
     [
       'an unknown permission',
       [{ ...GOOD, permission: 'weather.everything' as Guide['permission'] }],

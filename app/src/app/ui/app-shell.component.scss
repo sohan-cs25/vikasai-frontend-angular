@@ -4,6 +4,17 @@
   min-height: 100vh;
 }
 
+/* The Help panel takes a column beside the page (FE-HLP-4). */
+.shell.with-help {
+  grid-template-columns: 220px 1fr 360px;
+}
+
+.help {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+}
+
 .nav {
   background: var(--app-nav-bg);
   color: var(--app-nav-text);
@@ -90,5 +101,13 @@
   h1 {
     margin: 0;
     font: var(--mat-sys-headline-small);
+  }
+
+  .spacer {
+    flex: 1;
+  }
+
+  .help-button {
+    margin-right: var(--app-space-2);
   }
 }

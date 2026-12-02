@@ -184,6 +184,30 @@ test.describe('every screen passes axe and the keyboard rules (constitution §4.
     expect(problems).toEqual([]);
   });
 
+  // covers: AC-FE-HLP-7 (scans), FE-HLP-9
+  test('in-app help: Help page, a guide page and the open panel', async ({ page }) => {
+    const problems = collectConsoleProblems(page);
+    await signIn(page);
+    await checkScreens(page, ['/help', '/help/weather-alerts']);
+    const found: string[] = [];
+    await page
+      .getByRole('navigation', { name: 'Main' })
+      .getByRole('link', { name: 'Setup' })
+      .click();
+    await page.getByRole('tab', { name: 'Places' }).click();
+    await page.getByRole('button', { name: '? Help' }).click();
+    const panel = page.getByRole('complementary');
+    await expect(panel.getByText('Guides for this page:')).toBeVisible();
+    found.push(...(await findProblems(page, 'help panel (list)')));
+    await panel.getByRole('button', { name: 'How weather alerts are created' }).click();
+    await expect(
+      panel.getByRole('heading', { level: 2, name: 'How weather alerts are created' }),
+    ).toBeVisible();
+    found.push(...(await findProblems(page, 'help panel (guide)')));
+    expect(found).toEqual([]);
+    expect(problems).toEqual([]);
+  });
+
   test('weather: staff alert and setup', async ({ page }) => {
     const problems = collectConsoleProblems(page);
     await signIn(page);

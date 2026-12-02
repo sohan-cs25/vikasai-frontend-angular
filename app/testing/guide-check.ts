@@ -46,7 +46,12 @@ export function checkGuides(
     if (g.steps.length === 0) problems.push(`${where}: has no steps`);
     if (g.screens.length === 0) problems.push(`${where}: declares no screen`);
     for (const screen of g.screens) {
-      if (!isRoute(screen)) problems.push(`${where}: the screen "${screen}" is not a route`);
+      // A screen may add the tab it is about, for example `/campaigns/:id?tab=recipients`.
+      const [path, query] = screen.split('?');
+      if (!isRoute(path)) problems.push(`${where}: the screen "${screen}" is not a route`);
+      if (query !== undefined && !/^[a-z_]+=[a-z0-9_-]+(&[a-z_]+=[a-z0-9_-]+)*$/.test(query)) {
+        problems.push(`${where}: the screen "${screen}" has a query that is not key=value`);
+      }
     }
     for (const text of textsOf(g)) {
       if (/[<>]/.test(text))

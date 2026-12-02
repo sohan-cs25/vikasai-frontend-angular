@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import { labelFor } from '../../core/labels';
@@ -15,28 +15,52 @@ interface LinkedGuide {
   readonly permissionLabel: string;
 }
 
-/** A linked guide: a link to its page, or plain text naming who can do it (FE-HLP-3). */
+/** Where a guide is shown: on its own page, or in the Help panel beside a page (FE-HLP-4). */
+export type GuideMode = 'page' | 'panel';
+
+/**
+ * A linked guide (FE-HLP-3): on a page a link to its page; in the panel a button that
+ * opens it in the panel (FE-HLP-4); plain text naming who can do it when hidden.
+ */
 @Component({
   selector: 'app-guide-link',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink],
   template: `
     @let item = guide();
-    @if (item.visible) {
+    @if (item.visible && mode() === 'panel') {
+      <button type="button" class="link" (click)="open.emit(item.id)">{{ item.title }}</button>
+    } @else if (item.visible) {
       <a [routerLink]="['/help', item.id]">{{ item.title }}</a>
     } @else {
       <span>{{ item.title }} (done by someone with "{{ item.permissionLabel }}")</span>
     }
   `,
+  styles: `
+    button.link {
+      padding: 0;
+      border: 0;
+      background: none;
+      color: inherit;
+      font: inherit;
+      text-align: left;
+      text-decoration: underline;
+      cursor: pointer;
+    }
+  `,
 })
 export class GuideLinkComponent {
   readonly guide = input.required<LinkedGuide>();
+  readonly mode = input<GuideMode>('page');
+  readonly open = output<string>();
 }
 
 /**
  * One guide (FE-HLP-2): audience and area, summary, "You need:", "Before you start",
  * numbered steps with links to the screens they describe, "Good to know" and "Next". All
- * text is bound as text, never as markup (FE-HLP-6).
+ * text is bound as text, never as markup (FE-HLP-6). In the panel (FE-HLP-4) linked guides
+ * open in place and the sections sit one heading level below the panel's heading
+ * (FE-HLP-9); screen links navigate the page either way.
  */
 @Component({
   selector: 'app-guide',
@@ -49,15 +73,15 @@ export class GuideLinkComponent {
     <p class="need"><strong>You need:</strong> {{ permissionLabel() }}</p>
 
     @if (before().length) {
-      <h2>Before you start</h2>
+      <p class="section" role="heading" [attr.aria-level]="level()">Before you start</p>
       <ol>
         @for (b of before(); track b.id) {
-          <li><app-guide-link [guide]="b" /></li>
+          <li><app-guide-link [guide]="b" [mode]="mode()" (open)="openGuide.emit($event)" /></li>
         }
       </ol>
     }
 
-    <h2>Steps</h2>
+    <p class="section" role="heading" [attr.aria-level]="level()">Steps</p>
     <ol class="steps">
       @for (step of g.steps; track $index) {
         <li>
@@ -67,7 +91,11 @@ export class GuideLinkComponent {
           }
           @if (guideOf(step); as linkedGuide) {
             <span class="step-guide">
-              <app-guide-link [guide]="linkedGuide" />
+              <app-guide-link
+                [guide]="linkedGuide"
+                [mode]="mode()"
+                (open)="openGuide.emit($event)"
+              />
             </span>
           }
         </li>
@@ -75,7 +103,7 @@ export class GuideLinkComponent {
     </ol>
 
     @if (g.notes?.length) {
-      <h2>Good to know</h2>
+      <p class="section" role="heading" [attr.aria-level]="level()">Good to know</p>
       <ul>
         @for (note of g.notes; track $index) {
           <li>{{ note }}</li>
@@ -84,10 +112,10 @@ export class GuideLinkComponent {
     }
 
     @if (next().length) {
-      <h2>Next</h2>
+      <p class="section" role="heading" [attr.aria-level]="level()">Next</p>
       <ul>
         @for (n of next(); track n.id) {
-          <li><app-guide-link [guide]="n" /></li>
+          <li><app-guide-link [guide]="n" [mode]="mode()" (open)="openGuide.emit($event)" /></li>
         }
       </ul>
     }
@@ -111,9 +139,10 @@ export class GuideLinkComponent {
       background: var(--app-color-info-bg);
       border-radius: 4px;
     }
-    h2 {
+    .section {
       margin: var(--app-space-4) 0 var(--app-space-2);
       font-size: 16px;
+      font-weight: 600;
     }
     ol,
     ul {
@@ -134,6 +163,11 @@ export class GuideLinkComponent {
 export class GuideComponent {
   readonly #permissions = inject(PermissionService);
   readonly guide = input.required<Guide>();
+  readonly mode = input<GuideMode>('page');
+  /** Panel mode: the reader chose a linked guide. */
+  readonly openGuide = output<string>();
+  /** Section heading level: under the page's h1, or under the panel's h2. */
+  readonly level = computed(() => (this.mode() === 'panel' ? 3 : 2));
 
   readonly permissionLabel = computed(() => labelFor('permission', this.guide().permission));
   readonly before = computed(() => this.#linked(this.guide().before));
