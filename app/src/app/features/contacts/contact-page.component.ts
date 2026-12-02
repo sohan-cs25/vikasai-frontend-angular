@@ -264,6 +264,11 @@ export class ContactPageComponent implements HasUnsavedChanges {
   readonly #fb = inject(NonNullableFormBuilder);
   readonly #setHeading = inject(PageHeadingService).use();
   readonly #injector = inject(Injector);
+  /**
+   * Set when the component is destroyed. A dialog's request can finish after that (the user
+   * left the page), and `afterNextRender` then throws NG0205, so focus is skipped.
+   */
+  #destroyed = false;
   private readonly noticeEl = viewChild<ElementRef<HTMLElement>>('noticeEl');
 
   readonly nameMax = DISPLAY_NAME_MAX;
@@ -322,6 +327,7 @@ export class ContactPageComponent implements HasUnsavedChanges {
   readonly tagOptions = signal<readonly string[]>([]);
 
   constructor() {
+    inject(DestroyRef).onDestroy(() => (this.#destroyed = true));
     toObservable(computed(() => ({ id: this.#id(), n: this.#reload() })))
       .pipe(
         switchMap(({ id }) =>
@@ -481,6 +487,7 @@ export class ContactPageComponent implements HasUnsavedChanges {
    * notice that says what happened (constitution §4.12).
    */
   #focusNotice(): void {
+    if (this.#destroyed) return;
     afterNextRender(() => this.noticeEl()?.nativeElement.focus(), { injector: this.#injector });
   }
 

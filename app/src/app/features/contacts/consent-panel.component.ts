@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   ElementRef,
   Injector,
   afterNextRender,
@@ -159,6 +160,11 @@ export class ConsentPanelComponent {
   readonly #dialogs = inject(DialogsService);
   readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly #injector = inject(Injector);
+  /**
+   * Set when the component is destroyed. A dialog's request can finish after that (the user
+   * left the page), and `afterNextRender` then throws NG0205, so focus is skipped.
+   */
+  #destroyed = false;
 
   readonly contactId = input.required<string>();
   /** `contacts.write` on an active contact. */
@@ -181,6 +187,7 @@ export class ConsentPanelComponent {
   });
 
   constructor() {
+    inject(DestroyRef).onDestroy(() => (this.#destroyed = true));
     toObservable(computed(() => ({ id: this.contactId(), n: this.#reload() })))
       .pipe(
         switchMap(({ id }) =>
@@ -244,7 +251,8 @@ export class ConsentPanelComponent {
         this.load.set({ kind: 'ready', consent: outcome.result });
         this.changing.set(null);
         // The Save button that opened the dialog is gone: back to this purpose's Change
-        // (constitution §4.12).
+        // (constitution §4.12). Not once the panel is gone.
+        if (this.#destroyed) return;
         afterNextRender(
           () =>
             this.#host.nativeElement

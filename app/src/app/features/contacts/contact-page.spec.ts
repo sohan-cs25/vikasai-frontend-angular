@@ -2,6 +2,7 @@
 // AC-FE-CON-2, AC-FE-CON-6 (contact page), AC-FE-CON-7, FE-FND-4 (contact edit)
 import { Location } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
+import { Router } from '@angular/router';
 import { fireEvent, screen, within } from '@testing-library/angular';
 import { http } from 'msw';
 
@@ -61,6 +62,48 @@ function actions(): HTMLElement {
 
 async function details(): Promise<HTMLElement> {
   return screen.findByRole('region', { name: 'Details' }, WAIT);
+}
+
+/**
+ * Unhandled promise rejections while a test runs. A rejected (click) handler reaches Node,
+ * not jsdom's window, so the listener goes on the test process.
+ */
+function collectUnhandledRejections(): { errors: unknown[]; stop(): void } {
+  const node = (
+    globalThis as unknown as {
+      process: {
+        on(event: 'unhandledRejection', listener: (reason: unknown) => void): void;
+        off(event: 'unhandledRejection', listener: (reason: unknown) => void): void;
+      };
+    }
+  ).process;
+  const errors: unknown[] = [];
+  const listener = (reason: unknown) => errors.push(reason);
+  node.on('unhandledRejection', listener);
+  return { errors, stop: () => node.off('unhandledRejection', listener) };
+}
+
+/** A mocked request that waits until `release()` before the default handler answers. */
+function held(): { wait: Promise<void>; release(): void } {
+  let release!: () => void;
+  const wait = new Promise<void>((resolve) => (release = resolve));
+  return { wait, release };
+}
+
+/**
+ * Leaves the contact page while a dialog's request runs, then lets it finish: the page
+ * must not try to move focus once it is gone (NG0205; constitution §4.12).
+ */
+async function leaveWhileRunning(
+  request: { method: string; path: string },
+  gate: { release(): void },
+) {
+  await vi.waitFor(() => expect(requestsTo(request.method, request.path)).toHaveLength(1), WAIT);
+  await TestBed.inject(Router).navigateByUrl('/contacts');
+  await vi.waitFor(() => expect(document.querySelector('app-contact-page')).toBeNull(), WAIT);
+  gate.release();
+  await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), WAIT);
+  await new Promise((resolve) => setTimeout(resolve, 50));
 }
 
 describe('Contact page (FE-CON-4..8)', () => {
@@ -279,5 +322,57 @@ describe('Contact page (FE-CON-4..8)', () => {
     const path = await open('/contacts');
     fireEvent.click(await screen.findByRole('link', { name: 'મીનાબેન પટેલ' }, WAIT));
     await vi.waitFor(() => expect(path()).toBe(PAGE), WAIT);
+  });
+  describe('leaving while a dialog request runs (constitution §4.12)', () => {
+    it('Archive: no focus call after the page is gone', async () => {
+      const gate = held();
+      server.use(
+        http.post(apiPath('/contacts/:id/archive'), async () => {
+          await gate.wait;
+          return undefined;
+        }),
+      );
+      const rejections = collectUnhandledRejections();
+      try {
+        await open();
+        await details();
+        fireEvent.click(within(actions()).getByRole('button', { name: 'Archive' }));
+        const dialog = await screen.findByRole('dialog');
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Archive' }));
+        await leaveWhileRunning({ method: 'POST', path: `/api/v1/contacts/${ID}/archive` }, gate);
+        expect(rejections.errors).toEqual([]);
+      } finally {
+        rejections.stop();
+      }
+    });
+
+    it('consent change: no focus call after the page is gone', async () => {
+      const gate = held();
+      server.use(
+        http.put(apiPath('/contacts/:id/consent'), async () => {
+          await gate.wait;
+          return undefined;
+        }),
+      );
+      const rejections = collectUnhandledRejections();
+      try {
+        await open();
+        const consent = await screen.findByRole('region', { name: 'Consent' }, WAIT);
+        fireEvent.click(
+          await within(consent).findByRole('button', { name: 'Change utility consent' }),
+        );
+        await chooseOption(
+          within(consent).getByRole('combobox', { name: 'Utility consent' }),
+          'Opted out',
+        );
+        fireEvent.click(within(consent).getByRole('button', { name: 'Save' }));
+        const dialog = await screen.findByRole('dialog', { name: 'Change utility consent?' });
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Change consent' }));
+        await leaveWhileRunning({ method: 'PUT', path: `/api/v1/contacts/${ID}/consent` }, gate);
+        expect(rejections.errors).toEqual([]);
+      } finally {
+        rejections.stop();
+      }
+    });
   });
 });
