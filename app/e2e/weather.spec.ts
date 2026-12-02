@@ -310,3 +310,61 @@ test('setup: switch off and on, save a level, add a place and its exposure', asy
   expect(problems).toEqual([]);
   await expectNoSensitiveData();
 });
+
+// covers: FE-WTH-21, FE-WTH-22, FE-WTH-23, AC-FE-WTH-16, AC-FE-WTH-19
+test('setup: a threshold, an advisory on the weather account, and the occupation mapping', async ({
+  page,
+}) => {
+  const problems = collectConsoleProblems(page);
+  const expectNoSensitiveData = trackPrivacy(page);
+  await signIn(page);
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Setup' }).click();
+
+  // The weather account comes first: advisories use its templates.
+  await page.getByRole('combobox', { name: 'WhatsApp account' }).click();
+  await page.getByRole('option', { name: 'Test account 01' }).click();
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('✓ Weather settings saved.')).toBeVisible();
+
+  await page.getByRole('tab', { name: 'Thresholds' }).click();
+  await expect(
+    page.getByText(/Orange when max temperature ≥ 43\.0 °C for 2 days in a row/),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Add threshold' }).click();
+  const threshold = page.getByRole('dialog', { name: 'Add threshold' });
+  await threshold.getByRole('combobox', { name: 'Level' }).click();
+  await page.getByRole('option', { name: 'Red' }).click();
+  await threshold.getByRole('spinbutton', { name: 'Value' }).fill('46');
+  await threshold.getByRole('button', { name: 'Add threshold' }).click();
+  await expect(
+    page.getByText('✓ Added: Red when max temperature ≥ 46.0 °C for 2 days in a row.'),
+  ).toBeVisible();
+
+  await page.getByRole('tab', { name: 'Advisories' }).click();
+  await page.getByRole('button', { name: 'Add advisory' }).click();
+  const advisory = page.getByRole('dialog', { name: 'Add advisory' });
+  await advisory.getByRole('textbox', { name: 'Name' }).fill('General heat advice');
+  await advisory.getByRole('combobox', { name: 'Template' }).click();
+  await page.getByRole('option', { name: 'test_template_01 (gu, Marketing, Approved)' }).click();
+  await expect(advisory).toContainText('Marketing templates cost more');
+  await advisory.getByRole('radio', { name: 'Members with no mapped occupation' }).check();
+  await expect(advisory).toContainText('Reaches members whose occupation is missing');
+  await advisory.getByRole('button', { name: 'Add advisory' }).click();
+  await expect(page.getByText('✓ General heat advice added.')).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Advisories' })).toContainText(
+    'Target: members with no mapped occupation',
+  );
+
+  await page.getByRole('tab', { name: 'Occupations' }).click();
+  await page.getByRole('button', { name: '+ Add row' }).click();
+  await page.getByRole('textbox', { name: 'Occupation 3' }).fill('salt pan worker');
+  const put = page.waitForRequest(
+    (r) => r.method() === 'PUT' && r.url().endsWith('/weather/occupations'),
+  );
+  await page.getByRole('button', { name: 'Save all' }).click();
+  expect(((await put).postDataJSON() as { occupations: unknown[] }).occupations).toHaveLength(3);
+  await expect(page.getByText('✓ Occupation mapping saved.')).toBeVisible();
+
+  expect(problems).toEqual([]);
+  await expectNoSensitiveData();
+});

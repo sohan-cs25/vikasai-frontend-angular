@@ -8,7 +8,18 @@ import type { CheckListResponse } from '../../../src/app/api/generated/models/ch
 import type { CheckResponse } from '../../../src/app/api/generated/models/check-response';
 import type { EventListResponse } from '../../../src/app/api/generated/models/event-list-response';
 import type { EventResponse } from '../../../src/app/api/generated/models/event-response';
+import type { AdvisoryListResponse } from '../../../src/app/api/generated/models/advisory-list-response';
+import type { AdvisoryResponse } from '../../../src/app/api/generated/models/advisory-response';
+import type { CreateAdvisoryRequest } from '../../../src/app/api/generated/models/create-advisory-request';
 import type { CreateLocationRequest } from '../../../src/app/api/generated/models/create-location-request';
+import type { CreateThresholdRequest } from '../../../src/app/api/generated/models/create-threshold-request';
+import type { OccupationListResponse } from '../../../src/app/api/generated/models/occupation-list-response';
+import type { OccupationResponse } from '../../../src/app/api/generated/models/occupation-response';
+import type { ReplaceOccupationsRequest } from '../../../src/app/api/generated/models/replace-occupations-request';
+import type { ThresholdListResponse } from '../../../src/app/api/generated/models/threshold-list-response';
+import type { ThresholdResponse } from '../../../src/app/api/generated/models/threshold-response';
+import type { UpdateAdvisoryRequest } from '../../../src/app/api/generated/models/update-advisory-request';
+import type { UpdateThresholdRequest } from '../../../src/app/api/generated/models/update-threshold-request';
 import type { Hazard } from '../../../src/app/api/generated/models/hazard';
 import type { HazardsResponse } from '../../../src/app/api/generated/models/hazards-response';
 import type { Level } from '../../../src/app/api/generated/models/level';
@@ -27,6 +38,7 @@ import type { LocationResponse } from '../../../src/app/api/generated/models/loc
 import type { WeatherSettingsResponse } from '../../../src/app/api/generated/models/weather-settings-response';
 import { apiPath } from '../api';
 import { errorResponse } from '../errors';
+import { storedTemplates } from './templates';
 
 /** Fake covered places: a district-level place and two talukas (07-weather). */
 export function fakeLocations(): LocationResponse[] {
@@ -201,6 +213,54 @@ export function fakeForecastCheck(overrides: Partial<CheckResponse> = {}): Check
   };
 }
 
+export function fakeThresholds(): ThresholdResponse[] {
+  return [
+    {
+      id: '00000000-0000-4000-8000-00000000f101',
+      hazard: 'heatwave',
+      level: 'orange',
+      location_id: null,
+      metric: 'max_temp_c',
+      comparison: 'gte',
+      value: 43,
+      window_days: 2,
+      created_at: '2026-11-01T09:00:00Z',
+      updated_at: '2026-11-01T09:00:00Z',
+    },
+  ];
+}
+
+export function fakeAdvisories(): AdvisoryResponse[] {
+  return [
+    {
+      id: '00000000-0000-4000-8000-00000000ad01',
+      hazard: 'heatwave',
+      name: 'Outdoor workers – heat health advice',
+      template_id: '00000000-0000-4000-8000-0000000000b1',
+      template_name: 'test_template_01',
+      template_language: 'gu',
+      template_category: 'marketing',
+      template_status: 'approved',
+      target: { kind: 'settings', values: ['outdoor'] },
+      enabled: true,
+      created_at: '2026-11-01T09:00:00Z',
+      created_by: null,
+      updated_at: '2026-11-01T09:00:00Z',
+      updated_by: null,
+    },
+  ];
+}
+
+export function fakeOccupations(): OccupationResponse[] {
+  return [
+    { occupation: 'farmer', work_setting: 'outdoor' },
+    { occupation: 'artisan', work_setting: 'both' },
+  ];
+}
+
+let thresholds: ThresholdResponse[] = fakeThresholds();
+let advisories: AdvisoryResponse[] = fakeAdvisories();
+let occupations: OccupationResponse[] = fakeOccupations();
 let events: EventResponse[] = [];
 let checks: CheckResponse[] = [];
 let alerts: AlertResponse[] = [];
@@ -236,6 +296,11 @@ export function seedWeather(
     levels?: LevelListResponse['results'];
     /** Hazards with thresholds per place id. */
     thresholdsAt?: Readonly<Record<string, Hazard[]>>;
+    thresholds?: readonly ThresholdResponse[];
+    advisories?: readonly AdvisoryResponse[];
+    occupations?: readonly OccupationResponse[];
+    /** The weather WhatsApp account (null by default). */
+    accountId?: string | null;
   } = {},
 ): void {
   alerts = list.map((a) => ({ ...a }));
@@ -248,6 +313,10 @@ export function seedWeather(
   places = (options.locations ?? fakeLocations()).map((l) => ({ ...l }));
   levels = (options.levels ?? fakeLevels().results).map((l) => ({ ...l }));
   thresholdsAt = new Map(Object.entries(options.thresholdsAt ?? {}));
+  thresholds = (options.thresholds ?? fakeThresholds()).map((t) => ({ ...t }));
+  advisories = (options.advisories ?? fakeAdvisories()).map((a) => ({ ...a }));
+  occupations = (options.occupations ?? fakeOccupations()).map((o) => ({ ...o }));
+  if (options.accountId !== undefined) settings = { ...settings, account_id: options.accountId };
   placesOf = new Map(Object.entries(options.places ?? {}));
 }
 
@@ -296,6 +365,30 @@ function placeProblems(body: TriggerAlertRequest) {
     }
   });
   return details;
+}
+
+/** FE-WTH-22 checks on an advisory's template and target, as `400` details. */
+function advisoryProblem(templateId: string, target: { kind: string; values?: string[] }) {
+  const detail = (field: string, code: string) =>
+    errorResponse(400, 'validation_error', 'Check the advisory.', {
+      details: [{ field, code, message: code }],
+    });
+  if (!settings.account_id) return detail('template_id', 'weather_account_not_set');
+  const t = storedTemplates().find((x) => x.id === templateId);
+  if (!t) return detail('template_id', 'not_found');
+  if (t.account_id !== settings.account_id)
+    return detail('template_id', 'template_account_mismatch');
+  if (t.language !== 'gu') return detail('template_id', 'template_language_not_gu');
+  if (t.status !== 'approved') return detail('template_id', 'template_not_approved');
+  const values = target.values ?? [];
+  if (target.kind === 'general' && values.length > 0)
+    return detail('target.values', 'must_be_empty');
+  if (target.kind === 'occupations') {
+    const known = new Set(occupations.map((o) => o.occupation.toLowerCase()));
+    const i = values.findIndex((v) => !known.has(v.toLowerCase()));
+    if (i >= 0) return detail(`target.values.${i}`, 'unknown_occupation');
+  }
+  return null;
 }
 
 /** Each place's change: a new alert, raised to this level, or already alerted. */
@@ -544,6 +637,188 @@ export const weatherHandlers = [
       results: list,
     });
   }),
+  // FE-WTH-21: defaults first; only forecast hazards.
+  http.get<PathParams, never, ThresholdListResponse>(
+    apiPath('/weather/thresholds'),
+    ({ request }) => {
+      const q = new URL(request.url).searchParams;
+      const list = thresholds.filter(
+        (t) =>
+          (!q.get('hazard') || t.hazard === q.get('hazard')) &&
+          (!q.get('location_id') || t.location_id === q.get('location_id')),
+      );
+      return HttpResponse.json<ThresholdListResponse>({
+        count: list.length,
+        page: 1,
+        page_size: Number(q.get('page_size') ?? 50) || 50,
+        results: list,
+      });
+    },
+  ),
+  http.post<PathParams, CreateThresholdRequest, ThresholdResponse | ErrorEnvelope>(
+    apiPath('/weather/thresholds'),
+    async ({ request }) => {
+      const body = await request.json();
+      if (!['heatwave', 'cold_wave', 'heavy_rainfall'].includes(body.hazard)) {
+        return errorResponse(400, 'validation_error', 'Check the threshold.', {
+          details: [
+            { field: 'hazard', code: 'invalid_value', message: 'No thresholds for this hazard' },
+          ],
+        });
+      }
+      const created: ThresholdResponse = {
+        id: `00000000-0000-4000-8000-00000000f1${String(thresholds.length + 1).padStart(2, '0')}`,
+        hazard: body.hazard,
+        level: body.level,
+        location_id: body.location_id ?? null,
+        metric: body.metric,
+        comparison: body.comparison,
+        value: body.value,
+        window_days: body.window_days ?? 1,
+        created_at: NOW(),
+        updated_at: NOW(),
+      };
+      thresholds = [...thresholds, created];
+      return HttpResponse.json<ThresholdResponse>(created, { status: 201 });
+    },
+  ),
+  http.patch<{ id: string }, UpdateThresholdRequest, ThresholdResponse | ErrorEnvelope>(
+    apiPath('/weather/thresholds/:id'),
+    async ({ params, request }) => {
+      const t = thresholds.find((x) => x.id === params.id);
+      if (!t) return errorResponse(404, 'not_found', 'Threshold not found');
+      const body = await request.json();
+      const updated = { ...t, updated_at: NOW() } as ThresholdResponse;
+      for (const [k, v] of Object.entries(body)) {
+        if (v !== undefined && v !== null) (updated as unknown as Record<string, unknown>)[k] = v;
+      }
+      thresholds = thresholds.map((x) => (x.id === t.id ? updated : x));
+      return HttpResponse.json<ThresholdResponse>(updated);
+    },
+  ),
+  http.delete<{ id: string }>(apiPath('/weather/thresholds/:id'), ({ params }) => {
+    thresholds = thresholds.filter((t) => t.id !== params.id);
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.get<PathParams, never, AdvisoryListResponse>(
+    apiPath('/weather/advisories'),
+    ({ request }) => {
+      const q = new URL(request.url).searchParams;
+      const list = advisories.filter(
+        (a) =>
+          (!q.get('hazard') || a.hazard === q.get('hazard')) &&
+          (q.get('enabled') === null || String(a.enabled) === q.get('enabled')),
+      );
+      return HttpResponse.json<AdvisoryListResponse>({
+        count: list.length,
+        page: 1,
+        page_size: Number(q.get('page_size') ?? 50) || 50,
+        results: list,
+      });
+    },
+  ),
+  // FE-WTH-22: the template must be the weather account's, Gujarati and approved.
+  http.post<PathParams, CreateAdvisoryRequest, AdvisoryResponse | ErrorEnvelope>(
+    apiPath('/weather/advisories'),
+    async ({ request }) => {
+      const body = await request.json();
+      const problem = advisoryProblem(body.template_id, body.target);
+      if (problem) return problem;
+      const t = storedTemplates().find((x) => x.id === body.template_id)!;
+      const created: AdvisoryResponse = {
+        id: `00000000-0000-4000-8000-00000000ad${String(advisories.length + 1).padStart(2, '0')}`,
+        hazard: body.hazard,
+        name: body.name,
+        template_id: t.id,
+        template_name: t.name,
+        template_language: t.language,
+        template_category: t.category,
+        template_status: t.status,
+        target: { kind: body.target.kind, values: [...(body.target.values ?? [])] },
+        enabled: body.enabled ?? true,
+        created_at: NOW(),
+        created_by: null,
+        updated_at: NOW(),
+        updated_by: null,
+      };
+      advisories = [...advisories, created];
+      return HttpResponse.json<AdvisoryResponse>(created, { status: 201 });
+    },
+  ),
+  http.patch<{ id: string }, UpdateAdvisoryRequest, AdvisoryResponse | ErrorEnvelope>(
+    apiPath('/weather/advisories/:id'),
+    async ({ params, request }) => {
+      const a = advisories.find((x) => x.id === params.id);
+      if (!a) return errorResponse(404, 'not_found', 'Advisory not found');
+      const body = await request.json();
+      if (body.template_id || body.target) {
+        const problem = advisoryProblem(body.template_id ?? a.template_id, body.target ?? a.target);
+        if (problem) return problem;
+      }
+      const t = storedTemplates().find((x) => x.id === (body.template_id ?? a.template_id));
+      const updated: AdvisoryResponse = {
+        ...a,
+        name: body.name ?? a.name,
+        enabled: body.enabled ?? a.enabled,
+        target: body.target
+          ? { kind: body.target.kind, values: [...(body.target.values ?? [])] }
+          : a.target,
+        ...(t && body.template_id
+          ? {
+              template_id: t.id,
+              template_name: t.name,
+              template_language: t.language,
+              template_category: t.category,
+              template_status: t.status,
+            }
+          : {}),
+        updated_at: NOW(),
+      };
+      advisories = advisories.map((x) => (x.id === a.id ? updated : x));
+      return HttpResponse.json<AdvisoryResponse>(updated);
+    },
+  ),
+  http.delete<{ id: string }>(apiPath('/weather/advisories/:id'), ({ params }) => {
+    advisories = advisories.filter((a) => a.id !== params.id);
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.get<PathParams, never, OccupationListResponse>(apiPath('/weather/occupations'), () =>
+    HttpResponse.json<OccupationListResponse>({ results: occupations }),
+  ),
+  // FE-WTH-23: unique ignoring case; an occupation an advisory targets cannot go.
+  http.put<PathParams, ReplaceOccupationsRequest, OccupationListResponse | ErrorEnvelope>(
+    apiPath('/weather/occupations'),
+    async ({ request }) => {
+      const body = await request.json();
+      const keys = body.occupations.map((o) => o.occupation.trim().toLowerCase());
+      const repeat = keys.findIndex((k, i) => keys.indexOf(k) !== i);
+      if (repeat >= 0) {
+        return errorResponse(400, 'validation_error', 'Check the occupations.', {
+          details: [
+            {
+              field: `occupations.${repeat}.occupation`,
+              code: 'duplicate_value',
+              message: 'Duplicate',
+            },
+          ],
+        });
+      }
+      const used = advisories
+        .filter((a) => a.target.kind === 'occupations')
+        .flatMap((a) => a.target.values ?? [])
+        .some((v) => !keys.includes(v.toLowerCase()));
+      if (used) {
+        return errorResponse(409, 'conflict', 'In use.', {
+          details: [{ field: null, code: 'occupation_in_use', message: 'In use' } as never],
+        });
+      }
+      occupations = body.occupations.map((o) => ({
+        occupation: o.occupation.trim(),
+        work_setting: o.work_setting,
+      }));
+      return HttpResponse.json<OccupationListResponse>({ results: occupations });
+    },
+  ),
   http.get<PathParams, never, LevelListResponse>(apiPath('/weather/levels'), () =>
     HttpResponse.json<LevelListResponse>({ results: levels }),
   ),

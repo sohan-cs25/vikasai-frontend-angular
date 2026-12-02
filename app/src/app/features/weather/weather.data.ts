@@ -11,7 +11,16 @@ import type { EventResponse } from '../../api/generated/models/event-response';
 import type { EventSource } from '../../api/generated/models/event-source';
 import type { Hazard } from '../../api/generated/models/hazard';
 import type { Level } from '../../api/generated/models/level';
+import type { AdvisoryResponse } from '../../api/generated/models/advisory-response';
+import type { CreateAdvisoryRequest } from '../../api/generated/models/create-advisory-request';
 import type { CreateLocationRequest } from '../../api/generated/models/create-location-request';
+import type { CreateThresholdRequest } from '../../api/generated/models/create-threshold-request';
+import type { OccupationEntry } from '../../api/generated/models/occupation-entry';
+import type { OccupationResponse } from '../../api/generated/models/occupation-response';
+import type { TemplateResponse } from '../../api/generated/models/template-response';
+import type { ThresholdResponse } from '../../api/generated/models/threshold-response';
+import type { UpdateAdvisoryRequest } from '../../api/generated/models/update-advisory-request';
+import type { UpdateThresholdRequest } from '../../api/generated/models/update-threshold-request';
 import type { LevelEntry } from '../../api/generated/models/level-entry';
 import type { LevelResponse } from '../../api/generated/models/level-response';
 import type { UpdateLocationRequest } from '../../api/generated/models/update-location-request';
@@ -21,6 +30,7 @@ import type { PreviewAlertResponse } from '../../api/generated/models/preview-al
 import type { TriggerAlertRequest } from '../../api/generated/models/trigger-alert-request';
 import type { TriggerAlertResponse } from '../../api/generated/models/trigger-alert-response';
 import type { WeatherSettingsResponse } from '../../api/generated/models/weather-settings-response';
+import { TemplatesService } from '../../api/generated/services/templates.service';
 import { WeatherService } from '../../api/generated/services/weather.service';
 import { WhatsAppAccountsService } from '../../api/generated/services/whats-app-accounts.service';
 import type { WhatsAppAccountResponse } from '../../api/generated/models/whats-app-account-response';
@@ -40,6 +50,7 @@ export class WeatherData {
   readonly #weather = inject(WeatherService);
   readonly #idempotency = inject(IdempotencyService);
   readonly #accounts = inject(WhatsAppAccountsService);
+  readonly #templates = inject(TemplatesService);
   #places: Observable<ReadonlyMap<string, string>> | null = null;
 
   constructor() {
@@ -217,6 +228,95 @@ export class WeatherData {
         body: { hazards },
       })
       .pipe(map((r) => r.hazards));
+  }
+
+  /** FE-WTH-21: every threshold for a hazard (and place), defaults first. */
+  thresholds(hazard: Hazard | null, locationId: string | null): Observable<ThresholdResponse[]> {
+    return allPages((page) =>
+      this.#weather.listThresholdsApiV1WeatherThresholdsGet({
+        hazard,
+        location_id: locationId,
+        page,
+        page_size: MAX_PAGE_SIZE,
+      }),
+    ).pipe(
+      map((list) =>
+        [...list].sort((a, b) => Number(a.location_id !== null) - Number(b.location_id !== null)),
+      ),
+    );
+  }
+
+  createThreshold(body: CreateThresholdRequest): Observable<ThresholdResponse> {
+    return this.#weather.createThresholdApiV1WeatherThresholdsPost({ body });
+  }
+
+  updateThreshold(id: string, body: UpdateThresholdRequest): Observable<ThresholdResponse> {
+    return this.#weather.updateThresholdApiV1WeatherThresholdsThresholdIdPatch({
+      threshold_id: id,
+      body,
+    });
+  }
+
+  deleteThreshold(id: string): Observable<void> {
+    return this.#weather
+      .deleteThresholdApiV1WeatherThresholdsThresholdIdDelete({ threshold_id: id })
+      .pipe(map(() => undefined));
+  }
+
+  /** FE-WTH-22: every advisory, filtered by hazard and enabled. */
+  advisories(hazard: Hazard | null, enabled: boolean | null): Observable<AdvisoryResponse[]> {
+    return allPages((page) =>
+      this.#weather.listAdvisoriesApiV1WeatherAdvisoriesGet({
+        hazard,
+        enabled,
+        page,
+        page_size: MAX_PAGE_SIZE,
+      }),
+    );
+  }
+
+  createAdvisory(body: CreateAdvisoryRequest): Observable<AdvisoryResponse> {
+    return this.#weather.createAdvisoryApiV1WeatherAdvisoriesPost({ body });
+  }
+
+  updateAdvisory(id: string, body: UpdateAdvisoryRequest): Observable<AdvisoryResponse> {
+    return this.#weather.updateAdvisoryApiV1WeatherAdvisoriesAdvisoryIdPatch({
+      advisory_id: id,
+      body,
+    });
+  }
+
+  deleteAdvisory(id: string): Observable<void> {
+    return this.#weather
+      .deleteAdvisoryApiV1WeatherAdvisoriesAdvisoryIdDelete({ advisory_id: id })
+      .pipe(map(() => undefined));
+  }
+
+  /**
+   * FE-WTH-22, AC-FE-WTH-16: templates that can work for an advisory: the weather
+   * account's approved Gujarati templates.
+   */
+  advisoryTemplates(accountId: string): Observable<TemplateResponse[]> {
+    return allPages((page) =>
+      this.#templates.listTemplatesApiV1TemplatesGet({
+        account_id: accountId,
+        language: 'gu',
+        status: 'approved',
+        page,
+        page_size: MAX_PAGE_SIZE,
+      }),
+    );
+  }
+
+  /** FE-WTH-23. */
+  occupations(): Observable<OccupationResponse[]> {
+    return this.#weather.listOccupationsApiV1WeatherOccupationsGet().pipe(map((r) => r.results));
+  }
+
+  saveOccupations(occupations: OccupationEntry[]): Observable<OccupationResponse[]> {
+    return this.#weather
+      .replaceOccupationsApiV1WeatherOccupationsPut({ body: { occupations } })
+      .pipe(map((r) => r.results));
   }
 
   /** Every covered place, active or not. */

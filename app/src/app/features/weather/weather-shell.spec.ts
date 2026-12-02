@@ -291,14 +291,6 @@ describe('Weather shell (FE-WTH-1..5, FE-WTH-24)', () => {
       ).toBeTruthy();
     });
 
-    it('a screen not built yet says so', async () => {
-      await open('/weather/setup/thresholds');
-      expect(
-        await screen.findByRole('heading', { level: 1, name: 'Weather setup' }, WAIT),
-      ).toBeTruthy();
-      expect(screen.getByText('This part of Weather setup is not available yet.')).toBeTruthy();
-    });
-
     it('/weather/setup opens the Settings tab; an unknown tab is not found', async () => {
       const path = await open('/weather/setup');
       await vi.waitFor(() => expect(path()).toBe('/weather/setup/settings'), WAIT);

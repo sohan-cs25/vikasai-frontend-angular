@@ -7,9 +7,12 @@ import { map } from 'rxjs';
 import type { HasUnsavedChanges } from '../../../core/leave-guard';
 import { PermissionService } from '../../../core/permission.service';
 import { WeatherOffBannerComponent } from '../weather-off-banner.component';
+import { WeatherAdvisoriesTabComponent } from './advisories-tab.component';
 import { WeatherLevelsTabComponent } from './levels-tab.component';
+import { WeatherOccupationsTabComponent } from './occupations-tab.component';
 import { WeatherPlacesTabComponent } from './places-tab.component';
 import { WeatherSettingsTabComponent } from './settings-tab.component';
+import { WeatherThresholdsTabComponent } from './thresholds-tab.component';
 
 export const READ_ONLY_NOTE = 'Only administrators can change weather setup.';
 
@@ -25,8 +28,7 @@ const TABS = [
 /**
  * Weather setup (`/weather/setup/:tab`, FE-WTH-18..23): one tab at a time, chosen by the
  * URL. Everyone with `weather.read` can look; only `weather.manage` can change, and others
- * see "Only administrators can change weather setup." Thresholds, Advisories and
- * Occupations arrive with T-806.
+ * see "Only administrators can change weather setup."
  */
 @Component({
   selector: 'app-weather-setup-page',
@@ -35,9 +37,12 @@ const TABS = [
     RouterLink,
     MatTabsModule,
     WeatherOffBannerComponent,
+    WeatherAdvisoriesTabComponent,
     WeatherLevelsTabComponent,
+    WeatherOccupationsTabComponent,
     WeatherPlacesTabComponent,
     WeatherSettingsTabComponent,
+    WeatherThresholdsTabComponent,
   ],
   template: `
     @if (tab() !== 'settings') {
@@ -65,8 +70,14 @@ const TABS = [
           @case ('places') {
             <app-weather-places-tab [editable]="canManage()" />
           }
-          @default {
-            <p role="status">This part of Weather setup is not available yet.</p>
+          @case ('thresholds') {
+            <app-weather-thresholds-tab [editable]="canManage()" />
+          }
+          @case ('advisories') {
+            <app-weather-advisories-tab [editable]="canManage()" />
+          }
+          @case ('occupations') {
+            <app-weather-occupations-tab [editable]="canManage()" />
           }
         }
       </div>
@@ -95,8 +106,13 @@ export class WeatherSetupPageComponent implements HasUnsavedChanges {
   readonly canManage = computed(() => this.#permissions.can('weather.manage'));
   private readonly settingsTab = viewChild(WeatherSettingsTabComponent);
   private readonly levelsTab = viewChild(WeatherLevelsTabComponent);
+  private readonly occupationsTab = viewChild(WeatherOccupationsTabComponent);
 
   hasUnsavedChanges(): boolean {
-    return !!this.settingsTab()?.dirty() || !!this.levelsTab()?.dirty();
+    return (
+      !!this.settingsTab()?.dirty() ||
+      !!this.levelsTab()?.dirty() ||
+      !!this.occupationsTab()?.dirty()
+    );
   }
 }

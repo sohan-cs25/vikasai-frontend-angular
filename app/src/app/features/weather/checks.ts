@@ -36,7 +36,8 @@ export type CheckView =
   | { readonly kind: 'imd'; readonly issuedOn: string | null; readonly days: readonly ImdDay[] }
   | { readonly kind: 'none' };
 
-const METRICS: Readonly<Record<string, { name: string; unit: string }>> = {
+/** Metrics in words with their unit (FE-WTH-17, FE-WTH-21). */
+export const METRICS: Readonly<Record<string, { name: string; unit: string }>> = {
   max_temp_c: { name: 'max temperature', unit: '°C' },
   min_temp_c: { name: 'min temperature', unit: '°C' },
   rain_24h_mm: { name: 'rain in 24 hours', unit: 'mm' },
