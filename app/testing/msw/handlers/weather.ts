@@ -8,7 +8,14 @@ import type { CheckListResponse } from '../../../src/app/api/generated/models/ch
 import type { CheckResponse } from '../../../src/app/api/generated/models/check-response';
 import type { EventListResponse } from '../../../src/app/api/generated/models/event-list-response';
 import type { EventResponse } from '../../../src/app/api/generated/models/event-response';
+import type { CreateLocationRequest } from '../../../src/app/api/generated/models/create-location-request';
+import type { Hazard } from '../../../src/app/api/generated/models/hazard';
+import type { HazardsResponse } from '../../../src/app/api/generated/models/hazards-response';
 import type { Level } from '../../../src/app/api/generated/models/level';
+import type { ReplaceHazardsRequest } from '../../../src/app/api/generated/models/replace-hazards-request';
+import type { ReplaceLevelsRequest } from '../../../src/app/api/generated/models/replace-levels-request';
+import type { UpdateLocationRequest } from '../../../src/app/api/generated/models/update-location-request';
+import type { UpdateWeatherSettingsRequest } from '../../../src/app/api/generated/models/update-weather-settings-request';
 import type { LevelListResponse } from '../../../src/app/api/generated/models/level-list-response';
 import type { PreviewAlertResponse } from '../../../src/app/api/generated/models/preview-alert-response';
 import type { TriggerAlertRequest } from '../../../src/app/api/generated/models/trigger-alert-request';
@@ -204,6 +211,10 @@ let replays = new Map<string, TriggerAlertResponse>();
 /** Detail parts per alert id (dispatches, removed places) for the alert page. */
 let extras = new Map<string, Partial<AlertDetailResponse>>();
 let settings = fakeSettings();
+let places: LocationResponse[] = fakeLocations();
+let levels = fakeLevels().results;
+/** Places with thresholds per hazard: exposure to those hazards cannot be removed. */
+let thresholdsAt = new Map<string, Hazard[]>();
 /** Places per alert id (by location index); two by default. */
 let placesOf = new Map<string, number>();
 
@@ -221,6 +232,10 @@ export function seedWeather(
     open?: Readonly<Record<string, Level>>;
     events?: readonly EventResponse[];
     checks?: readonly CheckResponse[];
+    locations?: readonly LocationResponse[];
+    levels?: LevelListResponse['results'];
+    /** Hazards with thresholds per place id. */
+    thresholdsAt?: Readonly<Record<string, Hazard[]>>;
   } = {},
 ): void {
   alerts = list.map((a) => ({ ...a }));
@@ -230,6 +245,9 @@ export function seedWeather(
   open = new Map(Object.entries(options.open ?? {}));
   replays = new Map();
   settings = fakeSettings({ enabled: options.enabled ?? true });
+  places = (options.locations ?? fakeLocations()).map((l) => ({ ...l }));
+  levels = (options.levels ?? fakeLevels().results).map((l) => ({ ...l }));
+  thresholdsAt = new Map(Object.entries(options.thresholdsAt ?? {}));
   placesOf = new Map(Object.entries(options.places ?? {}));
 }
 
@@ -237,14 +255,12 @@ function detail(a: AlertResponse): AlertDetailResponse {
   const n = placesOf.get(a.id) ?? 2;
   return {
     ...a,
-    locations: fakeLocations()
-      .slice(0, n)
-      .map((l, i) => ({
-        location_id: l.id,
-        district: l.district,
-        taluka: l.taluka,
-        event_id: `00000000-0000-4000-8000-00000000e70${i}`,
-      })),
+    locations: places.slice(0, n).map((l, i) => ({
+      location_id: l.id,
+      district: l.district,
+      taluka: l.taluka,
+      event_id: `00000000-0000-4000-8000-00000000e70${i}`,
+    })),
     removed_locations: [],
     dispatches: [],
     ...extras.get(a.id),
@@ -266,11 +282,11 @@ const RANK: Record<Level, number> = { yellow: 1, orange: 2, red: 3 };
 
 /** `location_ids.<i>` problems, as the backend reports them (FE-WTH-14). */
 function placeProblems(body: TriggerAlertRequest) {
-  const places = new Map(fakeLocations().map((l) => [l.id, l]));
+  const known = new Map(places.map((l) => [l.id, l]));
   const details: { field: string; code: string; message: string }[] = [];
   body.location_ids.forEach((id, i) => {
     const field = `location_ids.${i}`;
-    const place = places.get(id);
+    const place = known.get(id);
     if (!place) details.push({ field, code: 'not_found', message: 'Not found' });
     else if (!place.active) details.push({ field, code: 'location_inactive', message: 'Inactive' });
     else if (!place.hazards.includes(body.hazard)) {
@@ -529,22 +545,145 @@ export const weatherHandlers = [
     });
   }),
   http.get<PathParams, never, LevelListResponse>(apiPath('/weather/levels'), () =>
-    HttpResponse.json<LevelListResponse>(fakeLevels()),
+    HttpResponse.json<LevelListResponse>({ results: levels }),
+  ),
+  // FE-WTH-19: the whole list; a headline of 1–60 characters.
+  http.put<PathParams, ReplaceLevelsRequest, LevelListResponse | ErrorEnvelope>(
+    apiPath('/weather/levels'),
+    async ({ request }) => {
+      const body = await request.json();
+      const bad = body.levels.findIndex((l) => !l.headline || [...l.headline].length > 60);
+      if (bad >= 0) {
+        return errorResponse(400, 'validation_error', 'Check the levels.', {
+          details: [
+            { field: `levels.${bad}.headline`, code: 'string_too_long', message: 'Too long' },
+          ],
+        });
+      }
+      levels = body.levels.map((l) => ({
+        hazard: l.hazard,
+        level: l.level,
+        headline: l.headline,
+        urgent: l.urgent ?? false,
+        hold_minutes: l.hold_minutes ?? (l.urgent ? 15 : 60),
+      }));
+      return HttpResponse.json<LevelListResponse>({ results: levels });
+    },
   ),
   http.get<PathParams, never, WeatherSettingsResponse>(apiPath('/weather/settings'), () =>
     HttpResponse.json<WeatherSettingsResponse>(settings),
+  ),
+  // FE-WTH-18: only the fields sent change; the night window cannot be empty.
+  http.patch<PathParams, UpdateWeatherSettingsRequest, WeatherSettingsResponse | ErrorEnvelope>(
+    apiPath('/weather/settings'),
+    async ({ request }) => {
+      const body = await request.json();
+      const start = body.night_start ?? settings.night_start;
+      const end = body.night_end ?? settings.night_end;
+      if (start === end) {
+        return errorResponse(400, 'validation_error', 'Check the settings.', {
+          details: [{ field: 'night_end', code: 'empty_window', message: 'Empty window' }],
+        });
+      }
+      const next: Record<string, unknown> = { ...settings };
+      for (const [k, v] of Object.entries(body)) if (v !== undefined && v !== null) next[k] = v;
+      if (body.account_id === null) next['account_id'] = null;
+      settings = { ...(next as unknown as WeatherSettingsResponse), updated_at: NOW() };
+      return HttpResponse.json<WeatherSettingsResponse>(settings);
+    },
   ),
   http.get<PathParams, never, LocationListResponse>(
     apiPath('/weather/locations'),
     ({ request }) => {
       const q = new URL(request.url).searchParams;
-      const list = fakeLocations();
+      const active = q.get('active');
+      const list = places.filter((l) => active === null || String(l.active) === active);
       return HttpResponse.json<LocationListResponse>({
         count: list.length,
         page: Number(q.get('page') ?? 1) || 1,
         page_size: Number(q.get('page_size') ?? 50) || 50,
         results: list,
       });
+    },
+  ),
+  // FE-WTH-20: a district and taluka once; a new place is exposed to nothing.
+  http.post<PathParams, CreateLocationRequest, LocationResponse | ErrorEnvelope>(
+    apiPath('/weather/locations'),
+    async ({ request }) => {
+      const body = await request.json();
+      const taken = places.some(
+        (l) => l.district === body.district && (l.taluka ?? null) === (body.taluka ?? null),
+      );
+      if (taken) return errorResponse(409, 'already_exists', 'The place already exists.');
+      const place: LocationResponse = {
+        id: `00000000-0000-4000-8000-00000000b1${String(places.length + 1).padStart(2, '0')}`,
+        district: body.district,
+        taluka: body.taluka ?? null,
+        latitude: body.latitude,
+        longitude: body.longitude,
+        imd_district_code: body.imd_district_code ?? null,
+        active: body.active ?? true,
+        hazards: [],
+        created_at: NOW(),
+        updated_at: NOW(),
+      };
+      places = [...places, place];
+      return HttpResponse.json<LocationResponse>(place, { status: 201 });
+    },
+  ),
+  http.patch<{ id: string }, UpdateLocationRequest, LocationResponse | ErrorEnvelope>(
+    apiPath('/weather/locations/:id'),
+    async ({ params, request }) => {
+      const place = places.find((l) => l.id === params.id);
+      if (!place) return errorResponse(404, 'not_found', 'Place not found');
+      const body = await request.json();
+      const updated: LocationResponse = { ...place, updated_at: NOW() };
+      for (const [k, v] of Object.entries(body)) {
+        if (v !== undefined) (updated as unknown as Record<string, unknown>)[k] = v;
+      }
+      places = places.map((l) => (l.id === place.id ? updated : l));
+      return HttpResponse.json<LocationResponse>(updated);
+    },
+  ),
+  // A place with history (here: events) is switched off instead of deleted.
+  http.delete<{ id: string }>(apiPath('/weather/locations/:id'), ({ params }) => {
+    const place = places.find((l) => l.id === params.id);
+    if (!place) return errorResponse(404, 'not_found', 'Place not found');
+    if (events.some((e) => e.location_id === place.id)) {
+      places = places.map((l) => (l.id === place.id ? { ...l, active: false } : l));
+    } else {
+      places = places.filter((l) => l.id !== place.id);
+    }
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.get<{ id: string }, never, HazardsResponse | ErrorEnvelope>(
+    apiPath('/weather/locations/:id/hazards'),
+    ({ params }) => {
+      const place = places.find((l) => l.id === params.id);
+      return place
+        ? HttpResponse.json<HazardsResponse>({ location_id: place.id, hazards: place.hazards })
+        : errorResponse(404, 'not_found', 'Place not found');
+    },
+  ),
+  // FE-WTH-20: exposure to a hazard with thresholds at this place cannot be removed.
+  http.put<{ id: string }, ReplaceHazardsRequest, HazardsResponse | ErrorEnvelope>(
+    apiPath('/weather/locations/:id/hazards'),
+    async ({ params, request }) => {
+      const place = places.find((l) => l.id === params.id);
+      if (!place) return errorResponse(404, 'not_found', 'Place not found');
+      const { hazards } = await request.json();
+      const blocked = (thresholdsAt.get(place.id) ?? []).filter((h) => !hazards.includes(h));
+      if (blocked.length > 0) {
+        return errorResponse(409, 'conflict', 'Thresholds exist.', {
+          details: blocked.map((h) => ({
+            field: 'hazards',
+            code: `location_thresholds_exist:${h}`,
+            message: 'Thresholds exist',
+          })),
+        });
+      }
+      places = places.map((l) => (l.id === place.id ? { ...l, hazards: [...hazards] } : l));
+      return HttpResponse.json<HazardsResponse>({ location_id: place.id, hazards });
     },
   ),
 ];

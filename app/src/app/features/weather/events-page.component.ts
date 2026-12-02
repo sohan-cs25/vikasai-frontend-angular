@@ -27,6 +27,7 @@ import { FilterBarComponent } from '../../ui/filter-bar.component';
 import { ScreenStateComponent, type ScreenStatus } from '../../ui/screen-state.component';
 import { EVENT_FILTERS, endsText, openParam } from './events';
 import { HAZARDS } from './staff-alert.form';
+import { WeatherOffBannerComponent } from './weather-off-banner.component';
 import { WeatherData } from './weather.data';
 
 const SOURCES: readonly EventSource[] = ['forecast', 'imd', 'staff'];
@@ -45,6 +46,7 @@ type ListState =
   selector: 'app-weather-events-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    WeatherOffBannerComponent,
     ReactiveFormsModule,
     RouterLink,
     MatFormFieldModule,
@@ -55,6 +57,7 @@ type ListState =
     ScreenStateComponent,
   ],
   template: `
+    <app-weather-off-banner />
     <app-filter-bar label="Filter events" [active]="filtered()" (clear)="query.clearFilters()">
       <mat-form-field appearance="outline" subscriptSizing="dynamic">
         <mat-label>Open</mat-label>

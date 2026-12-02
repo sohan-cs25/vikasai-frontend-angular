@@ -243,3 +243,70 @@ test('events and checks: close an event that is in a held alert; open a check vi
   expect(problems).toEqual([]);
   await expectNoSensitiveData();
 });
+
+// covers: FE-WTH-18, FE-WTH-19, FE-WTH-20, AC-FE-WTH-11, AC-FE-WTH-13, AC-FE-WTH-15
+test('setup: switch off and on, save a level, add a place and its exposure', async ({ page }) => {
+  const problems = collectConsoleProblems(page);
+  const expectNoSensitiveData = trackPrivacy(page);
+  await signIn(page);
+  const nav = page.getByRole('navigation', { name: 'Main' });
+  await nav.getByRole('link', { name: 'Setup' }).click();
+  await expect(page).toHaveURL(/\/weather\/setup\/settings$/);
+  await expect(page.getByText(/22:00–07:00 India time \(IST\) — next day/)).toBeVisible();
+
+  // AC-FE-WTH-13: type OFF; only {"enabled": false} is sent.
+  await page.getByRole('button', { name: 'Switch off…' }).click();
+  const off = page.getByRole('dialog');
+  await off.getByRole('textbox').fill('OFF');
+  const patched = page.waitForRequest(
+    (r) => r.method() === 'PATCH' && r.url().endsWith('/weather/settings'),
+  );
+  await off.getByRole('button', { name: 'Switch off' }).click();
+  expect((await patched).postDataJSON()).toEqual({ enabled: false });
+  await expect(page.getByText('✓ Weather alerts are off.')).toBeVisible();
+  await nav.getByRole('link', { name: 'Events' }).click();
+  await expect(
+    page.getByText(/Weather alerts are switched off\. Nothing is checked or sent\./),
+  ).toBeVisible();
+  await page.getByRole('link', { name: 'Settings', exact: true }).click();
+  await page.getByRole('button', { name: 'Switch on…' }).click();
+  await page.getByRole('dialog').getByRole('textbox').fill('ON');
+  await page.getByRole('dialog').getByRole('button', { name: 'Switch on' }).click();
+  await expect(page.getByText('✓ Weather alerts are on.')).toBeVisible();
+
+  // AC-FE-WTH-15: one PUT with the filled rows.
+  await page.getByRole('tab', { name: 'Levels' }).click();
+  await page.getByRole('textbox', { name: 'Headline, Cyclone Red' }).fill('Test headline 09');
+  const put = page.waitForRequest(
+    (r) => r.method() === 'PUT' && r.url().endsWith('/weather/levels'),
+  );
+  await page.getByRole('button', { name: 'Save all' }).click();
+  const levels = ((await put).postDataJSON() as { levels: { hazard: string; level: string }[] })
+    .levels;
+  expect(levels).toContainEqual(
+    expect.objectContaining({ hazard: 'cyclone', level: 'red', headline: 'Test headline 09' }),
+  );
+  await expect(page.getByText('✓ Levels saved.')).toBeVisible();
+
+  await page.getByRole('tab', { name: 'Places' }).click();
+  await page.getByRole('button', { name: 'Add place' }).click();
+  const add = page.getByRole('dialog', { name: 'Add place' });
+  await expect(add.getByRole('textbox', { name: 'District', exact: true })).toBeFocused();
+  await add.getByRole('textbox', { name: 'District', exact: true }).fill('Kutch');
+  await add.getByRole('textbox', { name: 'Taluka' }).fill('Anjar');
+  await add.getByRole('spinbutton', { name: 'Latitude' }).fill('23.11');
+  await add.getByRole('spinbutton', { name: 'Longitude' }).fill('70.03');
+  await add.getByRole('button', { name: 'Add place' }).click();
+  const row = page
+    .getByRole('table', { name: 'Places' })
+    .getByRole('row', { name: /Anjar \(Kutch\)/ });
+  await expect(row).toContainText('Not exposed to any hazard yet');
+  await row.getByRole('button', { name: 'Exposure of Anjar (Kutch)' }).click();
+  const exposure = page.getByRole('dialog', { name: 'Exposure of Anjar (Kutch)' });
+  await exposure.getByRole('checkbox', { name: 'Heatwave' }).check();
+  await exposure.getByRole('button', { name: 'Save exposure' }).click();
+  await expect(row).toContainText('Exposed to: Heatwave');
+
+  expect(problems).toEqual([]);
+  await expectNoSensitiveData();
+});

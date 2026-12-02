@@ -20,6 +20,7 @@ import {
   type CloseEventOutcome,
 } from './close-event.dialog';
 import { CLOSE_LOOKUP_MAX, EVENT_ENDED, affectedAlerts, endReasonText } from './events';
+import { WeatherOffBannerComponent } from './weather-off-banner.component';
 import { WeatherData } from './weather.data';
 
 type PageState =
@@ -36,11 +37,12 @@ type PageState =
 @Component({
   selector: 'app-weather-event-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, MatButtonModule, ScreenStateComponent],
+  imports: [WeatherOffBannerComponent, RouterLink, MatButtonModule, ScreenStateComponent],
   template: `
     <a class="back" routerLink="/weather/events"
       ><span aria-hidden="true">←</span> Weather events</a
     >
+    <app-weather-off-banner />
     <app-screen-state
       [status]="screenStatus()"
       loadingText="Loading the event…"

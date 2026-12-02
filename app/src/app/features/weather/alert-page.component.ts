@@ -20,6 +20,7 @@ import { StatusBadgeComponent } from '../../ui/status-badge.component';
 import { AlertActions, type AlertActionOutcome } from './alert-actions.service';
 import { ALERT_STALE, alertTitle, alreadySentText } from './alerts';
 import { WeatherFlash } from './weather-flash.service';
+import { WeatherOffBannerComponent } from './weather-off-banner.component';
 import { WeatherData } from './weather.data';
 import { sendTimeText } from './weather-time';
 
@@ -48,7 +49,13 @@ export function dispatchResult(d: AlertDispatchResponse): string {
 @Component({
   selector: 'app-weather-alert-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, MatButtonModule, ScreenStateComponent, StatusBadgeComponent],
+  imports: [
+    WeatherOffBannerComponent,
+    RouterLink,
+    MatButtonModule,
+    ScreenStateComponent,
+    StatusBadgeComponent,
+  ],
   template: `
     <a class="back" routerLink="/weather/alerts"
       ><span aria-hidden="true">←</span> Weather alerts</a
@@ -60,6 +67,7 @@ export function dispatchResult(d: AlertDispatchResponse): string {
       [error]="loadError()"
       (retry)="reload()"
     >
+      <app-weather-off-banner [enabled]="enabled()" />
       @if (alert(); as a) {
         <div class="summary" role="group" aria-label="Alert status" tabindex="-1">
           <app-status-badge kind="weather_alert_status" [value]="a.status" />
@@ -230,6 +238,7 @@ export class WeatherAlertPageComponent {
   readonly #reload = signal(0);
   readonly #state = signal<PageState>({ kind: 'loading' });
   readonly #enabled = signal(true);
+  readonly enabled = this.#enabled.asReadonly();
   readonly busy = signal(false);
   readonly notice = signal<string | null>(null);
   readonly messages = signal<readonly string[]>([]);

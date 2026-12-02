@@ -1,5 +1,6 @@
 import type { CanMatchFn, Routes } from '@angular/router';
 
+import { leaveGuard } from '../../core/leave-guard';
 import { withPermission } from '../../core/permission.guard';
 import { NotFoundComponent } from '../../ui/not-found.component';
 
@@ -15,9 +16,6 @@ export const SETUP_TABS = [
 
 const knownTab: CanMatchFn = (_route, segments) =>
   (SETUP_TABS as readonly string[]).includes(segments[1]?.path ?? '');
-
-const comingSoon = () =>
-  import('./coming-soon.component').then((m) => m.WeatherComingSoonComponent);
 
 /**
  * `/weather/...` (FE-WTH-1); the area needs `weather.read` (app.routes). `alerts/new`
@@ -74,7 +72,9 @@ export const weatherRoutes: Routes = [
     canMatch: [knownTab],
     title: 'Weather setup · VikasAI',
     data: { heading: 'Weather setup' },
-    loadComponent: comingSoon,
+    canDeactivate: [leaveGuard],
+    loadComponent: () =>
+      import('./setup/setup-page.component').then((m) => m.WeatherSetupPageComponent),
   },
   // Any other /weather address is not found (not the area's Forbidden fallback).
   {

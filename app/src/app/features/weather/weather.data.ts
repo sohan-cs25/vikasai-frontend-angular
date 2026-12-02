@@ -11,13 +11,19 @@ import type { EventResponse } from '../../api/generated/models/event-response';
 import type { EventSource } from '../../api/generated/models/event-source';
 import type { Hazard } from '../../api/generated/models/hazard';
 import type { Level } from '../../api/generated/models/level';
+import type { CreateLocationRequest } from '../../api/generated/models/create-location-request';
+import type { LevelEntry } from '../../api/generated/models/level-entry';
 import type { LevelResponse } from '../../api/generated/models/level-response';
+import type { UpdateLocationRequest } from '../../api/generated/models/update-location-request';
+import type { UpdateWeatherSettingsRequest } from '../../api/generated/models/update-weather-settings-request';
 import type { LocationResponse } from '../../api/generated/models/location-response';
 import type { PreviewAlertResponse } from '../../api/generated/models/preview-alert-response';
 import type { TriggerAlertRequest } from '../../api/generated/models/trigger-alert-request';
 import type { TriggerAlertResponse } from '../../api/generated/models/trigger-alert-response';
 import type { WeatherSettingsResponse } from '../../api/generated/models/weather-settings-response';
 import { WeatherService } from '../../api/generated/services/weather.service';
+import { WhatsAppAccountsService } from '../../api/generated/services/whats-app-accounts.service';
+import type { WhatsAppAccountResponse } from '../../api/generated/models/whats-app-account-response';
 import { MAX_PAGE_SIZE, allPages } from '../../core/all-pages';
 import { formatPlace } from '../../core/formatters';
 import { IdempotencyService, fingerprintOf } from '../../core/idempotency.service';
@@ -33,6 +39,7 @@ const TRIGGER_ACTION = 'weather-trigger';
 export class WeatherData {
   readonly #weather = inject(WeatherService);
   readonly #idempotency = inject(IdempotencyService);
+  readonly #accounts = inject(WhatsAppAccountsService);
   #places: Observable<ReadonlyMap<string, string>> | null = null;
 
   constructor() {
@@ -147,6 +154,69 @@ export class WeatherData {
 
   settings(): Observable<WeatherSettingsResponse> {
     return this.#weather.getSettingsApiV1WeatherSettingsGet();
+  }
+
+  /** FE-WTH-18: the active WhatsApp accounts for the weather account picker. */
+  activeAccounts(): Observable<WhatsAppAccountResponse[]> {
+    return allPages((page) =>
+      this.#accounts.listAccountsApiV1WhatsappAccountsGet({ page, page_size: MAX_PAGE_SIZE }),
+    ).pipe(map((list) => list.filter((a) => a.status === 'active')));
+  }
+
+  /** FE-WTH-18: only the fields that changed. */
+  saveSettings(body: UpdateWeatherSettingsRequest): Observable<WeatherSettingsResponse> {
+    return this.#weather.updateSettingsApiV1WeatherSettingsPatch({ body });
+  }
+
+  /** FE-WTH-19: the whole list; rows without a headline are left out by the caller. */
+  saveLevels(levels: LevelEntry[]): Observable<LevelResponse[]> {
+    return this.#weather
+      .replaceLevelsApiV1WeatherLevelsPut({ body: { levels } })
+      .pipe(map((list) => list.results));
+  }
+
+  /** FE-WTH-20: one page of places, filtered by active. */
+  locationPage(active: boolean | null, page: number, pageSize: number) {
+    return this.#weather.listLocationsApiV1WeatherLocationsGet({
+      active,
+      page,
+      page_size: pageSize,
+    });
+  }
+
+  createLocation(body: CreateLocationRequest): Observable<LocationResponse> {
+    this.#places = null;
+    return this.#weather.createLocationApiV1WeatherLocationsPost({ body });
+  }
+
+  updateLocation(id: string, body: UpdateLocationRequest): Observable<LocationResponse> {
+    this.#places = null;
+    return this.#weather.updateLocationApiV1WeatherLocationsLocationIdPatch({
+      location_id: id,
+      body,
+    });
+  }
+
+  deleteLocation(id: string): Observable<void> {
+    this.#places = null;
+    return this.#weather
+      .deleteLocationApiV1WeatherLocationsLocationIdDelete({ location_id: id })
+      .pipe(map(() => undefined));
+  }
+
+  exposure(id: string): Observable<Hazard[]> {
+    return this.#weather
+      .getHazardsApiV1WeatherLocationsLocationIdHazardsGet({ location_id: id })
+      .pipe(map((r) => r.hazards));
+  }
+
+  saveExposure(id: string, hazards: Hazard[]): Observable<Hazard[]> {
+    return this.#weather
+      .replaceHazardsApiV1WeatherLocationsLocationIdHazardsPut({
+        location_id: id,
+        body: { hazards },
+      })
+      .pipe(map((r) => r.hazards));
   }
 
   /** Every covered place, active or not. */

@@ -31,6 +31,7 @@ import { FilterBarComponent } from '../../ui/filter-bar.component';
 import { ScreenStateComponent, type ScreenStatus } from '../../ui/screen-state.component';
 import { CHECK_FILTERS, checkView, formatDay, oneDecimal } from './checks';
 import { HAZARDS } from './staff-alert.form';
+import { WeatherOffBannerComponent } from './weather-off-banner.component';
 import { WeatherData } from './weather.data';
 
 const OUTCOMES: readonly CheckOutcome[] = ['crossed', 'clear', 'failed', 'skipped'];
@@ -50,6 +51,7 @@ type ListState =
   selector: 'app-weather-checks-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    WeatherOffBannerComponent,
     ReactiveFormsModule,
     MatButtonModule,
     MatFormFieldModule,
@@ -60,6 +62,7 @@ type ListState =
     ScreenStateComponent,
   ],
   template: `
+    <app-weather-off-banner />
     <app-filter-bar label="Filter checks" [active]="filtered()" (clear)="query.clearFilters()">
       <mat-form-field appearance="outline" subscriptSizing="dynamic">
         <mat-label>Place</mat-label>
