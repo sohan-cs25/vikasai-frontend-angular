@@ -116,12 +116,13 @@ server {
     # otherwise take.
     location ^~ /api/ {
         proxy_pass http://backend:8000;
-        proxy_set_header Host $host;
+        proxy_set_header Host $host;                      # must be in ALLOWED_HOSTS (section 5)
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto https;
     }
 
     # Files with content hashes in their names.
-    location ~* \.(js|css|woff2|svg|ico|png)$ {
+    location ~* \.(js|css|woff2?|svg|ico|png)$ {
         add_header Cache-Control "public, max-age=31536000, immutable";
         try_files $uri =404;
     }
@@ -150,22 +151,33 @@ matching header.
 
 ## 5. Backend configuration (not part of this app)
 
-For each environment, the backend operator sets:
+For each environment, the backend operator sets (names as in the backend's
+`docs/operations.md`):
 
-- **CORS allowed origins:** the app's exact origin, for example
+- **`CORS_ALLOWED_ORIGINS`:** the app's exact origin, for example
   `https://app.example.org` (scheme, host and port; no path, no trailing slash, no
-  wildcard), with credentials allowed. Not needed when `/api/` is proxied on the app's own
-  origin.
+  wildcard). Needed **also when `/api/` is proxied on the app's own origin**: the backend
+  accepts refresh and sign-out only from an origin in this list (it checks the `Origin`
+  header, which browsers send on these calls), and answers `403` otherwise. Without it a
+  reload or a new tab signs the user out, and Sign out fails.
+- **`ALLOWED_HOSTS`:** the host names the backend answers to (comma-separated; required in
+  production, any other `Host` gets `400`). With the proxy of section 4.3, which forwards
+  the original `Host`, this is the **app's** host, for example `app.example.org`. With
+  the API on its own origin, it is the API's host, for example `api.example.org`.
+- **`FORWARDED_ALLOW_IPS`:** the address the proxy connects from, so per-address limits
+  (such as sign-in attempts) see each user's address rather than the proxy's. The proxy
+  forwards `X-Forwarded-For` and `X-Forwarded-Proto`, and passes `Origin`, `Cookie` and
+  `Set-Cookie` unchanged (nginx does by default).
 - **The refresh cookie** (B-5): `httpOnly`, `Secure`, `SameSite=Strict`, path
   `/api/v1/auth`. For local development only (`npm run start:backend`), `Secure` is off.
 - **The test-send list** and the WhatsApp provider settings are backend settings; the app
   holds no credentials.
 
-| Environment | App origin to add to CORS |
-|---|---|
-| Local development with a local backend | `http://localhost:4200` |
-| Staging | the staging app origin |
-| Production | the production app origin |
+| Environment | `CORS_ALLOWED_ORIGINS` includes | `ALLOWED_HOSTS` |
+|---|---|---|
+| Local development with a local backend | `http://localhost:4200` (in the backend's development default) | not needed (any host outside production) |
+| Staging | the staging app origin | the host the proxy forwards (see above) |
+| Production | the production app origin | the host the proxy forwards (see above) |
 
 ## 6. After deploying: checks
 
@@ -183,7 +195,7 @@ For each environment, the backend operator sets:
 | Check | Result |
 |---|---|
 | Tokens (FD-4) | The access token is held in memory only (`core/access-token.ts`). The refresh token is the backend's `httpOnly` cookie; credentials are sent only with login, refresh and logout (`api/interceptors/auth-urls.ts`). Nothing token-related is written to browser storage. |
-| Browser storage | The app code never uses `localStorage`, `sessionStorage`, IndexedDB or `document.cookie`; the production bundles contain none of them. Unsaved input kept across a session end is in memory only. |
+| Browser storage | The app code never uses `localStorage`, `sessionStorage`, IndexedDB or `document.cookie`, and the production bundles contain none of the first three. The bundles contain one `document.cookie` read, in Angular's built-in XSRF support (on by default with `provideHttpClient`): on write requests to the app's own origin it looks for an `XSRF-TOKEN` cookie, which this backend never sets, so nothing is read or sent (the refresh cookie is `HttpOnly` and cannot be read). Unsaved input kept across a session end is in memory only. |
 | Console | The only console output is the error handler and the start-up failure message, both passed through the redactor (`core/privacy.ts`). The end-to-end journeys fail on console errors and on any phone number, token or message parameter in the console, URLs or storage (`e2e/support/privacy.ts`). |
 | Mocked API | Only in the development and e2e builds; not in `npm run build` (checked in the built files). |
 | CSP | `autoCsp` for scripts and a per-response nonce for styles. The production build was served with the headers in section 4 and loaded with no CSP violation in Chromium and Firefox, styles and fonts applied. |
