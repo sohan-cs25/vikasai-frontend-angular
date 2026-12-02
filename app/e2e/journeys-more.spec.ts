@@ -108,7 +108,7 @@ test('journey 3: the session ends while editing a rule; the same user gets it ba
   await page.clock.fastForward(60_000);
   await expect(page).toHaveURL(/\/sign-in/);
   await fillSignIn(page, OTHER_EMAIL, OTHER_PASSWORD);
-  await expect(page.getByRole('button', { name: 'Account menu' })).toContainText('Test User 02');
+  await expect(page.getByRole('button', { name: /account menu$/ })).toContainText('Test User 02');
   await expect(page.getByText('Test rule – unsaved')).toHaveCount(0);
   await expect(page.getByText('Your unsaved changes were restored.', { exact: false })).toHaveCount(
     0,
@@ -341,7 +341,7 @@ test('privacy: after sign-out no token, user data or form data remains in browse
   await page.getByRole('link', { name: 'New rule' }).click();
   await page.getByRole('textbox', { name: 'Name' }).fill('Test rule – private draft');
 
-  await page.getByRole('button', { name: 'Account menu' }).click();
+  await page.getByRole('button', { name: /account menu$/ }).click();
   await page.getByRole('menuitem', { name: 'Sign out' }).click();
   // The open form asks before leaving; signing out goes ahead.
   const leave = page.getByRole('dialog');

@@ -27,7 +27,7 @@ test('shell: navigation, unknown URL, account menu and sign-out', async ({ page 
   await page.getByRole('link', { name: 'Go to Campaigns' }).click();
   await expect(page).toHaveURL(/\/campaigns$/);
 
-  await page.getByRole('button', { name: 'Account menu' }).click();
+  await page.getByRole('button', { name: /account menu$/ }).click();
   await expect(page.getByRole('menuitem', { name: 'Change password' })).toBeVisible();
   await page.getByRole('menuitem', { name: 'Sign out' }).click();
   await expect(page).toHaveURL(/\/sign-in$/);

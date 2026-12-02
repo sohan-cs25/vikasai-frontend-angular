@@ -86,8 +86,13 @@ function headingOf(root: ActivatedRouteSnapshot): string {
       <div class="main">
         <header class="header">
           <h1>{{ heading() }}</h1>
-          <button mat-button [matMenuTriggerFor]="accountMenu" aria-label="Account menu">
-            {{ userName() }} ▾
+          <!-- The name includes the visible text (WCAG 2.5.3, label in name). -->
+          <button
+            mat-button
+            [matMenuTriggerFor]="accountMenu"
+            [attr.aria-label]="userName() + ', account menu'"
+          >
+            {{ userName() }} <span aria-hidden="true">▾</span>
           </button>
           <mat-menu #accountMenu="matMenu">
             <a mat-menu-item routerLink="/account/password">Change password</a>

@@ -150,6 +150,7 @@ export function finalBanner(campaign: CampaignResponse): string | null {
                 type="button"
                 [disabled]="busy() !== null || waiting() || launchDisabled(action)"
                 [attr.aria-describedby]="action === 'pause' ? 'pause-note' : null"
+                [attr.data-action]="action"
                 (click)="run(action)"
               >
                 {{ actionLabel(action) }}
@@ -521,6 +522,8 @@ export class CampaignPageComponent {
         );
       } else if (outcome && outcome !== true && 'stopped' in outcome) {
         await this.refreshStale();
+      } else {
+        this.#focusAction('retry');
       }
     } finally {
       this.busy.set(null);
@@ -554,6 +557,7 @@ export class CampaignPageComponent {
         this.show(result.started);
         this.#focusSummary();
       } else if (result && 'stale' in result) await this.refreshStale();
+      else this.#focusAction('start');
     } finally {
       this.busy.set(null);
     }
@@ -575,6 +579,7 @@ export class CampaignPageComponent {
         this.show(result.scheduled);
         this.#focusSummary();
       } else if (result && 'stale' in result) await this.refreshStale();
+      else this.#focusAction('schedule');
     } finally {
       this.busy.set(null);
     }
@@ -624,6 +629,21 @@ export class CampaignPageComponent {
   /** After the status changed, focus the status line (constitution §4.12). */
   #focusSummary(): void {
     afterNextRender(() => this.summaryEl()?.nativeElement.focus(), { injector: this.#injector });
+  }
+
+  /**
+   * After a dialog closed without a change, focus goes back to the button that opened it
+   * (constitution §4.12). The page disables its actions while a dialog is open, so the
+   * dialog itself cannot return focus there; this runs once the button is enabled again.
+   */
+  #focusAction(action: HeaderAction): void {
+    afterNextRender(
+      () =>
+        document
+          .querySelector<HTMLButtonElement>(`app-campaign-page button[data-action="${action}"]`)
+          ?.focus(),
+      { injector: this.#injector },
+    );
   }
 
   /** Fetches the campaign again without the loading state; a failure keeps the page. */

@@ -126,7 +126,7 @@ describe('App shell (FE-FND-8)', () => {
   it('FE-FND-3: the account menu shows the user, Change password and Sign out; Sign out signs out', async () => {
     await renderShell('/campaigns');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Account menu' }));
+    fireEvent.click(screen.getByRole('button', { name: /account menu$/ }));
     expect(
       (await screen.findByRole('menuitem', { name: 'Change password' })).getAttribute('href'),
     ).toBe('/account/password');
@@ -139,7 +139,7 @@ describe('App shell (FE-FND-8)', () => {
 
   it('shows the signed-in user’s name on the account menu', async () => {
     await renderShell('/campaigns');
-    expect(screen.getByRole('button', { name: 'Account menu' }).textContent).toContain(
+    expect(screen.getByRole('button', { name: /account menu$/ }).textContent).toContain(
       'Test User 01',
     );
   });
