@@ -313,6 +313,18 @@ describe('Progress, deliveries and controls (T-205)', () => {
       expect(await within(dialog).findByText(/There is nothing to retry\./)).toBeTruthy();
     });
 
+    // covers: constitution §4.12 (focus after dialogs), T-702 finding 2
+    it('closing the dialog without retrying puts focus back on Retry failed', async () => {
+      await open(completed());
+      fireEvent.click(action('Retry failed'));
+      const dialog = await screen.findByRole('dialog', { name: 'Retry failed messages?' });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Keep as it is' }));
+      await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      // The page re-enables its actions once the dialog has closed, then focuses the button.
+      await vi.waitFor(() => expect(document.activeElement).toBe(action('Retry failed')));
+      expect(requestsTo('POST', `${ITEM}/retry-failed`)).toHaveLength(0);
+    });
+
     it('a viewer has no Retry failed', async () => {
       await open(completed(), { permissions: VIEWER_CODES });
       expect(screen.queryByRole('group', { name: 'Campaign actions' })).toBeNull();

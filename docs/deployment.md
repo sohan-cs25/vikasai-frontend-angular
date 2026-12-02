@@ -111,8 +111,10 @@ server {
     server_name app.example.org;
     root /srv/vikasai-frontend/browser;
 
-    # The backend on the same origin (apiBaseUrl '').
-    location /api/ {
+    # The backend on the same origin (apiBaseUrl ''). `^~` keeps every /api/ path here,
+    # even one that ends like a static file (.png, .js, ...), which the regex below would
+    # otherwise take.
+    location ^~ /api/ {
         proxy_pass http://backend:8000;
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-Proto https;

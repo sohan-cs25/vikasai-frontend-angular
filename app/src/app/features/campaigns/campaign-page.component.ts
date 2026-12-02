@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   ElementRef,
   Injector,
   afterNextRender,
@@ -405,12 +406,18 @@ export class CampaignPageComponent {
   readonly waiting = this.#wait.active;
   private readonly summaryEl = viewChild<ElementRef<HTMLElement>>('summary');
   readonly #injector = inject(Injector);
+  /**
+   * Set when the page is destroyed. A dialog can settle after that (Material closes it on
+   * navigation), and `afterNextRender` then throws NG0205, so the focus helpers check it.
+   */
+  #destroyed = false;
   readonly stale = signal(false);
   readonly actionError = signal<ApiError | null>(null);
   /** What the last action did, for example how many messages Retry failed selected. */
   readonly actionNotice = signal<string | null>(null);
 
   constructor() {
+    inject(DestroyRef).onDestroy(() => (this.#destroyed = true));
     toObservable(computed(() => ({ id: this.#id(), reload: this.#reload() })))
       .pipe(
         switchMap(({ id }) =>
@@ -628,6 +635,7 @@ export class CampaignPageComponent {
 
   /** After the status changed, focus the status line (constitution §4.12). */
   #focusSummary(): void {
+    if (this.#destroyed) return;
     afterNextRender(() => this.summaryEl()?.nativeElement.focus(), { injector: this.#injector });
   }
 
@@ -637,6 +645,7 @@ export class CampaignPageComponent {
    * dialog itself cannot return focus there; this runs once the button is enabled again.
    */
   #focusAction(action: HeaderAction): void {
+    if (this.#destroyed) return;
     afterNextRender(
       () =>
         document
