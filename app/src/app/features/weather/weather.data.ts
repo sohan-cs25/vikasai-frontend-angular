@@ -4,6 +4,10 @@ import { Observable, map, shareReplay } from 'rxjs';
 import type { AlertDetailResponse } from '../../api/generated/models/alert-detail-response';
 import type { AlertListResponse } from '../../api/generated/models/alert-list-response';
 import type { AlertStatus } from '../../api/generated/models/alert-status';
+import type { CheckListResponse } from '../../api/generated/models/check-list-response';
+import type { CheckOutcome } from '../../api/generated/models/check-outcome';
+import type { EventListResponse } from '../../api/generated/models/event-list-response';
+import type { EventResponse } from '../../api/generated/models/event-response';
 import type { EventSource } from '../../api/generated/models/event-source';
 import type { Hazard } from '../../api/generated/models/hazard';
 import type { Level } from '../../api/generated/models/level';
@@ -97,6 +101,39 @@ export class WeatherData {
 
   triggerMayHaveGoneThrough(body: TriggerAlertRequest): boolean {
     return this.#idempotency.mayHaveGoneThrough(TRIGGER_ACTION, fingerprintOf(body));
+  }
+
+  /** FE-WTH-15: newest first, one page. */
+  events(params: {
+    open?: boolean | null;
+    hazard?: Hazard | null;
+    location_id?: string | null;
+    source?: EventSource | null;
+    page: number;
+    page_size: number;
+  }): Observable<EventListResponse> {
+    return this.#weather.listEventsApiV1WeatherEventsGet(params);
+  }
+
+  event(id: string): Observable<EventResponse> {
+    return this.#weather.getEventApiV1WeatherEventsEventIdGet({ event_id: id });
+  }
+
+  /** FE-WTH-16: no body; 409 when the event has already ended. */
+  closeEvent(id: string): Observable<EventResponse> {
+    return this.#weather.closeEventApiV1WeatherEventsEventIdClosePost({ event_id: id });
+  }
+
+  /** FE-WTH-17: newest first, one page. */
+  checks(params: {
+    run_id?: string | null;
+    location_id?: string | null;
+    hazard?: Hazard | null;
+    outcome?: CheckOutcome | null;
+    page: number;
+    page_size: number;
+  }): Observable<CheckListResponse> {
+    return this.#weather.listChecksApiV1WeatherChecksGet(params);
   }
 
   /** Hold minutes per hazard and level (FE-WTH-6 night hold). */

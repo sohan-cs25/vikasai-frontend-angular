@@ -6,7 +6,7 @@ import { apiPath } from './api';
 import { handlers } from './handlers';
 import { fakeMe, type PermissionCode } from '../fixtures/foundation';
 import { meHandler } from './handlers/foundation';
-import { fakeAlert, seedWeather } from './handlers/weather';
+import { fakeAlert, fakeEvent, fakeForecastCheck, seedWeather } from './handlers/weather';
 import { requests } from './requests';
 import { recordRequests } from './requests';
 
@@ -63,6 +63,11 @@ export interface MockApiHooks {
    * minutes from now (negative: already due); `enabled` is the weather switch.
    */
   holdWeatherAlerts(minutesFromNow: readonly number[], enabled?: boolean): void;
+  /**
+   * An open heatwave event in Rapar (Kutch), a held alert with it and one other place, and
+   * the contract's example forecast check (FE-WTH-15..17).
+   */
+  seedWeatherEvents(): void;
   /** Call before signing in: `/auth/me` returns only these codes (role variants). */
   usePermissions(codes: readonly PermissionCode[]): void;
 }
@@ -84,6 +89,17 @@ function exposeTestHooks(): void {
     },
     requestsUnder(prefix) {
       return requests().filter((r) => r.path.startsWith(prefix)).length;
+    },
+    seedWeatherEvents() {
+      seedWeather(
+        [
+          fakeAlert({
+            hold_until: new Date(Date.now() + 30 * 60_000).toISOString(),
+            created_at: new Date(Date.now() - 5 * 60_000).toISOString(),
+          }),
+        ],
+        { events: [fakeEvent()], checks: [fakeForecastCheck()] },
+      );
     },
     usePermissions(codes) {
       worker.use(meHandler(fakeMe(codes)));

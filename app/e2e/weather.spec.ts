@@ -205,3 +205,41 @@ test('staff alert: pick places, preview, send (a lost answer is retried with the
   expect(problems).toEqual([]);
   await expectNoSensitiveData();
 });
+
+// covers: FE-WTH-15, FE-WTH-16, FE-WTH-17, AC-FE-WTH-9, AC-FE-WTH-10
+test('events and checks: close an event that is in a held alert; open a check view', async ({
+  page,
+}) => {
+  const problems = collectConsoleProblems(page);
+  const expectNoSensitiveData = trackPrivacy(page);
+  await signIn(page);
+  await page.evaluate(() => window.__mockApi!.seedWeatherEvents());
+  const nav = page.getByRole('navigation', { name: 'Main' });
+
+  await nav.getByRole('link', { name: 'Events' }).click();
+  const events = page.getByRole('table', { name: 'Events' });
+  await expect(events).toContainText('Rapar (Kutch)');
+  await events.getByRole('link', { name: 'Heatwave' }).click();
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Heatwave · Rapar (Kutch)' }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Close event…' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText(/Heatwave Orange, sends .+ \(2 places → 1 place\)/);
+  await dialog.getByRole('button', { name: 'Close event' }).click();
+  await expect(page.getByText('✓ Event closed.')).toBeVisible();
+  await expect(page.getByText(/— Closed by you/)).toBeVisible();
+
+  await nav.getByRole('link', { name: 'Checks' }).click();
+  const checks = page.getByRole('table', { name: 'Checks' });
+  await checks.getByRole('button', { name: /View the check of/ }).click();
+  const panel = page.getByRole('complementary');
+  await expect(panel.getByRole('table', { name: 'Forecast by day' })).toContainText('12 May 2026');
+  await expect(panel.getByRole('table', { name: 'Levels' })).toContainText(
+    'max temperature ≥ 43.0 °C for 2 days — held',
+  );
+  await expect(panel).toBeFocused();
+
+  expect(problems).toEqual([]);
+  await expectNoSensitiveData();
+});

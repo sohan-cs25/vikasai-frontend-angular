@@ -52,19 +52,21 @@ export const weatherRoutes: Routes = [
     pathMatch: 'full',
     title: 'Weather events · VikasAI',
     data: { heading: 'Weather events' },
-    loadComponent: comingSoon,
+    loadComponent: () =>
+      import('./events-page.component').then((m) => m.WeatherEventsPageComponent),
   },
   {
     path: 'events/:eventId',
     title: 'Weather event · VikasAI',
     data: { heading: 'Weather event' },
-    loadComponent: comingSoon,
+    loadComponent: () => import('./event-page.component').then((m) => m.WeatherEventPageComponent),
   },
   {
     path: 'checks',
     title: 'Weather checks · VikasAI',
     data: { heading: 'Weather checks' },
-    loadComponent: comingSoon,
+    loadComponent: () =>
+      import('./checks-page.component').then((m) => m.WeatherChecksPageComponent),
   },
   { path: 'setup', pathMatch: 'full', redirectTo: 'setup/settings' },
   {

@@ -292,9 +292,9 @@ describe('Weather shell (FE-WTH-1..5, FE-WTH-24)', () => {
     });
 
     it('a screen not built yet says so', async () => {
-      await open('/weather/events');
+      await open('/weather/setup/levels');
       expect(
-        await screen.findByRole('heading', { level: 1, name: 'Weather events' }, WAIT),
+        await screen.findByRole('heading', { level: 1, name: 'Weather setup' }, WAIT),
       ).toBeTruthy();
       expect(screen.getByText('This part of Weather is not available yet.')).toBeTruthy();
     });

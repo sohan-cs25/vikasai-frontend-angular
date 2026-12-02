@@ -4,6 +4,10 @@ import type { AlertDetailResponse } from '../../../src/app/api/generated/models/
 import type { AlertListResponse } from '../../../src/app/api/generated/models/alert-list-response';
 import type { AlertResponse } from '../../../src/app/api/generated/models/alert-response';
 import type { CancelAlertRequest } from '../../../src/app/api/generated/models/cancel-alert-request';
+import type { CheckListResponse } from '../../../src/app/api/generated/models/check-list-response';
+import type { CheckResponse } from '../../../src/app/api/generated/models/check-response';
+import type { EventListResponse } from '../../../src/app/api/generated/models/event-list-response';
+import type { EventResponse } from '../../../src/app/api/generated/models/event-response';
 import type { Level } from '../../../src/app/api/generated/models/level';
 import type { LevelListResponse } from '../../../src/app/api/generated/models/level-list-response';
 import type { PreviewAlertResponse } from '../../../src/app/api/generated/models/preview-alert-response';
@@ -133,6 +137,65 @@ export function fakeLevels(): LevelListResponse {
   };
 }
 
+export const FAKE_EVENT_ID = '00000000-0000-4000-8000-00000000e701';
+
+export function fakeEvent(overrides: Partial<EventResponse> = {}): EventResponse {
+  return {
+    id: FAKE_EVENT_ID,
+    hazard: 'heatwave',
+    level: 'orange',
+    source: 'forecast',
+    location_id: '00000000-0000-4000-8000-00000000b102',
+    open: true,
+    started_at: '2026-12-01T04:30:00Z',
+    last_seen_at: '2026-12-01T10:30:00Z',
+    ends_at: '2026-12-04T04:30:00Z',
+    escalated_at: null,
+    ended_at: null,
+    end_reason: null,
+    closed_by: null,
+    ...overrides,
+  };
+}
+
+/** The contract's example forecast check (`schema_examples`, AC-FE-WTH-10). */
+export function fakeForecastCheck(overrides: Partial<CheckResponse> = {}): CheckResponse {
+  return {
+    id: '00000000-0000-4000-8000-00000000c801',
+    run_id: '00000000-0000-4000-8000-00000000c901',
+    location_id: '00000000-0000-4000-8000-00000000b102',
+    hazard: 'heatwave',
+    outcome: 'crossed',
+    level: 'orange',
+    error_code: null,
+    checked_at: '2026-05-11T03:00:00Z',
+    details: {
+      days: [
+        { day: '2026-05-11', max_temp_c: 45.8, min_temp_c: 31.1, points: 8, rain_mm: 0.0 },
+        { day: '2026-05-12', max_temp_c: 46.5, min_temp_c: 31.8, points: 8, rain_mm: 0.0 },
+      ],
+      levels: [
+        {
+          best_window: [
+            { day: '2026-05-11', value: 45.8 },
+            { day: '2026-05-12', value: 46.5 },
+          ],
+          comparison: 'gte',
+          held: true,
+          level: 'orange',
+          location_specific: false,
+          metric: 'max_temp_c',
+          value: 43.0,
+          window_days: 2,
+        },
+      ],
+    },
+    ...overrides,
+  };
+}
+
+let events: EventResponse[] = [];
+let checks: CheckResponse[] = [];
 let alerts: AlertResponse[] = [];
 /** Open alert levels per place and hazard (`${location}:${hazard}`) for the staff preview. */
 let open = new Map<string, Level>();
@@ -156,9 +219,13 @@ export function seedWeather(
     details?: Readonly<Record<string, Partial<AlertDetailResponse>>>;
     /** Places with an open alert: `${location_id}:${hazard}` → level. */
     open?: Readonly<Record<string, Level>>;
+    events?: readonly EventResponse[];
+    checks?: readonly CheckResponse[];
   } = {},
 ): void {
   alerts = list.map((a) => ({ ...a }));
+  events = (options.events ?? []).map((e) => ({ ...e }));
+  checks = (options.checks ?? []).map((c) => ({ ...c }));
   extras = new Map(Object.entries(options.details ?? {}));
   open = new Map(Object.entries(options.open ?? {}));
   replays = new Map();
@@ -394,6 +461,73 @@ export const weatherHandlers = [
       return HttpResponse.json<TriggerAlertResponse>(created, { status: 201 });
     },
   ),
+  // FE-WTH-15: newest first; `open` true by default in the screen, absent = all.
+  http.get<PathParams, never, EventListResponse>(apiPath('/weather/events'), ({ request }) => {
+    const q = new URL(request.url).searchParams;
+    const open = q.get('open');
+    const list = [...events]
+      .filter(
+        (e) =>
+          (open === null || String(e.open) === open) &&
+          (!q.get('hazard') || e.hazard === q.get('hazard')) &&
+          (!q.get('location_id') || e.location_id === q.get('location_id')) &&
+          (!q.get('source') || e.source === q.get('source')),
+      )
+      .sort((a, b) => b.started_at.localeCompare(a.started_at));
+    const page = Number(q.get('page') ?? 1) || 1;
+    const size = Number(q.get('page_size') ?? 50) || 50;
+    return HttpResponse.json<EventListResponse>({
+      count: list.length,
+      page,
+      page_size: size,
+      results: list.slice((page - 1) * size, page * size),
+    });
+  }),
+  http.get<{ id: string }, never, EventResponse | ErrorEnvelope>(
+    apiPath('/weather/events/:id'),
+    ({ params }) => {
+      const e = events.find((x) => x.id === params.id);
+      return e
+        ? HttpResponse.json<EventResponse>(e)
+        : errorResponse(404, 'not_found', 'Event not found');
+    },
+  ),
+  // FE-WTH-16: closes an open event and removes its place from unsent alerts.
+  http.post<{ id: string }, never, EventResponse | ErrorEnvelope>(
+    apiPath('/weather/events/:id/close'),
+    ({ params }) => {
+      const e = events.find((x) => x.id === params.id);
+      if (!e) return errorResponse(404, 'not_found', 'Event not found');
+      if (!e.open) return errorResponse(409, 'invalid_state_transition', 'The event has ended.');
+      const closed: EventResponse = {
+        ...e,
+        open: false,
+        ended_at: NOW(),
+        end_reason: 'closed',
+        closed_by: '00000000-0000-4000-8000-000000000001',
+      };
+      events = events.map((x) => (x.id === e.id ? closed : x));
+      return HttpResponse.json<EventResponse>(closed);
+    },
+  ),
+  http.get<PathParams, never, CheckListResponse>(apiPath('/weather/checks'), ({ request }) => {
+    const q = new URL(request.url).searchParams;
+    const list = [...checks]
+      .filter(
+        (c) =>
+          (!q.get('run_id') || c.run_id === q.get('run_id')) &&
+          (!q.get('location_id') || c.location_id === q.get('location_id')) &&
+          (!q.get('hazard') || c.hazard === q.get('hazard')) &&
+          (!q.get('outcome') || c.outcome === q.get('outcome')),
+      )
+      .sort((a, b) => b.checked_at.localeCompare(a.checked_at));
+    return HttpResponse.json<CheckListResponse>({
+      count: list.length,
+      page: 1,
+      page_size: Number(q.get('page_size') ?? 50) || 50,
+      results: list,
+    });
+  }),
   http.get<PathParams, never, LevelListResponse>(apiPath('/weather/levels'), () =>
     HttpResponse.json<LevelListResponse>(fakeLevels()),
   ),
