@@ -288,3 +288,54 @@ test('the panel on the notification screens shows their guides', async ({ page }
   ).toBeVisible();
   expect(problems).toEqual([]);
 });
+
+// covers: FE-HLP-7, FE-HLP-5 (T-906: the panel on each contact and audience screen lists its guides)
+test('the panel on the contact and audience screens shows their guides', async ({ page }) => {
+  const problems = collectConsoleProblems(page);
+  await signIn(page);
+  const region = panel(page);
+  const titles = () => region.getByRole('button', { name: /^How/ });
+  const nav = page.getByRole('navigation', { name: 'Main' });
+
+  await nav.getByRole('link', { name: 'Contacts' }).first().click();
+  await helpButton(page).click();
+  await expect(titles()).toHaveText([
+    'How to add a contact',
+    'How to export contacts',
+    'How to add contacts to a static audience',
+  ]);
+  await page.getByRole('link', { name: 'New contact' }).click();
+  await expect(
+    region.getByRole('heading', { level: 2, name: 'How to add a contact' }),
+  ).toBeVisible();
+
+  await nav.getByRole('link', { name: 'Contacts' }).first().click();
+  await page.getByRole('table').getByRole('link').first().click();
+  await expect(page).toHaveURL(/\/contacts\/[0-9a-f-]+$/);
+  await expect(titles()).toHaveText([
+    "How to change a member's consent",
+    'How to archive a contact',
+    'How to erase a contact',
+  ]);
+
+  await nav.getByRole('link', { name: 'Imports' }).click();
+  await expect(
+    region.getByRole('heading', { level: 2, name: 'How to import contacts from a CSV file' }),
+  ).toBeVisible();
+  await nav.getByRole('link', { name: 'Tags' }).click();
+  await expect(
+    region.getByRole('heading', { level: 2, name: 'How to create and use tags' }),
+  ).toBeVisible();
+
+  await nav.getByRole('link', { name: 'Audiences' }).click();
+  await expect(
+    region.getByRole('heading', { level: 2, name: 'How to create an audience' }),
+  ).toBeVisible();
+  await page.getByRole('link', { name: 'Test audience 01' }).click();
+  await expect(page).toHaveURL(/\/audiences\/[0-9a-f-]+$/);
+  await expect(titles()).toHaveText([
+    'How to create an audience',
+    'How to add contacts to a static audience',
+  ]);
+  expect(problems).toEqual([]);
+});
