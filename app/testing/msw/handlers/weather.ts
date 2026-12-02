@@ -268,6 +268,52 @@ let alerts: AlertResponse[] = [];
 let open = new Map<string, Level>();
 /** Answers by Idempotency-Key: a repeated key replays the first answer with 200 (api-usage §4). */
 let replays = new Map<string, TriggerAlertResponse>();
+/** Journey 9: the next staff alert is sent, but its answer is lost (no response). */
+let loseNextTriggerAnswer = false;
+
+export function loseNextTriggerResponse(): void {
+  loseNextTriggerAnswer = true;
+}
+
+/**
+ * Journey 8: the alert has been sent: `dispatched`, with one campaign created and one
+ * advisory that matched no members.
+ */
+export function markAlertDispatched(id: string, campaignId: string): void {
+  const a = alerts.find((x) => x.id === id);
+  if (!a) return;
+  const now = new Date().toISOString();
+  alerts = alerts.map((x) =>
+    x.id === id
+      ? { ...x, status: 'dispatched', dispatched_at: now, released_at: x.released_at ?? now }
+      : x,
+  );
+  extras.set(id, {
+    ...extras.get(id),
+    dispatches: [
+      {
+        advisory_id: '00000000-0000-4000-8000-00000000ad01',
+        advisory_name: 'Outdoor workers – heat health advice',
+        part: 1,
+        outcome: 'created',
+        reason: null,
+        recipient_count: 1840,
+        campaign_id: campaignId,
+        created_at: now,
+      },
+      {
+        advisory_id: '00000000-0000-4000-8000-00000000ad02',
+        advisory_name: 'General heat advice',
+        part: 1,
+        outcome: 'no_recipients',
+        reason: null,
+        recipient_count: 0,
+        campaign_id: null,
+        created_at: now,
+      },
+    ],
+  });
+}
 /** Detail parts per alert id (dispatches, removed places) for the alert page. */
 let extras = new Map<string, Partial<AlertDetailResponse>>();
 let settings = fakeSettings();
@@ -309,6 +355,7 @@ export function seedWeather(
   extras = new Map(Object.entries(options.details ?? {}));
   open = new Map(Object.entries(options.open ?? {}));
   replays = new Map();
+  loseNextTriggerAnswer = false;
   settings = fakeSettings({ enabled: options.enabled ?? true });
   places = (options.locations ?? fakeLocations()).map((l) => ({ ...l }));
   levels = (options.levels ?? fakeLevels().results).map((l) => ({ ...l }));
@@ -567,6 +614,10 @@ export const weatherHandlers = [
       placesOf.set(alert.id, locations.filter((l) => l.change !== 'unchanged').length);
       const created: TriggerAlertResponse = { alert: detail(alert), reason: null, locations };
       replays.set(key, created);
+      if (loseNextTriggerAnswer) {
+        loseNextTriggerAnswer = false;
+        return HttpResponse.error();
+      }
       return HttpResponse.json<TriggerAlertResponse>(created, { status: 201 });
     },
   ),

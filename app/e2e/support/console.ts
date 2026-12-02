@@ -19,11 +19,16 @@ import type { Page } from '@playwright/test';
  *
  * A journey that makes a request fail on purpose (journey 4: no response) names its path
  * in `expectedNetworkFailures`; the browser's own log of that failure is then ignored,
- * for that path only.
+ * for that path only. Likewise a journey that ends the session on purpose (journey 3)
+ * names, in `expectedUnauthorized`, the path prefixes whose 401 it expects; only
+ * Chromium's "status of 401" log for those paths is ignored.
  */
 export function collectConsoleProblems(
   page: Page,
-  { expectedNetworkFailures = [] }: { expectedNetworkFailures?: readonly string[] } = {},
+  {
+    expectedNetworkFailures = [],
+    expectedUnauthorized = [],
+  }: { expectedNetworkFailures?: readonly string[]; expectedUnauthorized?: readonly string[] } = {},
 ): string[] {
   const problems: string[] = [];
   const isExpectedFailure = (text: string, source: string): boolean =>
@@ -62,6 +67,15 @@ export function collectConsoleProblems(
       source !== '' &&
       new URL(source).pathname === '/api/v1/auth/refresh';
     if (expectedNoSession) return;
+    const expected401 =
+      message
+        .text()
+        .startsWith('Failed to load resource: the server responded with a status of 401') &&
+      source !== '' &&
+      expectedUnauthorized.some((prefix) =>
+        new URL(source).pathname.startsWith(`/api/v1${prefix}`),
+      );
+    if (expected401) return;
     problems.push(`${message.type()}: ${message.text()}`);
     // Firefox prints logged objects as "JSHandle@object": add their text for the report.
     void Promise.all(

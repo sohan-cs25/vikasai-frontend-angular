@@ -1,0 +1,372 @@
+import { expect, test, type Page } from '@playwright/test';
+
+import { collectConsoleProblems } from './support/console';
+import { MSW_COOKIE_STORE_KEY } from './support/mock-session';
+import { trackPrivacy } from './support/privacy';
+
+// Journeys 3, 5, 6, 8, 9, 11 of specs/test-strategy.md §4 and the privacy tests of §5
+// (T-701). Journeys 1, 2 and 4 are in journeys.spec.ts; 7 is contacts.spec.ts ("import"),
+// 10 is weather.spec.ts ("events and checks"). Fake values from testing/fixtures.
+const EMAIL = 'test.user01@example.test';
+const PASSWORD = 'fake-password-01';
+const OTHER_EMAIL = 'test.user02@example.test';
+const OTHER_PASSWORD = 'fake-password-02';
+
+/** The backend's operator role, as permission codes (api-usage §7). */
+const OPERATOR = [
+  'business_settings.read',
+  'whatsapp_accounts.read',
+  'templates.read',
+  'templates.sync',
+  'templates.manage',
+  'contacts.read',
+  'contacts.write',
+  'audiences.read',
+  'audiences.manage',
+  'campaigns.read',
+  'campaigns.write',
+  'campaigns.launch',
+  'campaigns.control',
+  'notifications.read',
+  'notifications.manage',
+  'weather.read',
+  'weather.trigger',
+] as const;
+/** The backend's viewer role. */
+const VIEWER = [
+  'business_settings.read',
+  'whatsapp_accounts.read',
+  'templates.read',
+  'contacts.read',
+  'audiences.read',
+  'campaigns.read',
+  'notifications.read',
+  'weather.read',
+] as const;
+
+async function signIn(
+  page: Page,
+  {
+    email = EMAIL,
+    password = PASSWORD,
+    permissions,
+  }: { email?: string; password?: string; permissions?: readonly string[] } = {},
+): Promise<void> {
+  await page.goto('/sign-in');
+  if (permissions) {
+    await page.waitForFunction(() => window.__mockApi !== undefined);
+    await page.evaluate((codes) => window.__mockApi!.usePermissions(codes as never), permissions);
+  }
+  await fillSignIn(page, email, password);
+  await expect(page).toHaveURL(/\/campaigns$/);
+}
+
+async function fillSignIn(page: Page, email: string, password: string): Promise<void> {
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Password').fill(password);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+}
+
+function nav(page: Page) {
+  return page.getByRole('navigation', { name: 'Main' });
+}
+
+// covers: journey 3; AC-FE-NTF-8, AC-FE-FND-12, FE-FND-4
+test('journey 3: the session ends while editing a rule; the same user gets it back, another user does not', async ({
+  page,
+}) => {
+  // The ended session answers the weather refresh with 401 on purpose.
+  const problems = collectConsoleProblems(page, { expectedUnauthorized: ['/weather/'] });
+  const expectNoSensitiveData = trackPrivacy(page);
+  const created: string[] = [];
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && r.url().endsWith('/api/v1/notification-rules'))
+      created.push(r.url());
+  });
+  await page.clock.install();
+  await signIn(page);
+  await nav(page).getByRole('link', { name: 'Notifications' }).click();
+  await page.getByRole('link', { name: 'New rule' }).click();
+  await page.getByRole('textbox', { name: 'Name' }).fill('Test rule – unsaved');
+
+  // The session ends; the next background request (the weather refresh) finds out.
+  await page.evaluate(() => window.__mockApi!.endSession());
+  await page.clock.fastForward(60_000);
+  await expect(page).toHaveURL(/\/sign-in/);
+  await expect(page.getByText('Your session has ended. Please sign in again.')).toBeVisible();
+
+  await fillSignIn(page, EMAIL, PASSWORD);
+  await expect(page).toHaveURL(/\/notifications\/rules\/new$/);
+  await expect(page.getByRole('textbox', { name: 'Name' })).toHaveValue('Test rule – unsaved');
+  await expect(
+    page.getByText('Your unsaved changes were restored. Review them and save.'),
+  ).toBeVisible();
+  expect(created).toEqual([]);
+
+  // The session ends again; now another staff member signs in on the same tab.
+  await page.evaluate(() => window.__mockApi!.endSession());
+  await page.clock.fastForward(60_000);
+  await expect(page).toHaveURL(/\/sign-in/);
+  await fillSignIn(page, OTHER_EMAIL, OTHER_PASSWORD);
+  await expect(page.getByRole('button', { name: 'Account menu' })).toContainText('Test User 02');
+  await expect(page.getByText('Test rule – unsaved')).toHaveCount(0);
+  await expect(page.getByText('Your unsaved changes were restored.', { exact: false })).toHaveCount(
+    0,
+  );
+  if (page.url().endsWith('/notifications/rules/new')) {
+    await expect(page.getByRole('textbox', { name: 'Name' })).toHaveValue('');
+  }
+  expect(created).toEqual([]);
+
+  expect(problems).toEqual([]);
+  await expectNoSensitiveData();
+});
+
+// covers: journey 5; AC-FE-ADM-4, AC-FE-CON-1 (no Export, no Erase without contacts.export)
+test('journey 5: an operator has no Admin area, no Export and no Erase; /admin/users is Forbidden', async ({
+  page,
+}) => {
+  const problems = collectConsoleProblems(page);
+  const expectNoSensitiveData = trackPrivacy(page);
+  await signIn(page, { permissions: OPERATOR });
+  await expect(nav(page).getByRole('link', { name: 'Campaigns' })).toBeVisible();
+  await expect(nav(page).getByText('Admin')).toHaveCount(0);
+  await expect(nav(page).getByRole('link', { name: 'Users' })).toHaveCount(0);
+
+  await nav(page).getByRole('link', { name: 'Contacts' }).first().click();
+  const table = page.getByRole('table', { name: 'Contacts' });
+  await expect(table).toBeVisible();
+  await expect(page.getByRole('button', { name: /Export/ })).toHaveCount(0);
+  await table.getByRole('link').first().click();
+  await expect(page.getByRole('button', { name: /Archive/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Erase/ })).toHaveCount(0);
+
+  // Typing the address reloads the app; let its fonts finish first (Firefox reports a
+  // download the reload cuts short).
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await page.goto('/admin/users');
+  await expect(page.getByRole('heading', { name: 'No access' })).toBeVisible();
+  await expect(page).toHaveURL(/\/admin\/users$/);
+
+  expect(problems).toEqual([]);
+  await expectNoSensitiveData();
+});
+
+// covers: journey 6; FE-NTF-3, FE-NTF-10, FE-NTF-11, AC-FE-NTF-4
+test('journey 6: create a schedule rule, preview it for a contact, test-send with confirmation', async ({
+  page,
+}) => {
+  const problems = collectConsoleProblems(page);
+  const expectNoSensitiveData = trackPrivacy(page);
+  await signIn(page);
+  await nav(page).getByRole('link', { name: 'Notifications' }).click();
+  await page.getByRole('link', { name: 'New rule' }).click();
+  await page.getByRole('textbox', { name: 'Name' }).fill('Test rule – journey 6');
+  await page.getByRole('combobox', { name: 'WhatsApp account' }).click();
+  await page.getByRole('option', { name: 'Test account 01' }).click();
+  await page.getByRole('combobox', { name: 'Template' }).click();
+  await page.getByRole('option', { name: 'test_template_01 · gu · Marketing' }).click();
+  await page.getByRole('checkbox', { name: 'Mon' }).check();
+  await page.getByLabel('Time', { exact: true }).fill('09:00');
+  await page.getByRole('combobox', { name: 'Send to' }).click();
+  await page.getByRole('option', { name: 'Test audience 01' }).click();
+  const header = page.getByRole('group', { name: 'Header image link' });
+  await header.getByRole('radio', { name: 'Same link for everyone' }).check();
+  await header.getByRole('textbox', { name: 'Link' }).fill('https://media.example.test/heat.jpg');
+  const body = page.getByRole('group', { name: '{{1}} in the body' });
+  await body.getByRole('radio', { name: 'From contact field' }).check();
+  await page.getByRole('button', { name: 'Create rule' }).click();
+  await expect(page).toHaveURL(/\/notifications\/rules\/[0-9a-f-]+$/);
+
+  // Preview for a contact found by search.
+  const preview = page.getByRole('region', { name: 'Preview' });
+  const search = preview.getByRole('combobox', { name: 'Preview for contact' });
+  await search.fill('Member 02');
+  await page.getByRole('option', { name: /Test Member 02/ }).click();
+  await preview.getByRole('button', { name: 'Run preview' }).click();
+  await expect(preview.getByRole('figure', { name: 'Rule preview' })).toBeVisible();
+
+  // Test send: refused until the confirmation is ticked; sent with an idempotency key.
+  await page.getByRole('button', { name: 'Test send…' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Test send' });
+  await dialog.getByRole('textbox', { name: 'Send to' }).fill('+15550100041');
+  const send = dialog.getByRole('button', { name: 'Send test' });
+  await expect(send).toBeDisabled();
+  await dialog.getByRole('checkbox', { name: 'I want to send a real test message' }).check();
+  const sent = page.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith('/test-send'));
+  await send.click();
+  const request = await sent;
+  expect(request.headers()['idempotency-key']).toBeTruthy();
+  expect((request.postDataJSON() as { confirm: boolean }).confirm).toBe(true);
+  await expect(dialog.getByText(/Test message started/)).toBeVisible();
+  await dialog.getByRole('button', { name: 'Close' }).click();
+
+  expect(problems).toEqual([]);
+  await expectNoSensitiveData();
+});
+
+// covers: journey 8; AC-FE-WTH-2, AC-FE-WTH-14
+test('journey 8: a held alert in the badge and banner; Review, approve, Sending, then its campaigns', async ({
+  page,
+}) => {
+  const problems = collectConsoleProblems(page);
+  const expectNoSensitiveData = trackPrivacy(page);
+  await page.clock.install();
+  await signIn(page, { permissions: OPERATOR });
+  await page.evaluate(() => window.__mockApi!.holdWeatherAlerts([25]));
+  await page.clock.fastForward(60_000);
+  const weather = nav(page).getByRole('link', { name: /^Weather/ });
+  await expect(weather).toHaveAccessibleName(/1 alert waiting to send/);
+  const banner = page.locator('app-notice-area');
+  await expect(banner).toContainText(/Heatwave alert \(Orange, 2 places\) sends automatically at/);
+
+  await banner.getByRole('link', { name: 'Review' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Heatwave · Orange' })).toBeVisible();
+  await page.getByRole('button', { name: 'Approve – send now' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Send now' }).click();
+  await expect(page.getByText('✓ Approved: the alert is being sent now.')).toBeVisible();
+  await expect(page.getByText('Sending', { exact: true })).toBeVisible();
+
+  // The backend sends it; the page refreshes every 5 seconds until it is sent.
+  const alertId = page.url().split('/').pop()!;
+  await page.evaluate(
+    (id) => window.__mockApi!.dispatchAlert(id, '00000000-0000-4000-8000-0000000000c3'),
+    alertId,
+  );
+  await page.clock.fastForward(5_000);
+  await expect(page.getByText('Sent', { exact: true })).toBeVisible();
+  const sent = page.getByRole('table', { name: 'What was sent' });
+  await expect(sent.getByRole('link', { name: 'Open campaign' })).toHaveAttribute(
+    'href',
+    '/campaigns/00000000-0000-4000-8000-0000000000c3',
+  );
+  await expect(sent).toContainText('No members matched');
+
+  expect(problems).toEqual([]);
+  await expectNoSensitiveData();
+});
+
+// covers: journey 9; AC-FE-WTH-5 (the first send went through but its answer was lost)
+test('journey 9: a staff alert whose answer is lost; Try again replays 200 and opens the alert', async ({
+  page,
+}) => {
+  const problems = collectConsoleProblems(page, {
+    expectedNetworkFailures: ['/weather/alerts/trigger'],
+  });
+  const expectNoSensitiveData = trackPrivacy(page);
+  await signIn(page);
+  // Through the app's links: a reload here could abort a font download (Firefox).
+  await nav(page).getByRole('link', { name: 'Alerts' }).click();
+  await page.getByRole('link', { name: 'New staff alert' }).click();
+  await page.getByRole('checkbox', { name: 'Rapar (Kutch)' }).check();
+  await page.getByRole('button', { name: 'Preview' }).click();
+  const preview = page.getByRole('region', { name: 'Preview' });
+  await expect(preview).toContainText('Rapar (Kutch) — New alert');
+
+  await page.evaluate(() => window.__mockApi!.loseNextStaffAlertAnswer());
+  const answers: { key: string; status: number }[] = [];
+  page.on('response', (r) => {
+    if (r.url().endsWith('/weather/alerts/trigger')) {
+      answers.push({ key: r.request().headers()['idempotency-key'] ?? '', status: r.status() });
+    }
+  });
+  await preview.getByRole('button', { name: 'Send now' }).click();
+  const confirm = page.getByRole('dialog');
+  await confirm.getByRole('button', { name: 'Send now' }).click();
+  await confirm.getByRole('button', { name: 'Try again' }).click();
+  await expect(page).toHaveURL(/\/weather\/alerts\/00000000-0000-4000-8000-00000000a8\d\d$/);
+  await expect(page.getByText('✓ Alert sent for sending.')).toBeVisible();
+  // The answer that arrived is the replay (200) of the first send, under the same key.
+  expect(answers.at(-1)!.status).toBe(200);
+  const keys = new Set(answers.map((a) => a.key));
+  expect(keys.size).toBe(1);
+
+  expect(problems).toEqual([]);
+  await expectNoSensitiveData();
+});
+
+// covers: journey 11; AC-FE-WTH-1 (viewer part; no-weather part: weather.spec.ts)
+test('journey 11: a viewer sees the weather pages read-only', async ({ page }) => {
+  const problems = collectConsoleProblems(page);
+  const expectNoSensitiveData = trackPrivacy(page);
+  await page.clock.install();
+  await signIn(page, { permissions: VIEWER });
+  await page.evaluate(() => {
+    window.__mockApi!.seedWeatherEvents();
+  });
+  await page.clock.fastForward(60_000);
+  await expect(nav(page).getByRole('link', { name: /^Weather/ })).toHaveAccessibleName(
+    /1 alert waiting to send/,
+  );
+  await expect(page.locator('app-notice-area')).not.toContainText('alert (');
+
+  await nav(page).getByRole('link', { name: 'Alerts' }).click();
+  await expect(page.getByRole('table', { name: 'Alerts waiting to send' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Approve|^Cancel/ })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'New staff alert' })).toHaveCount(0);
+
+  await nav(page).getByRole('link', { name: 'Events' }).click();
+  await page.getByRole('table', { name: 'Events' }).getByRole('link', { name: 'Heatwave' }).click();
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Heatwave · Rapar (Kutch)' }),
+  ).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Close event…' })).toHaveCount(0);
+
+  await nav(page).getByRole('link', { name: 'Setup' }).click();
+  await expect(page.getByText('Only administrators can change weather setup.')).toBeVisible();
+  await expect(page.getByRole('button', { name: /Save|Switch/ })).toHaveCount(0);
+  for (const tab of ['Levels', 'Places', 'Thresholds', 'Advisories', 'Occupations']) {
+    await page.getByRole('tab', { name: tab }).click();
+    await expect(page.getByText('Only administrators can change weather setup.')).toBeVisible();
+    await expect(page.getByRole('button', { name: /^(Add|Save|Edit|Delete|\+ Add)/ })).toHaveCount(
+      0,
+    );
+  }
+
+  expect(problems).toEqual([]);
+  await expectNoSensitiveData();
+});
+
+// covers: test-strategy.md §5, FE-FND-19, AC-FE-FND-10
+test('privacy: after sign-out no token, user data or form data remains in browser storage', async ({
+  page,
+}) => {
+  const problems = collectConsoleProblems(page);
+  const expectNoSensitiveData = trackPrivacy(page);
+  await signIn(page);
+  // Visit screens that hold phone numbers, a typed form and a secret.
+  await nav(page).getByRole('link', { name: 'Contacts' }).first().click();
+  await expect(page.getByRole('table', { name: 'Contacts' })).toContainText('+1••••••');
+  await nav(page).getByRole('link', { name: 'Notifications' }).click();
+  await page.getByRole('link', { name: 'New rule' }).click();
+  await page.getByRole('textbox', { name: 'Name' }).fill('Test rule – private draft');
+
+  await page.getByRole('button', { name: 'Account menu' }).click();
+  await page.getByRole('menuitem', { name: 'Sign out' }).click();
+  // The open form asks before leaving; signing out goes ahead.
+  const leave = page.getByRole('dialog');
+  if (await leave.isVisible().catch(() => false)) {
+    await leave.getByRole('button', { name: /Leave|Sign out|Discard/ }).click();
+  }
+  await expect(page).toHaveURL(/\/sign-in/);
+
+  const storage = await page.evaluate((mswKey) => {
+    const local = { ...localStorage };
+    delete local[mswKey]; // the mock API's own cookie copy (test infrastructure)
+    return {
+      local: JSON.stringify(local),
+      session: JSON.stringify({ ...sessionStorage }),
+      cookies: document.cookie,
+    };
+  }, MSW_COOKIE_STORE_KEY);
+  for (const text of Object.values(storage)) {
+    expect(text).not.toContain(EMAIL);
+    expect(text).not.toContain('Test User 01');
+    expect(text).not.toContain('Test rule – private draft');
+    expect(text).not.toMatch(/access_token|Bearer|fake-access-token/);
+  }
+  expect(storage.cookies).not.toContain('msw_mock_session=1');
+
+  expect(problems).toEqual([]);
+  await expectNoSensitiveData();
+});

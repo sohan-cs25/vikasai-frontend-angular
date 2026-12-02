@@ -9,6 +9,8 @@ import type { UserMeResponse } from '../../../src/app/api/generated/models/user-
 import {
   FAKE_ACCESS_TOKEN,
   FAKE_EMAIL,
+  FAKE_OTHER_EMAIL,
+  FAKE_OTHER_PASSWORD,
   FAKE_PASSWORD,
   fakeMe,
   fakeUser,
@@ -41,16 +43,34 @@ export function refreshSucceeds(token = FAKE_ACCESS_TOKEN) {
   );
 }
 
+/** The two fake staff members who can sign in; `/auth/me` answers for the last one. */
+const SIGN_INS = [
+  { email: FAKE_EMAIL, password: FAKE_PASSWORD, user: () => fakeUser() },
+  {
+    email: FAKE_OTHER_EMAIL,
+    password: FAKE_OTHER_PASSWORD,
+    user: () =>
+      fakeUser({
+        id: '00000000-0000-4000-8000-000000000002',
+        email: FAKE_OTHER_EMAIL,
+        full_name: 'Test User 02',
+      }),
+  },
+];
+let signedIn = fakeUser();
+
 export const foundationHandlers = [
   http.post<PathParams, LoginRequest, LoginResponse | ErrorEnvelope>(
     apiPath('/auth/login'),
     async ({ request }) => {
       const body = await request.json();
-      if (body.email !== FAKE_EMAIL || body.password !== FAKE_PASSWORD) {
+      const match = SIGN_INS.find((s) => s.email === body.email && s.password === body.password);
+      if (!match) {
         return errorResponse(401, 'unauthenticated', 'Invalid credentials.');
       }
+      signedIn = match.user();
       return HttpResponse.json<LoginResponse>(
-        { access_token: FAKE_ACCESS_TOKEN, token_type: 'bearer', user: fakeUser() },
+        { access_token: FAKE_ACCESS_TOKEN, token_type: 'bearer', user: signedIn },
         { headers: { 'Set-Cookie': SET_SESSION } },
       );
     },
@@ -75,5 +95,8 @@ export const foundationHandlers = [
     apiPath('/auth/password'),
     () => new HttpResponse(null, { status: 204, headers: { 'Set-Cookie': CLEAR_SESSION } }),
   ),
-  meHandler(),
+  // The signed-in user (the first one until someone else signs in).
+  http.get(apiPath('/auth/me'), () =>
+    HttpResponse.json<UserMeResponse>(fakeMe(undefined, signedIn)),
+  ),
 ];

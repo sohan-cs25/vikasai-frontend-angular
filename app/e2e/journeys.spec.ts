@@ -3,7 +3,8 @@ import { expect, test, type Page } from '@playwright/test';
 import { collectConsoleProblems } from './support/console';
 import { trackPrivacy } from './support/privacy';
 
-// Journeys 1, 2 and 4 of specs/test-strategy.md §4 (FM2 exit gate). Fake values from
+// Journeys 1, 2 and 4 of specs/test-strategy.md §4 (FM2 exit gate; the others are in
+// journeys-more.spec.ts). Fake values from
 // testing/fixtures (the mocked API).
 const EMAIL = 'test.user01@example.test';
 const PASSWORD = 'fake-password-01';
@@ -99,6 +100,7 @@ test.describe('from a browser outside India', () => {
   // covers: journey 2; AC-FE-CMP-4
   test('journey 2: a schedule in the default zone is sent in Asia/Kolkata', async ({ page }) => {
     const problems = collectConsoleProblems(page);
+    const expectNoSensitiveData = trackPrivacy(page);
     await signIn(page);
     expect(await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone)).toBe(
       'Europe/London',
@@ -127,6 +129,7 @@ test.describe('from a browser outside India', () => {
     expect(body.scheduled_at).toMatch(/^\d{4}-\d{2}-\d{2}T09:00:00\+05:30$/);
     await expect(page.locator('app-campaign-page app-status-badge')).toHaveText('Scheduled');
     expect(problems).toEqual([]);
+    await expectNoSensitiveData();
   });
 });
 
@@ -137,6 +140,7 @@ test('journey 4: a network failure on Start, then "Try again" sends the same key
   const problems = collectConsoleProblems(page, {
     expectedNetworkFailures: [`/campaigns/${DEFAULT_DRAFT_ID}/start`],
   });
+  const expectNoSensitiveData = trackPrivacy(page);
   const keys: string[] = [];
   page.on('request', (request) => {
     if (
@@ -174,4 +178,5 @@ test('journey 4: a network failure on Start, then "Try again" sends the same key
   expect(keys[0]).not.toBe('');
   expect(keys[1]).toBe(keys[0]);
   expect(problems).toEqual([]);
+  await expectNoSensitiveData();
 });

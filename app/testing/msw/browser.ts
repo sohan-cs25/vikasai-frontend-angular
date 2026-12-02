@@ -6,7 +6,15 @@ import { apiPath } from './api';
 import { handlers } from './handlers';
 import { fakeMe, type PermissionCode } from '../fixtures/foundation';
 import { meHandler } from './handlers/foundation';
-import { fakeAlert, fakeEvent, fakeForecastCheck, seedWeather } from './handlers/weather';
+import {
+  fakeAlert,
+  fakeEvent,
+  fakeForecastCheck,
+  loseNextTriggerResponse,
+  markAlertDispatched,
+  seedWeather,
+} from './handlers/weather';
+import { errorResponse } from './errors';
 import { requests } from './requests';
 import { recordRequests } from './requests';
 
@@ -43,8 +51,22 @@ const mediaHandler = http.get('https://media.example.test/*', () =>
   HttpResponse.arrayBuffer(PIXEL.buffer, { headers: { 'Content-Type': 'image/png' } }),
 );
 
+/** Journey 3: after `endSession()`, API calls answer 401 until the next sign-in. */
+let sessionEnded = false;
+const sessionEndHandlers = [
+  http.post(apiPath('/auth/login'), () => {
+    sessionEnded = false;
+    return undefined;
+  }),
+  http.all(apiPath('/*'), ({ request }) =>
+    sessionEnded && !new URL(request.url).pathname.includes('/auth/login')
+      ? errorResponse(401, 'unauthenticated', 'The session has ended.')
+      : undefined,
+  ),
+];
+
 /** The mocked API in the browser: `npm start` and the e2e build (architecture.md §7). */
-export const worker = setupWorker(...handlers, mediaHandler);
+export const worker = setupWorker(...sessionEndHandlers, ...handlers, mediaHandler);
 recordRequests(worker.events);
 
 /**
@@ -68,6 +90,15 @@ export interface MockApiHooks {
    * the contract's example forecast check (FE-WTH-15..17).
    */
   seedWeatherEvents(): void;
+  /**
+   * Journey 3: the session ends: the refresh cookie is gone and every API call answers
+   * `401` until someone signs in again.
+   */
+  endSession(): void;
+  /** Journey 8: the alert is sent, with one campaign (FE-WTH-7). */
+  dispatchAlert(alertId: string, campaignId: string): void;
+  /** Journey 9: the next staff alert is sent, but its answer never arrives. */
+  loseNextStaffAlertAnswer(): void;
   /** Call before signing in: `/auth/me` returns only these codes (role variants). */
   usePermissions(codes: readonly PermissionCode[]): void;
 }
@@ -101,7 +132,19 @@ function exposeTestHooks(): void {
         { events: [fakeEvent()], checks: [fakeForecastCheck()] },
       );
     },
+    endSession() {
+      sessionEnded = true;
+      document.cookie = 'msw_mock_session=; Path=/; Max-Age=0; SameSite=Strict';
+    },
+    dispatchAlert(alertId, campaignId) {
+      markAlertDispatched(alertId, campaignId);
+    },
+    loseNextStaffAlertAnswer() {
+      loseNextTriggerResponse();
+    },
     usePermissions(codes) {
+      // Kept for this tab, so a reload (`page.goto`) signs in with the same codes again.
+      sessionStorage.setItem(PERMISSIONS_KEY, JSON.stringify(codes));
       worker.use(meHandler(fakeMe(codes)));
     },
     holdWeatherAlerts(minutesFromNow, enabled = true) {
@@ -122,9 +165,14 @@ function exposeTestHooks(): void {
   };
 }
 
+/** Test-only (mocked builds): the permission codes `usePermissions` chose for this tab. */
+const PERMISSIONS_KEY = '__mock-permissions__';
+
 export async function startMockApi(): Promise<void> {
   handleWorkerUpdateRejections();
   exposeTestHooks();
+  const kept = sessionStorage.getItem(PERMISSIONS_KEY);
+  if (kept) worker.use(meHandler(fakeMe(JSON.parse(kept) as PermissionCode[])));
   await worker.start({
     quiet: true,
     serviceWorker: { url: '/mockServiceWorker.js' },
