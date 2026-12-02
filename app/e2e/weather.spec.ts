@@ -154,3 +154,54 @@ test('alerts: approve from "Waiting to send", then cancel a sent alert on its pa
   expect(problems).toEqual([]);
   await expectNoSensitiveData();
 });
+
+// covers: FE-WTH-12, FE-WTH-13, FE-WTH-14, AC-FE-WTH-5
+test('staff alert: pick places, preview, send (a lost answer is retried with the same key)', async ({
+  page,
+}) => {
+  const problems = collectConsoleProblems(page, {
+    expectedNetworkFailures: ['/weather/alerts/trigger'],
+  });
+  const expectNoSensitiveData = trackPrivacy(page);
+  await signIn(page);
+  await page
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'Alerts' })
+    .click();
+  await page.getByRole('link', { name: 'New staff alert' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'New staff alert' })).toBeVisible();
+
+  await page.getByRole('combobox', { name: 'Hazard' }).click();
+  await page.getByRole('option', { name: 'Cold wave' }).click();
+  await expect(page.getByRole('checkbox', { name: 'Kutch (district)' })).toHaveCount(0);
+  await page.getByRole('checkbox', { name: 'Rapar (Kutch)' }).check();
+  await page.getByRole('radio', { name: 'Orange' }).check();
+  await page.getByRole('button', { name: 'Preview' }).click();
+  const preview = page.getByRole('region', { name: 'Preview' });
+  await expect(preview).toContainText('Rapar (Kutch) — New alert');
+  await expect(preview).toContainText('Not sent: The template is not approved.');
+  await expect(preview).toContainText('About 920 members will receive a message.');
+
+  // The first send gets no answer; Try again sends the same key and goes through once.
+  await page.evaluate(() => window.__mockApi!.failNextRequest('POST', '/weather/alerts/trigger'));
+  await preview.getByRole('button', { name: 'Send now' }).click();
+  const confirm = page.getByRole('dialog');
+  await expect(confirm).toContainText(
+    'Send a cold wave alert (Orange) to about 920 members in 1 place now?',
+  );
+  const keys: string[] = [];
+  page.on('request', (r) => {
+    if (r.url().endsWith('/weather/alerts/trigger'))
+      keys.push(r.headers()['idempotency-key'] ?? '');
+  });
+  await confirm.getByRole('button', { name: 'Send now' }).click();
+  await confirm.getByRole('button', { name: 'Try again' }).click();
+  await expect(page).toHaveURL(/\/weather\/alerts\/00000000-0000-4000-8000-00000000a8\d\d$/);
+  await expect(page.getByText('✓ Alert sent for sending.')).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Cold wave · Orange' })).toBeVisible();
+  expect(keys.length).toBeGreaterThan(0);
+  expect(keys.at(-1)).toBe(keys[0]);
+
+  expect(problems).toEqual([]);
+  await expectNoSensitiveData();
+});

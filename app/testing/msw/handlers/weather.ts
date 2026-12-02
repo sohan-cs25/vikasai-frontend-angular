@@ -4,7 +4,12 @@ import type { AlertDetailResponse } from '../../../src/app/api/generated/models/
 import type { AlertListResponse } from '../../../src/app/api/generated/models/alert-list-response';
 import type { AlertResponse } from '../../../src/app/api/generated/models/alert-response';
 import type { CancelAlertRequest } from '../../../src/app/api/generated/models/cancel-alert-request';
+import type { Level } from '../../../src/app/api/generated/models/level';
 import type { LevelListResponse } from '../../../src/app/api/generated/models/level-list-response';
+import type { PreviewAlertResponse } from '../../../src/app/api/generated/models/preview-alert-response';
+import type { TriggerAlertRequest } from '../../../src/app/api/generated/models/trigger-alert-request';
+import type { TriggerAlertResponse } from '../../../src/app/api/generated/models/trigger-alert-response';
+import type { TriggerLocation } from '../../../src/app/api/generated/models/trigger-location';
 import type { ErrorEnvelope } from '../../../src/app/api/generated/models/error-envelope';
 import type { LocationListResponse } from '../../../src/app/api/generated/models/location-list-response';
 import type { LocationResponse } from '../../../src/app/api/generated/models/location-response';
@@ -25,8 +30,29 @@ export function fakeLocations(): LocationResponse[] {
   };
   return [
     { ...base, id: '00000000-0000-4000-8000-00000000b101', district: 'Kutch', taluka: null },
-    { ...base, id: '00000000-0000-4000-8000-00000000b102', district: 'Kutch', taluka: 'Rapar' },
-    { ...base, id: '00000000-0000-4000-8000-00000000b103', district: 'Patan', taluka: 'Sami' },
+    {
+      ...base,
+      id: '00000000-0000-4000-8000-00000000b102',
+      district: 'Kutch',
+      taluka: 'Rapar',
+      hazards: ['heatwave', 'cold_wave'],
+    },
+    {
+      ...base,
+      id: '00000000-0000-4000-8000-00000000b103',
+      district: 'Patan',
+      taluka: 'Sami',
+      hazards: ['heatwave', 'cold_wave'],
+    },
+    // Switched off: never offered by the picker.
+    {
+      ...base,
+      id: '00000000-0000-4000-8000-00000000b104',
+      district: 'Patan',
+      taluka: 'Radhanpur',
+      active: false,
+      hazards: ['heatwave', 'cold_wave'],
+    },
   ];
 }
 
@@ -108,6 +134,10 @@ export function fakeLevels(): LevelListResponse {
 }
 
 let alerts: AlertResponse[] = [];
+/** Open alert levels per place and hazard (`${location}:${hazard}`) for the staff preview. */
+let open = new Map<string, Level>();
+/** Answers by Idempotency-Key: a repeated key replays the first answer with 200 (api-usage §4). */
+let replays = new Map<string, TriggerAlertResponse>();
 /** Detail parts per alert id (dispatches, removed places) for the alert page. */
 let extras = new Map<string, Partial<AlertDetailResponse>>();
 let settings = fakeSettings();
@@ -124,10 +154,14 @@ export function seedWeather(
     enabled?: boolean;
     places?: Readonly<Record<string, number>>;
     details?: Readonly<Record<string, Partial<AlertDetailResponse>>>;
+    /** Places with an open alert: `${location_id}:${hazard}` → level. */
+    open?: Readonly<Record<string, Level>>;
   } = {},
 ): void {
   alerts = list.map((a) => ({ ...a }));
   extras = new Map(Object.entries(options.details ?? {}));
+  open = new Map(Object.entries(options.open ?? {}));
+  replays = new Map();
   settings = fakeSettings({ enabled: options.enabled ?? true });
   placesOf = new Map(Object.entries(options.places ?? {}));
 }
@@ -160,6 +194,63 @@ function save(a: AlertResponse): AlertResponse {
 }
 
 const NOW = () => new Date().toISOString();
+
+const RANK: Record<Level, number> = { yellow: 1, orange: 2, red: 3 };
+
+/** `location_ids.<i>` problems, as the backend reports them (FE-WTH-14). */
+function placeProblems(body: TriggerAlertRequest) {
+  const places = new Map(fakeLocations().map((l) => [l.id, l]));
+  const details: { field: string; code: string; message: string }[] = [];
+  body.location_ids.forEach((id, i) => {
+    const field = `location_ids.${i}`;
+    const place = places.get(id);
+    if (!place) details.push({ field, code: 'not_found', message: 'Not found' });
+    else if (!place.active) details.push({ field, code: 'location_inactive', message: 'Inactive' });
+    else if (!place.hazards.includes(body.hazard)) {
+      details.push({ field, code: 'location_not_exposed', message: 'Not exposed' });
+    } else if (body.location_ids.indexOf(id) !== i) {
+      details.push({ field, code: 'duplicate_value', message: 'Duplicate' });
+    }
+  });
+  return details;
+}
+
+/** Each place's change: a new alert, raised to this level, or already alerted. */
+function changes(body: TriggerAlertRequest): TriggerLocation[] {
+  return body.location_ids.map((id) => {
+    const current = open.get(`${id}:${body.hazard}`) ?? null;
+    if (!current) return { location_id: id, change: 'opened', current_level: null };
+    return RANK[current] >= RANK[body.level]
+      ? { location_id: id, change: 'unchanged', current_level: current }
+      : { location_id: id, change: 'escalated', current_level: current };
+  });
+}
+
+/** Two advisories per hazard: one ready, one whose template is not approved. */
+function previewOf(body: TriggerAlertRequest): PreviewAlertResponse {
+  const locations = changes(body);
+  const reached = locations.filter((l) => l.change !== 'unchanged').length;
+  return {
+    locations,
+    alert_would_be_created: reached > 0,
+    advisories: [
+      {
+        advisory_id: '00000000-0000-4000-8000-00000000ad01',
+        advisory_name: 'Outdoor workers – heat health advice',
+        template_id: '00000000-0000-4000-8000-0000000000b1',
+        recipient_count: 920 * reached,
+        template_state: 'sendable',
+      },
+      {
+        advisory_id: '00000000-0000-4000-8000-00000000ad02',
+        advisory_name: 'General heat advice',
+        template_id: '00000000-0000-4000-8000-0000000000b2',
+        recipient_count: 206 * reached,
+        template_state: 'template_not_approved',
+      },
+    ],
+  };
+}
 
 /** Newest first, as the API lists alerts; filters status, hazard, level, source. */
 export const weatherHandlers = [
@@ -241,6 +332,66 @@ export const weatherHandlers = [
           }),
         ),
       );
+    },
+  ),
+  http.post<PathParams, TriggerAlertRequest, PreviewAlertResponse | ErrorEnvelope>(
+    apiPath('/weather/alerts/preview'),
+    async ({ request }) => {
+      const body = await request.json();
+      const details = placeProblems(body);
+      if (details.length > 0) {
+        return errorResponse(400, 'validation_error', 'Check the places.', { details });
+      }
+      return HttpResponse.json<PreviewAlertResponse>(previewOf(body));
+    },
+  ),
+  // FE-WTH-14: a staff alert is released at once; a repeated key replays with 200.
+  http.post<PathParams, TriggerAlertRequest, TriggerAlertResponse | ErrorEnvelope>(
+    apiPath('/weather/alerts/trigger'),
+    async ({ request }) => {
+      const key = request.headers.get('Idempotency-Key') ?? '';
+      const replay = replays.get(key);
+      if (replay) return HttpResponse.json<TriggerAlertResponse>(replay, { status: 200 });
+      const body = await request.json();
+      const details = placeProblems(body);
+      if (details.length > 0) {
+        return errorResponse(400, 'validation_error', 'Check the places.', { details });
+      }
+      if (!settings.enabled) {
+        return errorResponse(409, 'weather_disabled', 'Weather alerts are switched off.');
+      }
+      const locations = changes(body);
+      if (!locations.some((l) => l.change !== 'unchanged')) {
+        const none: TriggerAlertResponse = {
+          alert: null,
+          reason: 'events_already_open',
+          locations,
+        };
+        replays.set(key, none);
+        return HttpResponse.json<TriggerAlertResponse>(none, { status: 200 });
+      }
+      const now = NOW();
+      const alert = fakeAlert({
+        id: `00000000-0000-4000-8000-00000000a8${String(alerts.length + 1).padStart(2, '0')}`,
+        hazard: body.hazard,
+        level: body.level,
+        source: 'staff',
+        status: 'released',
+        urgent: true,
+        created_at: now,
+        hold_until: now,
+        released_at: now,
+        release_reason: 'approved',
+        approved_at: now,
+        approved_by: '00000000-0000-4000-8000-000000000001',
+      });
+      alerts = [...alerts, alert];
+      for (const l of locations)
+        if (l.change !== 'unchanged') open.set(`${l.location_id}:${body.hazard}`, body.level);
+      placesOf.set(alert.id, locations.filter((l) => l.change !== 'unchanged').length);
+      const created: TriggerAlertResponse = { alert: detail(alert), reason: null, locations };
+      replays.set(key, created);
+      return HttpResponse.json<TriggerAlertResponse>(created, { status: 201 });
     },
   ),
   http.get<PathParams, never, LevelListResponse>(apiPath('/weather/levels'), () =>

@@ -9,11 +9,17 @@ import type { Hazard } from '../../api/generated/models/hazard';
 import type { Level } from '../../api/generated/models/level';
 import type { LevelResponse } from '../../api/generated/models/level-response';
 import type { LocationResponse } from '../../api/generated/models/location-response';
+import type { PreviewAlertResponse } from '../../api/generated/models/preview-alert-response';
+import type { TriggerAlertRequest } from '../../api/generated/models/trigger-alert-request';
+import type { TriggerAlertResponse } from '../../api/generated/models/trigger-alert-response';
 import type { WeatherSettingsResponse } from '../../api/generated/models/weather-settings-response';
 import { WeatherService } from '../../api/generated/services/weather.service';
 import { MAX_PAGE_SIZE, allPages } from '../../core/all-pages';
 import { formatPlace } from '../../core/formatters';
+import { IdempotencyService, fingerprintOf } from '../../core/idempotency.service';
 import { SessionService } from '../../core/session.service';
+
+const TRIGGER_ACTION = 'weather-trigger';
 
 /**
  * Weather data (07-weather), through the generated client only. Callers make sure the
@@ -22,6 +28,7 @@ import { SessionService } from '../../core/session.service';
 @Injectable({ providedIn: 'root' })
 export class WeatherData {
   readonly #weather = inject(WeatherService);
+  readonly #idempotency = inject(IdempotencyService);
   #places: Observable<ReadonlyMap<string, string>> | null = null;
 
   constructor() {
@@ -68,6 +75,28 @@ export class WeatherData {
       alert_id: id,
       body: { reason },
     });
+  }
+
+  /** FE-WTH-13: who would receive a staff alert, without sending anything. */
+  preview(body: TriggerAlertRequest): Observable<PreviewAlertResponse> {
+    return this.#weather.previewAlertApiV1WeatherAlertsPreviewPost({ body });
+  }
+
+  /**
+   * FE-WTH-14: send a staff alert with an `Idempotency-Key` tied to the exact body: after
+   * an unknown outcome the same body reuses the key, so it is never sent twice.
+   */
+  trigger(body: TriggerAlertRequest): Observable<TriggerAlertResponse> {
+    return this.#idempotency.run(TRIGGER_ACTION, fingerprintOf(body), ({ key, context }) =>
+      this.#weather.triggerAlertApiV1WeatherAlertsTriggerPost(
+        { 'Idempotency-Key': key, body },
+        context,
+      ),
+    );
+  }
+
+  triggerMayHaveGoneThrough(body: TriggerAlertRequest): boolean {
+    return this.#idempotency.mayHaveGoneThrough(TRIGGER_ACTION, fingerprintOf(body));
   }
 
   /** Hold minutes per hazard and level (FE-WTH-6 night hold). */

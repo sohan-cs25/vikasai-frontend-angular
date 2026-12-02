@@ -104,7 +104,12 @@ type ListState =
       <p class="notice" role="status">{{ text }}</p>
     }
     @if (problem(); as text) {
-      <p class="problem" role="alert">{{ text }}</p>
+      <p class="problem" role="alert">
+        {{ text }}
+        @if (settingsLink()) {
+          <a routerLink="/weather/setup/settings">Weather setup</a>
+        }
+      </p>
     }
 
     <section aria-labelledby="held-heading">
@@ -346,6 +351,8 @@ export class WeatherAlertsPageComponent {
   readonly busy = signal(false);
   readonly notice = signal<string | null>(null);
   readonly problem = signal<string | null>(null);
+  /** AC-FE-WTH-6: with `weather.manage`, the switched-off message links to the settings. */
+  readonly settingsLink = signal(false);
 
   readonly #reload = signal(0);
   readonly held = signal<HeldState>({ kind: 'loading' });
@@ -516,12 +523,16 @@ export class WeatherAlertsPageComponent {
     this.busy.set(true);
     this.notice.set(null);
     this.problem.set(null);
+    this.settingsLink.set(false);
     try {
       const outcome = await action();
       if (!outcome) return;
       if (outcome.kind === 'done') this.notice.set(`✓ ${done}`);
       else if (outcome.kind === 'stale') this.problem.set(ALERT_STALE);
-      else this.problem.set(messageFor(outcome.error));
+      else {
+        this.problem.set(messageFor(outcome.error));
+        this.settingsLink.set(this.#permissions.can('weather.manage'));
+      }
       this.reload();
     } finally {
       this.busy.set(false);

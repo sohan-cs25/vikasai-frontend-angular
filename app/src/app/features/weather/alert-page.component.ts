@@ -19,6 +19,7 @@ import { ScreenStateComponent, type ScreenStatus } from '../../ui/screen-state.c
 import { StatusBadgeComponent } from '../../ui/status-badge.component';
 import { AlertActions, type AlertActionOutcome } from './alert-actions.service';
 import { ALERT_STALE, alertTitle, alreadySentText } from './alerts';
+import { WeatherFlash } from './weather-flash.service';
 import { WeatherData } from './weather.data';
 import { sendTimeText } from './weather-time';
 
@@ -69,6 +70,9 @@ export function dispatchResult(d: AlertDispatchResponse): string {
         </div>
         @for (text of messages(); track $index) {
           <p class="problem" role="alert"><span aria-hidden="true">⚠</span> {{ text }}</p>
+        }
+        @if (settingsLink()) {
+          <p><a routerLink="/weather/setup/settings">Weather setup</a></p>
         }
         @if (notice(); as text) {
           <p class="notice" role="status">{{ text }}</p>
@@ -215,6 +219,7 @@ export class WeatherAlertPageComponent {
   readonly #permissions = inject(PermissionService);
   readonly #names = inject(StaffNamesService);
   readonly #setHeading = inject(PageHeadingService).use();
+  readonly #flash = inject(WeatherFlash);
 
   readonly #id = toSignal(
     inject(ActivatedRoute).paramMap.pipe(map((p) => p.get('alertId') ?? '')),
@@ -228,6 +233,8 @@ export class WeatherAlertPageComponent {
   readonly busy = signal(false);
   readonly notice = signal<string | null>(null);
   readonly messages = signal<readonly string[]>([]);
+  /** AC-FE-WTH-6: with `weather.manage`, the switched-off message links to the settings. */
+  readonly settingsLink = signal(false);
 
   readonly canTrigger = computed(() => this.#permissions.can('weather.trigger'));
   readonly alert = computed(() => {
@@ -257,6 +264,8 @@ export class WeatherAlertPageComponent {
   readonly cancelledBy = computed(() => this.#names.nameOf(this.alert()?.cancelled_by)());
 
   constructor() {
+    const flash = this.#flash.take();
+    if (flash) this.notice.set(`✓ ${flash}`);
     this.#data
       .settings()
       .pipe(
@@ -350,6 +359,7 @@ export class WeatherAlertPageComponent {
     this.busy.set(true);
     this.notice.set(null);
     this.messages.set([]);
+    this.settingsLink.set(false);
     try {
       const outcome = await action();
       if (!outcome) return;
@@ -359,6 +369,7 @@ export class WeatherAlertPageComponent {
         this.reload();
       } else if (outcome.kind === 'switched-off') {
         this.messages.set([messageFor(outcome.error)]);
+        this.settingsLink.set(this.#permissions.can('weather.manage'));
       } else {
         await this.#refetchStale();
       }

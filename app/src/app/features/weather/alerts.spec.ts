@@ -369,6 +369,7 @@ describe('Weather alerts (FE-WTH-6..11)', () => {
       fireEvent.click(
         within(await screen.findByRole('dialog')).getByRole('button', { name: 'Send now' }),
       );
+      await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), WAIT);
       expect(
         await screen.findByText(
           /Weather alerts are switched off, so nothing can be sent now\./,
@@ -378,6 +379,8 @@ describe('Weather alerts (FE-WTH-6..11)', () => {
       ).toBeTruthy();
       expect(storedAlert(HELD_SOON.id)!.status).toBe('held');
       expect(screen.getByRole('button', { name: 'Approve – send now' })).toBeTruthy();
+      // covers: AC-FE-WTH-6 (a weather.manage holder also gets a link to the settings)
+      expect(screen.getByRole('link', { name: 'Weather setup' })).toBeTruthy();
     }, 15_000);
 
     // covers: AC-FE-WTH-4

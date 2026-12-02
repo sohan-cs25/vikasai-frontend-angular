@@ -39,7 +39,7 @@ export const weatherRoutes: Routes = [
     path: 'alerts/new',
     title: 'New staff alert · VikasAI',
     data: { heading: 'New staff alert' },
-    loadComponent: comingSoon,
+    loadComponent: () => import('./staff-alert.component').then((m) => m.StaffAlertComponent),
   }),
   {
     path: 'alerts/:alertId',
