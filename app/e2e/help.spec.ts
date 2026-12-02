@@ -248,3 +248,43 @@ test("the panel on the campaign screens shows their guides, the chosen tab's fir
   await expect(titles().first()).toHaveText('How to add recipients to a campaign');
   expect(problems).toEqual([]);
 });
+
+// covers: FE-HLP-7, FE-HLP-5 (T-905: the panel on each notification screen lists that screen's guides)
+test('the panel on the notification screens shows their guides', async ({ page }) => {
+  const problems = collectConsoleProblems(page);
+  await signIn(page);
+  const region = panel(page);
+  const titles = () => region.getByRole('button', { name: /^How/ });
+  const nav = page.getByRole('navigation', { name: 'Main' });
+
+  await nav.getByRole('link', { name: 'Rules' }).click();
+  await helpButton(page).click();
+  await expect(
+    region.getByRole('heading', { level: 2, name: 'How to create a scheduled notification rule' }),
+  ).toBeVisible();
+  await page.getByRole('link', { name: 'New rule' }).click();
+  await expect(titles()).toHaveText([
+    'How to create a scheduled notification rule',
+    'How to create an event notification rule',
+  ]);
+
+  await nav.getByRole('link', { name: 'Rules' }).click();
+  await page.getByRole('table').getByRole('link').first().click();
+  await expect(page).toHaveURL(/\/notifications\/rules\/[0-9a-f-]+$/);
+  await expect(titles()).toHaveText([
+    'How to create an event notification rule',
+    'How to preview and test-send a rule',
+    'How to switch a rule on or off',
+  ]);
+
+  await nav.getByRole('link', { name: 'Executions' }).click();
+  await expect(
+    region.getByRole('heading', { level: 2, name: 'How to check notification runs and retry one' }),
+  ).toBeVisible();
+  await page.getByRole('table').getByRole('link').first().click();
+  await expect(page).toHaveURL(/\/notifications\/executions\/[0-9a-f-]+$/);
+  await expect(
+    region.getByRole('heading', { level: 2, name: 'How to check notification runs and retry one' }),
+  ).toBeVisible();
+  expect(problems).toEqual([]);
+});

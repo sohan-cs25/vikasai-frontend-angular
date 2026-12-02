@@ -61,8 +61,10 @@ describe('In-app help: Help page and guide pages (T-901)', () => {
     expect(headings).toEqual([
       'Everyday tasks',
       'Campaigns',
+      'Notifications',
       'Weather',
       'Setting up',
+      'Notifications',
       'Weather',
       'Admin',
     ]);
@@ -72,10 +74,15 @@ describe('In-app help: Help page and guide pages (T-901)', () => {
       'How to review and start or schedule a campaign',
       'How to follow a campaign that is sending',
       'How to pause, resume or cancel a campaign, and retry failed messages',
+      'How to preview and test-send a rule',
+      'How to switch a rule on or off',
+      'How to check notification runs and retry one',
       'How to approve or cancel a waiting weather alert',
       'How to send a staff alert',
       'How to close a weather event early',
       'How to read weather checks',
+      'How to create a scheduled notification rule',
+      'How to create an event notification rule',
       'How weather alerts are created',
       'How to add places',
       'How to add thresholds',
@@ -104,12 +111,19 @@ describe('In-app help: Help page and guide pages (T-901)', () => {
       'How to review and start or schedule a campaign',
       'How to follow a campaign that is sending',
       'How to pause, resume or cancel a campaign, and retry failed messages',
+      'How to preview and test-send a rule',
+      'How to switch a rule on or off',
+      'How to check notification runs and retry one',
       'How to approve or cancel a waiting weather alert',
       'How to send a staff alert',
       'How to close a weather event early',
       'How to read weather checks',
+      'How to create a scheduled notification rule',
+      'How to create an event notification rule',
     ]);
-    expect(screen.queryByRole('heading', { name: 'Setting up' })).toBeNull();
+    // Operators set up notification rules, but not the weather service or WhatsApp accounts.
+    expect(screen.queryByRole('link', { name: 'How weather alerts are created' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'How to set up a WhatsApp account' })).toBeNull();
   });
 
   // covers: AC-FE-HLP-1 (a viewer's Help page lists "How to read weather checks", not "How to add places")
