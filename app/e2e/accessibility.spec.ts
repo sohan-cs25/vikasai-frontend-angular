@@ -199,18 +199,20 @@ test.describe('every screen passes axe and the keyboard rules (constitution §4.
 });
 
 test.describe('keyboard: dialogs return focus to what opened them (constitution §4.12)', () => {
-  test('dialogs opened from the keyboard and closed with Escape or Cancel', async ({ page }) => {
-    const problems = collectConsoleProblems(page);
-    await signIn(page);
-    const cases: { url: string; open: string; close: 'Escape' | string }[] = [
-      { url: '/audiences', open: 'New audience', close: 'Cancel' },
-      { url: '/contacts/tags', open: 'New tag', close: 'Escape' },
-      { url: '/admin/users', open: 'New user', close: 'Escape' },
-      { url: '/admin/api-clients', open: 'New API client', close: 'Cancel' },
-      { url: `/campaigns/${DRAFT}`, open: 'Schedule…', close: 'Escape' },
-      { url: `/campaigns/${DRAFT}`, open: 'Start now', close: 'Escape' },
-    ];
-    for (const c of cases) {
+  // One test per dialog: each case loads the app afresh, and six loads in one test did not
+  // fit the test's time budget in Firefox under parallel load.
+  const cases: { url: string; open: string; close: 'Escape' | string }[] = [
+    { url: '/audiences', open: 'New audience', close: 'Cancel' },
+    { url: '/contacts/tags', open: 'New tag', close: 'Escape' },
+    { url: '/admin/users', open: 'New user', close: 'Escape' },
+    { url: '/admin/api-clients', open: 'New API client', close: 'Cancel' },
+    { url: `/campaigns/${DRAFT}`, open: 'Schedule…', close: 'Escape' },
+    { url: `/campaigns/${DRAFT}`, open: 'Start now', close: 'Escape' },
+  ];
+  for (const c of cases) {
+    test(`"${c.open}" opened from the keyboard, closed with ${c.close}`, async ({ page }) => {
+      const problems = collectConsoleProblems(page);
+      await signIn(page);
       await page.evaluate(() => document.fonts.ready.then(() => undefined));
       await page.goto(c.url);
       const opener = page.getByRole('button', { name: c.open }).first();
@@ -227,9 +229,9 @@ test.describe('keyboard: dialogs return focus to what opened them (constitution 
       else await dialog.getByRole('button', { name: c.close }).click();
       await expect(dialog).toHaveCount(0);
       await expect(opener, `${c.url}: focus back on "${c.open}"`).toBeFocused();
-    }
-    expect(problems).toEqual([]);
-  });
+      expect(problems).toEqual([]);
+    });
+  }
 
   test('the main navigation and a list work with Tab and Enter alone', async ({ page }) => {
     const problems = collectConsoleProblems(page);
