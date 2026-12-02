@@ -69,7 +69,7 @@ test('the panel opens beside Places with focus on its heading; the page stays us
 });
 
 // covers: AC-FE-HLP-3, FE-HLP-5
-test('the panel follows the page: WhatsApp accounts shows its guide; Campaigns has no help', async ({
+test('the panel follows the page: WhatsApp accounts shows its guide; Change password has no help', async ({
   page,
 }) => {
   const problems = collectConsoleProblems(page);
@@ -84,8 +84,9 @@ test('the panel follows the page: WhatsApp accounts shows its guide; Campaigns h
     panel(page).getByRole('heading', { level: 2, name: 'How to set up a WhatsApp account' }),
   ).toBeVisible();
 
-  await nav.getByRole('link', { name: 'Campaigns' }).click();
-  await expect(page).toHaveURL(/\/campaigns$/);
+  await page.getByRole('button', { name: /account menu$/ }).click();
+  await page.getByRole('menuitem', { name: 'Change password' }).click();
+  await expect(page).toHaveURL(/\/account\/password$/);
   await expect(panel(page)).toHaveCount(0);
   await expect(helpButton(page)).toHaveCount(0);
   expect(problems).toEqual([]);
@@ -197,5 +198,53 @@ test("the panel on each weather screen shows that screen's guides", async ({ pag
   await expectGuides(['How to close a weather event early']);
   await nav.getByRole('link', { name: 'Checks' }).click();
   await expectGuides(['How to read weather checks']);
+  expect(problems).toEqual([]);
+});
+
+// covers: FE-HLP-7, FE-HLP-5 (T-904: the panel on each campaign screen lists that screen's guides)
+test("the panel on the campaign screens shows their guides, the chosen tab's first", async ({
+  page,
+}) => {
+  const problems = collectConsoleProblems(page);
+  await signIn(page);
+  const region = panel(page);
+  const titles = () => region.getByRole('button', { name: /^How/ });
+  const pageGuides = [
+    'How to add recipients to a campaign',
+    'How to review and start or schedule a campaign',
+    'How to follow a campaign that is sending',
+    'How to pause, resume or cancel a campaign, and retry failed messages',
+  ];
+
+  await helpButton(page).click();
+  await expect(
+    region.getByRole('heading', { level: 2, name: 'How to create a campaign' }),
+  ).toBeVisible();
+  await page.getByRole('link', { name: 'New campaign' }).click();
+  await expect(
+    region.getByRole('heading', { level: 2, name: 'How to create a campaign' }),
+  ).toBeVisible();
+
+  // A campaign opened without a tab in the address: every campaign-page guide.
+  await page
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'Campaigns' })
+    .click();
+  await page.getByRole('link', { name: 'Test campaign 01' }).click();
+  await expect(page).toHaveURL(/\/campaigns\/[0-9a-f-]+$/);
+  await expect(titles()).toHaveText(pageGuides);
+
+  // With a tab chosen, its guide comes first.
+  await page.getByRole('tab', { name: 'Review' }).click();
+  await expect(page).toHaveURL(/tab=review/);
+  await expect(titles()).toHaveText([
+    'How to review and start or schedule a campaign',
+    'How to add recipients to a campaign',
+    'How to follow a campaign that is sending',
+    'How to pause, resume or cancel a campaign, and retry failed messages',
+  ]);
+  await page.getByRole('tab', { name: 'Recipients' }).click();
+  await expect(page).toHaveURL(/tab=recipients/);
+  await expect(titles().first()).toHaveText('How to add recipients to a campaign');
   expect(problems).toEqual([]);
 });

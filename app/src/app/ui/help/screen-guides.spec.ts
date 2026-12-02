@@ -55,9 +55,8 @@ describe('which guides belong to a screen (FE-HLP-5)', () => {
   });
 
   it('a screen without guides has none', () => {
-    expect(guidesForScreen(GUIDES, { route: '/campaigns', path: '/campaigns', query: {} })).toEqual(
-      [],
-    );
+    const password = { route: '/account/password', path: '/account/password', query: {} };
+    expect(guidesForScreen(GUIDES, password)).toEqual([]);
   });
 
   it('a tab in the address: the guide naming it comes first; another tab does not match it', () => {

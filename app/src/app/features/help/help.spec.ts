@@ -58,8 +58,20 @@ describe('In-app help: Help page and guide pages (T-901)', () => {
     const headings = within(screen.getByRole('main'))
       .getAllByRole('heading')
       .map((h) => h.textContent?.trim());
-    expect(headings).toEqual(['Everyday tasks', 'Weather', 'Setting up', 'Weather', 'Admin']);
+    expect(headings).toEqual([
+      'Everyday tasks',
+      'Campaigns',
+      'Weather',
+      'Setting up',
+      'Weather',
+      'Admin',
+    ]);
     expect(guideTitles()).toEqual([
+      'How to create a campaign',
+      'How to add recipients to a campaign',
+      'How to review and start or schedule a campaign',
+      'How to follow a campaign that is sending',
+      'How to pause, resume or cancel a campaign, and retry failed messages',
       'How to approve or cancel a waiting weather alert',
       'How to send a staff alert',
       'How to close a weather event early',
@@ -87,6 +99,11 @@ describe('In-app help: Help page and guide pages (T-901)', () => {
   it('an operator sees only the guides their codes allow', async () => {
     await open('/help', OPERATOR_LIKE_CODES);
     expect(guideTitles()).toEqual([
+      'How to create a campaign',
+      'How to add recipients to a campaign',
+      'How to review and start or schedule a campaign',
+      'How to follow a campaign that is sending',
+      'How to pause, resume or cancel a campaign, and retry failed messages',
       'How to approve or cancel a waiting weather alert',
       'How to send a staff alert',
       'How to close a weather event early',
@@ -101,7 +118,10 @@ describe('In-app help: Help page and guide pages (T-901)', () => {
     expect(
       await screen.findByRole('link', { name: 'How to read weather checks' }, WAIT),
     ).toBeTruthy();
-    expect(guideTitles()).toEqual(['How to read weather checks']);
+    expect(guideTitles()).toEqual([
+      'How to follow a campaign that is sending',
+      'How to read weather checks',
+    ]);
     expect(screen.queryByRole('link', { name: 'How to add places' })).toBeNull();
   });
 

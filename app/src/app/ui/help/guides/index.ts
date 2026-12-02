@@ -1,12 +1,13 @@
 import type { Guide } from '../guide.model';
 import { ADMIN_GUIDES } from './admin';
+import { CAMPAIGN_GUIDES } from './campaigns';
 import { WEATHER_GUIDES } from './weather';
 
 /**
  * Every guide, in the order of components/08-help.md's guide list: within an area,
  * set-up guides in the order they must be followed (FE-HLP-1, FE-HLP-7).
  */
-export const GUIDES: readonly Guide[] = [...WEATHER_GUIDES, ...ADMIN_GUIDES];
+export const GUIDES: readonly Guide[] = [...CAMPAIGN_GUIDES, ...WEATHER_GUIDES, ...ADMIN_GUIDES];
 
 export function guideById(id: string): Guide | undefined {
   return GUIDES.find((g) => g.id === id);

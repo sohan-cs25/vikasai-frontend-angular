@@ -36,8 +36,8 @@ describe('Help panel beside the page (T-902)', () => {
 
   // covers: FE-HLP-4 (button only on screens with guides), FE-HLP-3 (none for a viewer here)
   it('shows "? Help" only on screens with guides the user may see', async () => {
-    await open('/campaigns');
-    await screen.findByRole('heading', { level: 1, name: 'Campaigns' }, WAIT);
+    await open('/account/password');
+    await screen.findByRole('heading', { level: 1, name: 'Change password' }, WAIT);
     expect(screen.queryByRole('button', { name: '? Help' })).toBeNull();
   });
 
@@ -147,8 +147,8 @@ describe('Help panel beside the page (T-902)', () => {
       }),
     ).toBeTruthy();
 
-    await TestBed.inject(Router).navigateByUrl('/campaigns');
-    await vi.waitFor(() => expect(path()).toBe('/campaigns'), WAIT);
+    await TestBed.inject(Router).navigateByUrl('/account/password');
+    await vi.waitFor(() => expect(path()).toBe('/account/password'), WAIT);
     await vi.waitFor(() => expect(screen.queryByRole('complementary')).toBeNull());
     expect(screen.queryByRole('button', { name: '? Help' })).toBeNull();
 
