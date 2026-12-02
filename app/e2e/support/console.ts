@@ -21,14 +21,21 @@ import type { Page } from '@playwright/test';
  * in `expectedNetworkFailures`; the browser's own log of that failure is then ignored,
  * for that path only. Likewise a journey that ends the session on purpose (journey 3)
  * names, in `expectedUnauthorized`, the path prefixes whose 401 it expects; only
- * Chromium's "status of 401" log for those paths is ignored.
+ * Chromium's "status of 401" log for those paths is ignored. A test that opens an item
+ * that does not exist on purpose (the "no longer exists" state, T-702) names its path in
+ * `expectedNotFound`; only Chromium's "status of 404" log for that exact path is ignored.
  */
 export function collectConsoleProblems(
   page: Page,
   {
     expectedNetworkFailures = [],
     expectedUnauthorized = [],
-  }: { expectedNetworkFailures?: readonly string[]; expectedUnauthorized?: readonly string[] } = {},
+    expectedNotFound = [],
+  }: {
+    expectedNetworkFailures?: readonly string[];
+    expectedUnauthorized?: readonly string[];
+    expectedNotFound?: readonly string[];
+  } = {},
 ): string[] {
   const problems: string[] = [];
   const isExpectedFailure = (text: string, source: string): boolean =>
@@ -76,6 +83,13 @@ export function collectConsoleProblems(
         new URL(source).pathname.startsWith(`/api/v1${prefix}`),
       );
     if (expected401) return;
+    const expected404 =
+      message
+        .text()
+        .startsWith('Failed to load resource: the server responded with a status of 404') &&
+      source !== '' &&
+      expectedNotFound.some((path) => new URL(source).pathname === `/api/v1${path}`);
+    if (expected404) return;
     problems.push(`${message.type()}: ${message.text()}`);
     // Firefox prints logged objects as "JSHandle@object": add their text for the report.
     void Promise.all(
