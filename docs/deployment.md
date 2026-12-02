@@ -119,6 +119,9 @@ server {
         proxy_set_header Host $host;                      # must be in ALLOWED_HOSTS (section 5)
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto https;
+        # nginx refuses bodies over 1 MB by default; contact imports may be up to the
+        # backend's MAX_IMPORT_BYTES (10 MB by default). Keep this at least that large.
+        client_max_body_size 10m;
     }
 
     # Files with content hashes in their names.
@@ -168,6 +171,9 @@ For each environment, the backend operator sets (names as in the backend's
   (such as sign-in attempts) see each user's address rather than the proxy's. The proxy
   forwards `X-Forwarded-For` and `X-Forwarded-Proto`, and passes `Origin`, `Cookie` and
   `Set-Cookie` unchanged (nginx does by default).
+- **Upload limits:** the proxy's request-size limit must be at least the backend's
+  `MAX_IMPORT_BYTES` (10 MB by default), or larger CSV uploads (contact imports, campaign
+  recipients) are refused by the proxy before they reach the backend. Raise both together.
 - **The refresh cookie** (B-5): `httpOnly`, `Secure`, `SameSite=Strict`, path
   `/api/v1/auth`. For local development only (`npm run start:backend`), `Secure` is off.
 - **The test-send list** and the WhatsApp provider settings are backend settings; the app
