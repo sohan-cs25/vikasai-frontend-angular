@@ -5,8 +5,8 @@ import type { PermissionCode } from './permission-codes';
 export interface NavItem {
   readonly label: string;
   readonly link: string;
-  /** Shown only with this code (FE-FND-8). */
-  readonly permission: PermissionCode;
+  /** Shown only with this code (FE-FND-8); none: shown to every signed-in user (Help, FE-HLP-1). */
+  readonly permission?: PermissionCode;
   readonly children?: readonly NavItem[];
 }
 
@@ -84,6 +84,8 @@ export const APP_NAVIGATION: readonly NavSection[] = [
       { label: 'Failed work', link: '/admin/failed-work', permission: 'ops.read' },
     ],
   },
+  // In-app help, for every signed-in user (FE-HLP-1).
+  { items: [{ label: 'Help', link: '/help' }] },
 ];
 
 export const NAVIGATION = new InjectionToken<readonly NavSection[]>('NAVIGATION', {

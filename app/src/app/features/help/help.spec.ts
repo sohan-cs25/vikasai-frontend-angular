@@ -1,0 +1,173 @@
+// covers: FE-HLP-1, FE-HLP-2, FE-HLP-3, FE-HLP-10, AC-FE-HLP-1 (operator and viewer parts),
+// AC-FE-HLP-4, AC-FE-HLP-6, AC-FE-HLP-8
+import { Location } from '@angular/common';
+import { TestBed } from '@angular/core/testing';
+import { Title } from '@angular/platform-browser';
+import { fireEvent, screen, within } from '@testing-library/angular';
+
+import { ALL_PERMISSION_CODES, type PermissionCode } from '../../../../testing/fixtures/foundation';
+import { OPERATOR_LIKE_CODES } from '../../../../testing/fixtures/navigation';
+import { refreshSucceeds } from '../../../../testing/msw/handlers/foundation';
+import { server } from '../../../../testing/msw/node';
+import { clearRequests, requests } from '../../../../testing/msw/requests';
+import { preloadPages } from '../../../../testing/preload';
+import { renderWithApp } from '../../../../testing/render';
+import { AppComponent } from '../../app.component';
+import { routes } from '../../app.routes';
+
+const WAIT = { timeout: 5000 };
+const VIEWER_CODES = ALL_PERMISSION_CODES.filter((code) => code.endsWith('.read'));
+
+async function open(url: string, permissions: readonly PermissionCode[] = ALL_PERMISSION_CODES) {
+  server.use(refreshSucceeds());
+  await renderWithApp(AppComponent, { routes, initialRoute: url, permissions });
+  await screen.findByRole('navigation', { name: 'Main' });
+  return () => TestBed.inject(Location).path();
+}
+
+function menuLinks(): string[] {
+  return within(screen.getByRole('navigation', { name: 'Main' }))
+    .getAllByRole('link')
+    .map((a) => a.textContent?.trim() ?? '');
+}
+
+/** The guide links on the Help page, in order. */
+function guideTitles(): string[] {
+  return within(screen.getByRole('main'))
+    .getAllByRole('link')
+    .map((a) => a.textContent?.trim() ?? '');
+}
+
+describe('In-app help: Help page and guide pages (T-901)', () => {
+  beforeAll(() => preloadPages(), 30_000);
+
+  // covers: FE-HLP-1 (menu entry for every signed-in user)
+  it.each<[string, readonly PermissionCode[]]>([
+    ['an administrator', ALL_PERMISSION_CODES],
+    ['an operator', OPERATOR_LIKE_CODES],
+    ['a viewer', VIEWER_CODES],
+  ])('%s has "Help" as the last menu entry', async (_who, codes) => {
+    await open('/campaigns', codes);
+    const links = menuLinks();
+    expect(links.at(-1)).toBe('Help');
+  });
+
+  // covers: FE-HLP-1 (groups, areas in menu order, set-up guides in order)
+  it('lists "Everyday tasks" then "Setting up", by area, with each summary', async () => {
+    await open('/help');
+    const headings = within(screen.getByRole('main'))
+      .getAllByRole('heading')
+      .map((h) => h.textContent?.trim());
+    expect(headings).toEqual(['Everyday tasks', 'Weather', 'Setting up', 'Weather', 'Admin']);
+    expect(guideTitles()).toEqual([
+      'How to approve or cancel a waiting weather alert',
+      'How weather alerts are created',
+      'How to add places',
+      'How to add thresholds',
+      'How to set up a WhatsApp account',
+    ]);
+    expect(
+      screen.getByText(/A place is checked only for the hazards it is exposed to\./),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(
+        'For administrators setting the platform up. Follow these in the order shown.',
+      ),
+    ).toBeTruthy();
+  });
+
+  // covers: FE-HLP-3, AC-FE-HLP-1 (operator part: only the guides the codes allow)
+  it('an operator sees only the guides their codes allow', async () => {
+    await open('/help', OPERATOR_LIKE_CODES);
+    expect(guideTitles()).toEqual(['How to approve or cancel a waiting weather alert']);
+    expect(screen.queryByRole('heading', { name: 'Setting up' })).toBeNull();
+  });
+
+  // covers: AC-FE-HLP-1 (viewer part: the set-up guide is hidden and its page is Forbidden)
+  it('a viewer does not see "How to add places"', async () => {
+    await open('/help', VIEWER_CODES);
+    expect(
+      await screen.findByText('There are no guides for your role yet.', {}, WAIT),
+    ).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'How to add places' })).toBeNull();
+  });
+
+  // covers: FE-HLP-3, AC-FE-HLP-1 (viewer part: the hidden guide's page)
+  it('a viewer opening the address of "How to add places" sees Forbidden', async () => {
+    await open('/help/add-places', VIEWER_CODES);
+    expect(
+      await screen.findByRole('heading', { name: "You don't have access to this page." }, WAIT),
+    ).toBeTruthy();
+    expect(screen.queryByText('Steps')).toBeNull();
+  });
+
+  // covers: FE-HLP-2
+  it('a guide page shows every section, names the page and the tab, and links onward', async () => {
+    const path = await open('/help/add-places');
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'How to add places' }, WAIT),
+    ).toBeTruthy();
+    expect(TestBed.inject(Title).getTitle()).toBe('How to add places · VikasAI');
+    const main = screen.getByRole('main');
+    expect(within(main).getByText('Setting up · Weather')).toBeTruthy();
+    expect(main.textContent).toContain('You need: Weather: change setup');
+    for (const section of ['Steps', 'Good to know', 'Next']) {
+      expect(within(main).getByRole('heading', { level: 2, name: section })).toBeTruthy();
+    }
+    const steps = within(main).getAllByRole('list')[0];
+    expect(steps.tagName).toBe('OL');
+    expect(within(steps).getAllByRole('listitem')).toHaveLength(7);
+    expect(
+      within(main)
+        .getByRole('link', { name: 'Open Weather → Setup → Places' })
+        .getAttribute('href'),
+    ).toBe('/weather/setup/places');
+
+    fireEvent.click(within(main).getByRole('link', { name: 'How to add thresholds' }));
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'How to add thresholds' }, WAIT),
+    ).toBeTruthy();
+    expect(path()).toBe('/help/add-thresholds');
+    expect(
+      within(screen.getByRole('main')).getByRole('heading', { name: 'Before you start' }),
+    ).toBeTruthy();
+
+    fireEvent.click(within(screen.getByRole('main')).getByRole('link', { name: '← All guides' }));
+    await vi.waitFor(() => expect(path()).toBe('/help'), WAIT);
+  });
+
+  // covers: FE-HLP-3, AC-FE-HLP-4
+  it('a linked guide the reader cannot see is plain text naming the permission', async () => {
+    const codes = ALL_PERMISSION_CODES.filter((c) => c !== 'whatsapp_accounts.manage');
+    await open('/help/weather-alerts', codes);
+    const main = await screen.findByRole('main');
+    await within(main).findByRole('heading', { name: 'Before you start' }, WAIT);
+    const before = within(main).getAllByRole('list')[0];
+    expect(within(before).queryByRole('link', { name: /WhatsApp account/ })).toBeNull();
+    expect(before.textContent).toContain(
+      'How to set up a WhatsApp account (done by someone with "Manage WhatsApp accounts")',
+    );
+    expect(within(before).getByRole('link', { name: 'How to add places' })).toBeTruthy();
+  });
+
+  // covers: AC-FE-HLP-6
+  it('an unknown guide says so and links to all guides', async () => {
+    await open('/help/no-such-guide');
+    expect(
+      await screen.findByText(/This guide does not exist\. Choose one from/, {}, WAIT),
+    ).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'all guides' }).getAttribute('href')).toBe('/help');
+  });
+
+  // covers: FE-HLP-10, AC-FE-HLP-8
+  it('opening the Help page and a guide makes no backend request', async () => {
+    await open('/help');
+    await screen.findByRole('link', { name: 'How to add places' }, WAIT);
+    clearRequests();
+    fireEvent.click(screen.getByRole('link', { name: 'How to add places' }));
+    await screen.findByRole('heading', { level: 1, name: 'How to add places' }, WAIT);
+    fireEvent.click(screen.getByRole('link', { name: '← All guides' }));
+    await screen.findByRole('link', { name: 'How to set up a WhatsApp account' }, WAIT);
+    expect(requests()).toEqual([]);
+  });
+});

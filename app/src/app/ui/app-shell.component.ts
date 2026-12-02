@@ -120,10 +120,12 @@ export class AppShellComponent {
   /** Only the entries the user's permission codes allow; empty groups disappear. */
   readonly sections = computed<readonly NavSection[]>(() => {
     const visible = (item: NavItem): NavItem | null =>
-      this.#permissions.can(item.permission)
+      !item.permission || this.#permissions.can(item.permission)
         ? {
             ...item,
-            children: (item.children ?? []).filter((c) => this.#permissions.can(c.permission)),
+            children: (item.children ?? []).filter(
+              (c) => !c.permission || this.#permissions.can(c.permission),
+            ),
           }
         : null;
     return this.#navigation

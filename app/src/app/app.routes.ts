@@ -54,6 +54,11 @@ export const routes: Routes = [
         path: 'admin',
         loadChildren: () => import('./features/admin/admin.routes').then((m) => m.adminRoutes),
       },
+      // In-app help, for every signed-in user; guides follow the codes (FE-HLP-1, FE-HLP-3).
+      {
+        path: 'help',
+        loadChildren: () => import('./features/help/help.routes').then((m) => m.helpRoutes),
+      },
       {
         path: '**',
         title: 'Page not found · VikasAI',

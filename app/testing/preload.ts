@@ -33,5 +33,7 @@ export async function preloadPages(): Promise<void> {
     import('../src/app/features/admin/api-clients.component'),
     import('../src/app/features/admin/audit-page.component'),
     import('../src/app/features/admin/failed-work.component'),
+    import('../src/app/features/help/help-index.component'),
+    import('../src/app/features/help/guide-page.component'),
   ]);
 }

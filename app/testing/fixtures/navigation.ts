@@ -62,13 +62,15 @@ export const FULL_ROUTES: Routes = FULL_NAVIGATION.flatMap((section) =>
   section.items.flatMap((item) => [item, ...(item.children ?? [])]),
 )
   .filter((item, i, all) => all.findIndex((other) => other.link === item.link) === i)
-  .flatMap((item) =>
-    withPermission(item.permission, {
+  .flatMap((item) => {
+    const route = {
       path: item.link.slice(1),
       data: { heading: item.label },
       component: TestDestinationComponent,
-    }),
-  );
+    };
+    // An entry without a code (Help, FE-HLP-1) is open to every signed-in user.
+    return item.permission ? withPermission(item.permission, route) : [route];
+  });
 
 /** Roughly what an operator has: everything except the administration codes. */
 export const OPERATOR_LIKE_CODES = [
