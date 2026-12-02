@@ -1,4 +1,4 @@
-// covers: FE-HLP-1, FE-HLP-2, FE-HLP-3, FE-HLP-10, AC-FE-HLP-1 (operator and viewer parts),
+// covers: FE-HLP-1, FE-HLP-2, FE-HLP-3, FE-HLP-10, AC-FE-HLP-1,
 // AC-FE-HLP-4, AC-FE-HLP-6, AC-FE-HLP-8
 import { Location } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
@@ -61,9 +61,16 @@ describe('In-app help: Help page and guide pages (T-901)', () => {
     expect(headings).toEqual(['Everyday tasks', 'Weather', 'Setting up', 'Weather', 'Admin']);
     expect(guideTitles()).toEqual([
       'How to approve or cancel a waiting weather alert',
+      'How to send a staff alert',
+      'How to close a weather event early',
+      'How to read weather checks',
       'How weather alerts are created',
       'How to add places',
       'How to add thresholds',
+      'How to write level headlines',
+      'How to map occupations',
+      'How to add advisories',
+      'How to switch weather alerts on or off',
       'How to set up a WhatsApp account',
     ]);
     expect(
@@ -79,16 +86,22 @@ describe('In-app help: Help page and guide pages (T-901)', () => {
   // covers: FE-HLP-3, AC-FE-HLP-1 (operator part: only the guides the codes allow)
   it('an operator sees only the guides their codes allow', async () => {
     await open('/help', OPERATOR_LIKE_CODES);
-    expect(guideTitles()).toEqual(['How to approve or cancel a waiting weather alert']);
+    expect(guideTitles()).toEqual([
+      'How to approve or cancel a waiting weather alert',
+      'How to send a staff alert',
+      'How to close a weather event early',
+      'How to read weather checks',
+    ]);
     expect(screen.queryByRole('heading', { name: 'Setting up' })).toBeNull();
   });
 
-  // covers: AC-FE-HLP-1 (viewer part: the set-up guide is hidden and its page is Forbidden)
-  it('a viewer does not see "How to add places"', async () => {
+  // covers: AC-FE-HLP-1 (a viewer's Help page lists "How to read weather checks", not "How to add places")
+  it('a viewer sees "How to read weather checks" and not "How to add places"', async () => {
     await open('/help', VIEWER_CODES);
     expect(
-      await screen.findByText('There are no guides for your role yet.', {}, WAIT),
+      await screen.findByRole('link', { name: 'How to read weather checks' }, WAIT),
     ).toBeTruthy();
+    expect(guideTitles()).toEqual(['How to read weather checks']);
     expect(screen.queryByRole('link', { name: 'How to add places' })).toBeNull();
   });
 

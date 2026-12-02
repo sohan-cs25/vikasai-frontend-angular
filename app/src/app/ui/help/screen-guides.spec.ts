@@ -29,14 +29,18 @@ describe('which guides belong to a screen (FE-HLP-5)', () => {
     expect(ids(guidesForScreen(GUIDES, setupPlaces))).toEqual(['add-places', 'weather-alerts']);
   });
 
-  it('the Settings tab shows only the guide for every setup tab', () => {
+  it('the Settings tab: its own guide first, then the guide for every setup tab', () => {
     const settings = { ...setupPlaces, path: '/weather/setup/settings' };
-    expect(ids(guidesForScreen(GUIDES, settings))).toEqual(['weather-alerts']);
+    expect(ids(guidesForScreen(GUIDES, settings))).toEqual(['switch-weather', 'weather-alerts']);
   });
 
   it('the alerts list and an alert page', () => {
     const list: Screen = { route: '/weather/alerts', path: '/weather/alerts', query: {} };
-    expect(ids(guidesForScreen(GUIDES, list))).toEqual(['weather-alerts', 'approve-alert']);
+    expect(ids(guidesForScreen(GUIDES, list))).toEqual([
+      'weather-alerts',
+      'approve-alert',
+      'send-staff-alert',
+    ]);
     const alert: Screen = {
       route: '/weather/alerts/:alertId',
       path: '/weather/alerts/00000000-0000-4000-8000-00000000a701',
@@ -47,7 +51,7 @@ describe('which guides belong to a screen (FE-HLP-5)', () => {
 
   it('the staff alert page is not taken for an alert page', () => {
     const staff: Screen = { route: '/weather/alerts/new', path: '/weather/alerts/new', query: {} };
-    expect(ids(guidesForScreen(GUIDES, staff))).toEqual([]);
+    expect(ids(guidesForScreen(GUIDES, staff))).toEqual(['send-staff-alert']);
   });
 
   it('a screen without guides has none', () => {

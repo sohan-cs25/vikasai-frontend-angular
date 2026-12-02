@@ -142,3 +142,60 @@ test('using the panel makes no backend request', async ({ page }) => {
   expect(apiRequests).toEqual([]);
   expect(problems).toEqual([]);
 });
+
+// covers: FE-HLP-7, FE-HLP-5 (T-903: the panel on each weather screen lists that screen's guides)
+test("the panel on each weather screen shows that screen's guides", async ({ page }) => {
+  const problems = collectConsoleProblems(page);
+  await signIn(page);
+  await page.evaluate(() => window.__mockApi!.seedWeatherEvents());
+  const nav = page.getByRole('navigation', { name: 'Main' });
+  const setupTabs: [string, string][] = [
+    ['Settings', 'How to switch weather alerts on or off'],
+    ['Levels', 'How to write level headlines'],
+    ['Places', 'How to add places'],
+    ['Thresholds', 'How to add thresholds'],
+    ['Advisories', 'How to add advisories'],
+    ['Occupations', 'How to map occupations'],
+  ];
+  await nav.getByRole('link', { name: 'Setup' }).click();
+  await helpButton(page).click();
+  for (const [tab, own] of setupTabs) {
+    // By keyboard: at 1280 px with the panel open the tab row scrolls (Material shows arrows),
+    // so the last tabs can be out of view for a mouse click (noted in tasks.md, T-903).
+    await page.getByRole('tab', { name: tab }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(new RegExp(`/weather/setup/${tab.toLowerCase()}$`));
+    const region = panel(page);
+    await expect(region.getByText('Guides for this page:')).toBeVisible();
+    await expect(region.getByRole('button', { name: /^How/ })).toHaveText([
+      own,
+      'How weather alerts are created',
+    ]);
+  }
+
+  // A screen with one guide opens on it; with several, the list.
+  const expectGuides = async (titles: string[]) => {
+    const region = panel(page);
+    if (titles.length === 1) {
+      await expect(region.getByRole('heading', { level: 2, name: titles[0] })).toBeVisible();
+    } else {
+      await expect(region.getByRole('button', { name: /^How/ })).toHaveText(titles);
+    }
+  };
+  await nav.getByRole('link', { name: 'Alerts' }).click();
+  await expectGuides([
+    'How weather alerts are created',
+    'How to approve or cancel a waiting weather alert',
+    'How to send a staff alert',
+  ]);
+  await page.getByRole('link', { name: 'New staff alert' }).click();
+  await expectGuides(['How to send a staff alert']);
+  await nav.getByRole('link', { name: 'Events' }).click();
+  await expectGuides(['How to close a weather event early']);
+  await page.getByRole('table', { name: 'Events' }).getByRole('link').first().click();
+  await expect(page).toHaveURL(/\/weather\/events\/[0-9a-f-]+$/);
+  await expectGuides(['How to close a weather event early']);
+  await nav.getByRole('link', { name: 'Checks' }).click();
+  await expectGuides(['How to read weather checks']);
+  expect(problems).toEqual([]);
+});

@@ -103,16 +103,17 @@ describe('Help panel beside the page (T-902)', () => {
 
   // covers: FE-HLP-4 (screen links navigate and keep the panel and the guide)
   it('a screen link moves the page and keeps the panel on the guide', async () => {
-    const path = await open('/weather/setup/settings');
+    const path = await open(PLACES);
     const region = await openPanel();
-    expect(
-      await within(region).findByRole('heading', {
-        level: 2,
-        name: 'How weather alerts are created',
-      }),
-    ).toBeTruthy();
-    fireEvent.click(within(region).getByRole('link', { name: 'Open Weather → Setup → Levels' }));
-    await vi.waitFor(() => expect(path()).toBe('/weather/setup/levels'), WAIT);
+    fireEvent.click(within(region).getByRole('button', { name: 'How weather alerts are created' }));
+    await within(region).findByRole('heading', {
+      level: 2,
+      name: 'How weather alerts are created',
+    });
+    fireEvent.click(
+      within(region).getAllByRole('link', { name: 'Open Weather → Setup → Settings' })[0],
+    );
+    await vi.waitFor(() => expect(path()).toBe('/weather/setup/settings'), WAIT);
     expect(
       within(panel()).getByRole('heading', { level: 2, name: 'How weather alerts are created' }),
     ).toBeTruthy();
@@ -162,6 +163,7 @@ describe('Help panel beside the page (T-902)', () => {
     const codes = ALL_PERMISSION_CODES.filter((c) => c !== 'whatsapp_accounts.manage');
     await open('/weather/setup/settings', codes);
     const region = await openPanel();
+    fireEvent.click(within(region).getByRole('button', { name: 'How weather alerts are created' }));
     await within(region).findByRole('heading', {
       level: 2,
       name: 'How weather alerts are created',

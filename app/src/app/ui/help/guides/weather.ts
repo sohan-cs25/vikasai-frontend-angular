@@ -32,44 +32,25 @@ export const WEATHER_GUIDES: readonly Guide[] = [
       },
       {
         text:
-          'In Levels, write the headline for each hazard and level you want to send, and choose ' +
-          'which are Urgent and the Hold minutes (how long an alert waits before it is sent). A ' +
-          'level without a headline is not sent. Press "Save all".',
-        link: { kind: 'screen', label: 'Weather → Setup → Levels', url: '/weather/setup/levels' },
+          'In Levels, write the headline for each hazard and level you want to send. A level ' +
+          'without a headline is not sent.',
+        link: { kind: 'guide', guideId: 'level-headlines' },
+      },
+      {
+        text: 'In Occupations, match member occupations to work settings (Outdoor, Indoor or Both).',
+        link: { kind: 'guide', guideId: 'map-occupations' },
       },
       {
         text:
-          'In Occupations, press "+ Add row" for each occupation your members have, choose its ' +
-          'work setting (Outdoor, Indoor or Both), and press "Save all". Values are matched to ' +
-          "the members' occupation ignoring case.",
-        link: {
-          kind: 'screen',
-          label: 'Weather → Setup → Occupations',
-          url: '/weather/setup/occupations',
-        },
+          'In Advisories, add an advisory for each group of members you want to reach, each with ' +
+          'an approved Gujarati template of the weather WhatsApp account.',
+        link: { kind: 'guide', guideId: 'add-advisories' },
       },
       {
         text:
-          'In Advisories, press "Add advisory" for each group of members you want to reach: ' +
-          'choose the Hazard, enter a Name, choose the Template and the Target (By work setting, ' +
-          'By occupation, or Members with no mapped occupation), and press "Add advisory". The ' +
-          'template must be an approved Gujarati (gu) template of the weather WhatsApp account; ' +
-          'if none is offered, create one in Templates and wait until WhatsApp approves it.',
-        link: {
-          kind: 'screen',
-          label: 'Weather → Setup → Advisories',
-          url: '/weather/setup/advisories',
-        },
-      },
-      {
-        text:
-          'Back in Settings, press "Switch on…", type ON and confirm. From now on places are ' +
-          'checked on schedule and alerts are sent automatically after their hold.',
-        link: {
-          kind: 'screen',
-          label: 'Weather → Setup → Settings',
-          url: '/weather/setup/settings',
-        },
+          'Back in Settings, switch weather alerts on. From then on places are checked on ' +
+          'schedule and alerts are sent automatically after their hold.',
+        link: { kind: 'guide', guideId: 'switch-weather' },
       },
     ],
     notes: [
@@ -165,6 +146,163 @@ export const WEATHER_GUIDES: readonly Guide[] = [
     screens: ['/weather/setup/thresholds'],
   },
   {
+    id: 'level-headlines',
+    title: 'How to write level headlines',
+    area: 'Weather',
+    audience: 'Setting up',
+    permission: 'weather.manage',
+    summary:
+      'Each hazard and level (Yellow, Orange, Red) has a short Gujarati headline that starts ' +
+      'the alert, and says whether it is urgent and how long the alert waits before it is sent.',
+    steps: [
+      {
+        text: 'Open the Levels tab of Weather setup. It lists every hazard with each level.',
+        link: { kind: 'screen', label: 'Weather → Setup → Levels', url: '/weather/setup/levels' },
+      },
+      {
+        text:
+          'In the Headline of a row, type the headline in Gujarati. The counter shows how many ' +
+          'characters are used out of 60; a row without a headline shows "Not sent".',
+      },
+      {
+        text:
+          'Tick Urgent for a level that must not wait for the night window, and set the Hold ' +
+          'minutes: how long the alert waits for review before it is sent automatically.',
+      },
+      {
+        text: 'Press "Save all". Every row is saved together; rows without a headline are left out.',
+      },
+    ],
+    notes: [
+      'An alert waits for its hold time (and, unless urgent, for the night window to end) ' +
+        'before it is sent automatically.',
+      'A new row gets 60 hold minutes, or 15 when you tick Urgent.',
+    ],
+    next: ['add-advisories'],
+    screens: ['/weather/setup/levels'],
+  },
+  {
+    id: 'map-occupations',
+    title: 'How to map occupations',
+    area: 'Weather',
+    audience: 'Setting up',
+    permission: 'weather.manage',
+    summary:
+      "Advisories can be aimed at a work setting. This table says which members' occupations " +
+      'are outdoor, indoor or both.',
+    steps: [
+      {
+        text: 'Open the Occupations tab of Weather setup.',
+        link: {
+          kind: 'screen',
+          label: 'Weather → Setup → Occupations',
+          url: '/weather/setup/occupations',
+        },
+      },
+      {
+        text:
+          'Press "+ Add row", type an occupation exactly as members have it, and choose its Work ' +
+          'setting: Outdoor, Indoor or Both.',
+      },
+      { text: 'Repeat for each occupation, then press "Save all".' },
+    ],
+    notes: [
+      "Each value is matched to the members' occupation attribute, ignoring case. An " +
+        'occupation may appear only once.',
+      'Members whose occupation is missing or not in the table receive the advisories for ' +
+        '"Members with no mapped occupation".',
+    ],
+    next: ['add-advisories'],
+    screens: ['/weather/setup/occupations'],
+  },
+  {
+    id: 'add-advisories',
+    title: 'How to add advisories',
+    area: 'Weather',
+    audience: 'Setting up',
+    permission: 'weather.manage',
+    summary:
+      'An advisory is the WhatsApp message one group of members receives for a hazard, for ' +
+      'example outdoor workers during a heatwave. A member receives every advisory that matches.',
+    before: ['map-occupations'],
+    steps: [
+      {
+        text:
+          'Check that Settings names the weather WhatsApp account; templates are offered only ' +
+          'from it.',
+        link: {
+          kind: 'screen',
+          label: 'Weather → Setup → Settings',
+          url: '/weather/setup/settings',
+        },
+      },
+      {
+        text: 'Open the Advisories tab and press "Add advisory".',
+        link: {
+          kind: 'screen',
+          label: 'Weather → Setup → Advisories',
+          url: '/weather/setup/advisories',
+        },
+      },
+      { text: 'Choose the Hazard and enter a Name.' },
+      {
+        text:
+          'Choose the Template. Only approved Gujarati (gu) templates of the weather account are ' +
+          'offered; if the one you need is missing, create it in Templates and wait until ' +
+          'WhatsApp approves it.',
+      },
+      {
+        text:
+          'Under Target, choose who receives it: "By work setting" (tick Outdoor, Indoor or ' +
+          'Both), "By occupation" (choose occupations from the occupation mapping), or "Members ' +
+          'with no mapped occupation".',
+      },
+      {
+        text: 'Leave "Enabled (used by the next alerts)" ticked and press "Add advisory".',
+      },
+    ],
+    notes: [
+      'Marketing templates cost more and members can block them; prefer a utility template. ' +
+        'The form warns you when you choose one.',
+      'The hazard cannot be changed later. To stop using an advisory, press Disable in its row; ' +
+        'Enable turns it back on.',
+    ],
+    next: ['switch-weather'],
+    screens: ['/weather/setup/advisories'],
+  },
+  {
+    id: 'switch-weather',
+    title: 'How to switch weather alerts on or off',
+    area: 'Weather',
+    audience: 'Setting up',
+    permission: 'weather.manage',
+    summary:
+      'When weather alerts are on, places are checked on schedule and alerts are sent ' +
+      'automatically after their hold. When off, nothing is checked or sent automatically.',
+    before: ['weather-alerts'],
+    steps: [
+      {
+        text: 'Open the Settings tab of Weather setup. "Weather alerts:" says whether they are on.',
+        link: {
+          kind: 'screen',
+          label: 'Weather → Setup → Settings',
+          url: '/weather/setup/settings',
+        },
+      },
+      { text: 'Press "Switch on…" (or "Switch off…").' },
+      {
+        text:
+          'Read what will happen, type ON (or OFF) in the box, and press "Switch on" (or ' +
+          '"Switch off").',
+      },
+    ],
+    notes: [
+      'While switched off, alerts already waiting to send stay waiting; nothing is sent ' +
+        'automatically.',
+    ],
+    screens: ['/weather/setup/settings'],
+  },
+  {
     id: 'approve-alert',
     title: 'How to approve or cancel a waiting weather alert',
     area: 'Weather',
@@ -194,5 +332,104 @@ export const WEATHER_GUIDES: readonly Guide[] = [
       'The menu shows how many alerts are waiting, so you can see them from any page.',
     ],
     screens: ['/weather/alerts', '/weather/alerts/:alertId'],
+  },
+  {
+    id: 'send-staff-alert',
+    title: 'How to send a staff alert',
+    area: 'Weather',
+    audience: 'Everyday tasks',
+    permission: 'weather.trigger',
+    summary:
+      'Send a weather alert yourself, for places you choose, for example when you hear of a ' +
+      'flood before any forecast shows it. You see who would receive it before you send.',
+    steps: [
+      {
+        text: 'Open Weather → Alerts and press "New staff alert".',
+        link: { kind: 'screen', label: 'Weather → Alerts', url: '/weather/alerts' },
+      },
+      { text: 'Choose the Hazard and the Level.' },
+      {
+        text:
+          'Under Places, tick the places (only places exposed to the hazard are listed). Use ' +
+          '"Search places" and "Select all shown" for many places; at most 500.',
+      },
+      {
+        text: "Enter the Duration (hours), from 1 to 720: how long the alert's events stay open.",
+      },
+      {
+        text:
+          'Press Preview. Check the changes per place, the headline (from Levels), each ' +
+          'advisory with its members and template, and about how many members will receive a ' +
+          'message.',
+      },
+      {
+        text:
+          'Press "Send now" and confirm with "Send now". The alert\'s page opens. To change ' +
+          'something first, press Edit.',
+      },
+    ],
+    notes: [
+      'Any change to the form clears the preview; preview again before sending.',
+      'If every place already has an open alert at this level or higher, no new alert is ' +
+        'created and the form says so.',
+      'While weather alerts are switched off you can preview, but not send.',
+    ],
+    screens: ['/weather/alerts', '/weather/alerts/new'],
+  },
+  {
+    id: 'close-event',
+    title: 'How to close a weather event early',
+    area: 'Weather',
+    audience: 'Everyday tasks',
+    permission: 'weather.trigger',
+    summary:
+      'An event is one hazard at one place. It ends by itself; close it early when the danger ' +
+      'is over or it was raised by mistake.',
+    steps: [
+      {
+        text: 'Open Weather → Events. The list shows open events; choose Ended or All under Open to see others.',
+        link: { kind: 'screen', label: 'Weather → Events', url: '/weather/events' },
+      },
+      { text: 'Open the event by its hazard.' },
+      {
+        text:
+          'Press "Close event…". The question lists the alerts waiting to send that lose this ' +
+          'place, with their number of places before and after.',
+      },
+      { text: 'Press "Close event" to confirm, or Back to keep it open.' },
+    ],
+    notes: [
+      'An alert left with no places is cancelled. A later forecast crossing opens a new event.',
+    ],
+    screens: ['/weather/events', '/weather/events/:eventId'],
+  },
+  {
+    id: 'read-checks',
+    title: 'How to read weather checks',
+    area: 'Weather',
+    audience: 'Everyday tasks',
+    permission: 'weather.read',
+    summary:
+      'Each check is one look at the forecast (or an IMD warning) for one hazard at one place, ' +
+      'and says whether a threshold was crossed.',
+    steps: [
+      {
+        text: 'Open Weather → Checks. Use Hazard, Place and Result to narrow the list.',
+        link: { kind: 'screen', label: 'Weather → Checks', url: '/weather/checks' },
+      },
+      {
+        text:
+          'Result says what happened: "Threshold crossed", "Below thresholds", "Check failed" ' +
+          'or "Not checked".',
+      },
+      {
+        text:
+          'Press the time of a check to see it beside the list: for a forecast, the Max °C, Min ' +
+          "°C and Rain mm of each day and each level's threshold and result; for IMD, the " +
+          'colour and warning codes of each day. Press Close when done.',
+      },
+    ],
+    notes: ['Places are checked on the schedule set in Weather setup → Settings.'],
+    screens: ['/weather/checks'],
   },
 ];
