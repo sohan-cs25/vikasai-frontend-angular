@@ -20,7 +20,10 @@ const AUDIENCE_INTRO: Readonly<Record<GuideAudience, string>> = {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink],
   template: `
-    <p class="intro">Step-by-step guides for using the platform.</p>
+    <p class="intro">
+      Step-by-step guides for using the platform. You can also press <strong>? Help</strong> at the
+      top of a page to see the guides for that page next to it.
+    </p>
     @for (group of groups(); track group.audience) {
       <section [attr.aria-labelledby]="'help-group-' + $index">
         <h2 [id]="'help-group-' + $index">{{ group.audience }}</h2>

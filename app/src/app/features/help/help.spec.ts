@@ -122,6 +122,10 @@ describe('In-app help: Help page and guide pages (T-901)', () => {
         'For administrators setting the platform up. Follow these in the order shown.',
       ),
     ).toBeTruthy();
+    // The introduction points to the panel (FE-HLP-1 wireframe; FM9 review).
+    expect(screen.getByRole('main').textContent).toContain(
+      'You can also press ? Help at the top of a page to see the guides for that page next to it.',
+    );
   });
 
   // covers: FE-HLP-3, AC-FE-HLP-1 (operator part: only the guides the codes allow)
