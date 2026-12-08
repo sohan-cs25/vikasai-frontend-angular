@@ -339,3 +339,45 @@ test('the panel on the contact and audience screens shows their guides', async (
   ]);
   expect(problems).toEqual([]);
 });
+
+// covers: FE-HLP-7, FE-HLP-5 (T-907: the panel on each template screen lists its guides)
+test('the panel on the template screens shows their guides', async ({ page }) => {
+  const problems = collectConsoleProblems(page);
+  await signIn(page);
+  const region = panel(page);
+  const titles = () => region.getByRole('button', { name: /^How/ });
+
+  await page
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'Templates' })
+    .click();
+  await helpButton(page).click();
+  await expect(titles()).toHaveText([
+    'How to create a template',
+    'How to sync templates and check review status',
+  ]);
+  await page.getByRole('link', { name: 'New template' }).click();
+  await expect(titles()).toHaveText([
+    'How to create a template',
+    'How to add an image or video header',
+  ]);
+
+  await page
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'Templates' })
+    .click();
+  await page.getByRole('table').getByRole('link').first().click();
+  await expect(page).toHaveURL(/\/templates\/[0-9a-f-]+$/);
+  await expect(
+    region.getByRole('heading', {
+      level: 2,
+      name: 'How to sync templates and check review status',
+    }),
+  ).toBeVisible();
+  await page.getByRole('link', { name: 'Edit' }).click();
+  await expect(page).toHaveURL(/\/templates\/[0-9a-f-]+\/edit$/);
+  await expect(
+    region.getByRole('heading', { level: 2, name: 'How to add an image or video header' }),
+  ).toBeVisible();
+  expect(problems).toEqual([]);
+});

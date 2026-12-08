@@ -3,6 +3,7 @@ import { ADMIN_GUIDES } from './admin';
 import { CAMPAIGN_GUIDES } from './campaigns';
 import { CONTACT_GUIDES } from './contacts';
 import { NOTIFICATION_GUIDES } from './notifications';
+import { TEMPLATE_GUIDES } from './templates';
 import { WEATHER_GUIDES } from './weather';
 
 /**
@@ -13,6 +14,7 @@ export const GUIDES: readonly Guide[] = [
   ...CAMPAIGN_GUIDES,
   ...NOTIFICATION_GUIDES,
   ...CONTACT_GUIDES,
+  ...TEMPLATE_GUIDES,
   ...WEATHER_GUIDES,
   ...ADMIN_GUIDES,
 ];
