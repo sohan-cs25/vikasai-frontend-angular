@@ -381,3 +381,27 @@ test('the panel on the template screens shows their guides', async ({ page }) =>
   ).toBeVisible();
   expect(problems).toEqual([]);
 });
+
+// covers: FE-HLP-7, FE-HLP-5 (T-908: the panel on each Admin screen shows its guide)
+test('the panel on the Admin screens shows their guides', async ({ page }) => {
+  const problems = collectConsoleProblems(page);
+  await signIn(page);
+  const region = panel(page);
+  const nav = page.getByRole('navigation', { name: 'Main' });
+  const screens: [string, string][] = [
+    ['Users', 'How to add a user and choose a role'],
+    ['Roles', 'How to add a user and choose a role'],
+    ['Business settings', 'How to change business settings'],
+    ['WhatsApp accounts', 'How to set up a WhatsApp account'],
+    ['API clients', 'How to add an API client'],
+    ['Audit log', 'How to read the audit log'],
+    ['Failed work', 'How to check failed work'],
+  ];
+  await nav.getByRole('link', { name: 'Users' }).click();
+  await helpButton(page).click();
+  for (const [link, guide] of screens) {
+    await nav.getByRole('link', { name: link, exact: true }).click();
+    await expect(region.getByRole('heading', { level: 2, name: guide })).toBeVisible();
+  }
+  expect(problems).toEqual([]);
+});

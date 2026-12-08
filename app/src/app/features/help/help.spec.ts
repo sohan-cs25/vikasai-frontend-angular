@@ -66,6 +66,7 @@ describe('In-app help: Help page and guide pages (T-901)', () => {
       'Audiences',
       'Templates',
       'Weather',
+      'Admin',
       'Setting up',
       'Notifications',
       'Templates',
@@ -95,6 +96,8 @@ describe('In-app help: Help page and guide pages (T-901)', () => {
       'How to send a staff alert',
       'How to close a weather event early',
       'How to read weather checks',
+      'How to read the audit log',
+      'How to check failed work',
       'How to create a scheduled notification rule',
       'How to create an event notification rule',
       'How to create a template',
@@ -106,7 +109,10 @@ describe('In-app help: Help page and guide pages (T-901)', () => {
       'How to map occupations',
       'How to add advisories',
       'How to switch weather alerts on or off',
+      'How to add a user and choose a role',
       'How to set up a WhatsApp account',
+      'How to change business settings',
+      'How to add an API client',
     ]);
     expect(
       screen.getByText(/A place is checked only for the hazards it is exposed to\./),
@@ -159,6 +165,8 @@ describe('In-app help: Help page and guide pages (T-901)', () => {
     expect(guideTitles()).toEqual([
       'How to follow a campaign that is sending',
       'How to read weather checks',
+      'How to read the audit log',
+      'How to check failed work',
     ]);
     expect(screen.queryByRole('link', { name: 'How to add places' })).toBeNull();
   });
