@@ -34,6 +34,3 @@ test-results/
 /.github/prompts/
 /contract/README.md
 /contract/CHANGELOG.md
-# The current README.md is the spec kit's; replace it with a code README and remove
-# this line when the app needs one.
-/README.md
