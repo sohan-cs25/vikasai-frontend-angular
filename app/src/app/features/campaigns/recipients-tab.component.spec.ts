@@ -299,6 +299,46 @@ describe('Recipients tab (FE-CMP-10)', () => {
     });
   });
 
+  describe('launch checks follow recipient changes (FE-CMP-12)', () => {
+    const NO_VALID = 'There are no valid recipients.';
+
+    function startButton(): HTMLButtonElement {
+      return within(screen.getByRole('group', { name: 'Campaign actions' })).getByRole('button', {
+        name: 'Start now',
+      }) as HTMLButtonElement;
+    }
+
+    it('adding valid recipients clears "no valid recipients" and enables Start', async () => {
+      await openRecipients(fakeCampaignIn('draft'), { rows: [] });
+      expect(await screen.findByText(NO_VALID)).toBeTruthy();
+      expect(startButton().disabled).toBe(true);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Add from audience' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Add recipients from an audience' });
+      fireEvent.click(await within(dialog).findByRole('combobox', { name: 'Audience' }));
+      fireEvent.click(await screen.findByRole('option', { name: 'Test audience 01' }));
+      await mapDefaultPlaceholders(dialog);
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Add recipients' }));
+      await screen.findByText(/Added 3 recipients/);
+
+      await vi.waitFor(() => expect(screen.queryByText(NO_VALID)).toBeNull(), WAIT);
+      await vi.waitFor(() => expect(startButton().disabled).toBe(false), WAIT);
+    }, 15_000);
+
+    it('removing the last valid recipient shows "no valid recipients" and disables Start', async () => {
+      await openRecipients(fakeCampaignIn('draft'), {
+        rows: [fakeRecipient({ display_name: 'Test Member 01' })],
+      });
+      await vi.waitFor(() => expect(startButton().disabled).toBe(false), WAIT);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Remove recipient Test Member 01' }));
+      await screen.findByText('The recipient was removed.');
+
+      expect(await screen.findByText(NO_VALID, {}, WAIT)).toBeTruthy();
+      expect(startButton().disabled).toBe(true);
+    }, 15_000);
+  });
+
   describe('Paste list (FE-CMP-9)', () => {
     async function openPaste() {
       fireEvent.click(screen.getByRole('button', { name: 'Paste list' }));

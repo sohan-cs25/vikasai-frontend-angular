@@ -273,6 +273,8 @@ export class RecipientsTabComponent {
   readonly campaign = input.required<CampaignResponse>();
   /** An action was refused because the campaign changed elsewhere (FE-CMP-6). */
   readonly stale = output<ApiError>();
+  /** Recipients were added, removed or refreshed: the launch checks need loading again. */
+  readonly changed = output<void>();
 
   readonly #data = inject(RecipientsData);
   readonly #dialog = inject(MatDialog);
@@ -403,6 +405,7 @@ export class RecipientsTabComponent {
       this.actionError.set(null);
       this.result.set(outcome.summary);
       this.reload();
+      this.changed.emit();
     } else if (outcome && 'stale' in outcome) {
       // The campaign changed elsewhere (for example it was started): the page refreshes.
       this.stale.emit(outcome.stale);
@@ -431,6 +434,7 @@ export class RecipientsTabComponent {
     try {
       await action();
       this.reload();
+      this.changed.emit();
     } catch (error) {
       if (isApiError(error) && error.code === 'invalid_state_transition') {
         this.stale.emit(error);

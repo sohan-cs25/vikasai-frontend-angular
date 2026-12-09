@@ -228,7 +228,11 @@ export function finalBanner(campaign: CampaignResponse): string | null {
                 />
               }
               @case ('recipients') {
-                <app-recipients-tab [campaign]="campaign" (stale)="refreshStale()" />
+                <app-recipients-tab
+                  [campaign]="campaign"
+                  (stale)="refreshStale()"
+                  (changed)="reloadPreview()"
+                />
               }
               @case ('setup') {
                 <app-setup-tab
