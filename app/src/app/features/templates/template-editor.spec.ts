@@ -187,6 +187,28 @@ describe('Template editor (FE-TPL-7)', () => {
     expect(await screen.findByRole('option', { name: 'Marathi (mr)' })).toBeTruthy();
   });
 
+  // covers: FE-TPL-7 (searchable language list)
+  it('opening the language list shows every language, not only those matching the current one', async () => {
+    await open('/templates/new');
+    const language = (await screen.findByRole('combobox', {
+      name: 'Language',
+    })) as HTMLInputElement;
+    expect(language.value).toBe('gu');
+    fireEvent.focusIn(language);
+    const options = await screen.findAllByRole('option');
+    expect(options.map((o) => o.textContent?.trim()).slice(0, 3)).toEqual([
+      'Gujarati (gu)',
+      'Hindi (hi)',
+      'English (en)',
+    ]);
+    type(language, 'hind');
+    await vi.waitFor(() =>
+      expect(screen.getAllByRole('option').map((o) => o.textContent?.trim())).toEqual([
+        'Hindi (hi)',
+      ]),
+    );
+  });
+
   // covers: AC-FE-TPL-1 (header variable)
   it('a header variable needs its example before Submit is enabled', async () => {
     await open('/templates/new');

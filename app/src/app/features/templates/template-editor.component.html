@@ -61,8 +61,14 @@
           </mat-form-field>
           <mat-form-field appearance="outline">
             <mat-label>Language</mat-label>
-            <input matInput formControlName="language" [matAutocomplete]="languages" />
-            <mat-autocomplete #languages="matAutocomplete">
+            <input
+              matInput
+              formControlName="language"
+              [matAutocomplete]="languages"
+              (focus)="showAllLanguages()"
+              (input)="filterLanguages($event)"
+            />
+            <mat-autocomplete #languages="matAutocomplete" (optionSelected)="showAllLanguages()">
               @for (code of languageSuggestions(); track $index) {
                 <mat-option [value]="code">{{ languageText(code) }}</mat-option>
               }

@@ -191,8 +191,14 @@ export class TemplateEditorComponent {
   readonly footerCount = computed(() => codePointLength(this.#value().footer));
   readonly needsExamples = computed(() => missingExamples(this.#value()));
   readonly preview = computed(() => componentsToPreview(toComponents(this.#value()).components));
+  /**
+   * What the user has typed into Language since focusing it. The list filters by this, not
+   * by the field's value, so a field holding a language (the default `gu`, or an edited
+   * template's) still offers every language when it is opened.
+   */
+  readonly #languageFilter = signal('');
   readonly languageSuggestions = computed(() => {
-    const typed = this.#value().language.toLowerCase();
+    const typed = this.#languageFilter().trim().toLowerCase();
     return WHATSAPP_TEMPLATE_LANGUAGES.filter(
       (code) =>
         code.toLowerCase().includes(typed) || languageLabel(code).toLowerCase().includes(typed),
@@ -221,6 +227,15 @@ export class TemplateEditorComponent {
 
   languageText(code: string): string {
     return languageLabel(code);
+  }
+
+  /** Language field: typing filters the list; focusing it, or choosing a language, shows all. */
+  filterLanguages(event: Event): void {
+    this.#languageFilter.set((event.target as HTMLInputElement).value);
+  }
+
+  showAllLanguages(): void {
+    this.#languageFilter.set('');
   }
 
   addVariable(): void {
