@@ -5,6 +5,7 @@
     "ng": "ng",
     "start": "ng serve",
     "start:backend": "ng serve --configuration backend",
+    "start:tunnel": "ng serve --configuration tunnel",
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
     "api:generate": "ng-openapi-gen",

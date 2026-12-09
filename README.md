@@ -17,6 +17,7 @@ returns, not from the role name.
 
 - [Quick start](#quick-start)
 - [Running against a local backend](#running-against-a-local-backend)
+- [Sharing your local app on a public URL (ngrok)](#sharing-your-local-app-on-a-public-url-ngrok)
 - [Commands](#commands)
 - [Project layout](#project-layout)
 - [How the app works](#how-the-app-works)
@@ -40,8 +41,8 @@ npm start       # http://localhost:4200
 `npm start` runs the app against a **mocked API** in the browser (MSW), so you do not
 need the backend. Sign in with the test account:
 
-| Email | Password | Access |
-|---|---|---|
+| Email                      | Password           | Access                           |
+| -------------------------- | ------------------ | -------------------------------- |
 | `test.user01@example.test` | `fake-password-01` | Administrator (every permission) |
 
 The mocked API, its sample data and this test account exist only in development and
@@ -69,22 +70,69 @@ npx playwright install chromium firefox
 Only point the app at a backend running on your own machine, never at a shared or
 production one.
 
+## Sharing your local app on a public URL (ngrok)
+
+Use this to let colleagues try the app running on your machine, with your local
+backend. The Angular dev server serves the app **and forwards** `/api/` and `/webhooks/`
+to the backend on `127.0.0.1:8000` (`app/proxy.conf.json`), so the browser sees a
+single site: the sign-in cookie works and no CORS setup is needed for normal calls.
+
+```
+visitor ──https──> ngrok ──> npm run start:tunnel (:4200) ──┬── the app
+                                                            └── /api/, /webhooks/ ──> backend :8000
+```
+
+**Once:** install ngrok (https://ngrok.com/download), sign up and run
+`ngrok config add-authtoken <your token>`. Claim your account's free **static domain**
+(ngrok dashboard → Domains) so the address stays the same between restarts.
+
+**Each time:**
+
+1. Start the backend on `127.0.0.1:8000`.
+2. In `app/`, run `npm run start:tunnel` (stop any other `npm start` on port 4200 first).
+3. In another terminal, run `ngrok http 4200 --url=<your static domain>` (or plain
+   `ngrok http 4200` for a random address).
+4. **Backend setting:** add the ngrok address to the backend's `CORS_ALLOWED_ORIGINS`
+   (comma-separated, for example
+   `http://localhost:4200,https://<your static domain>`) and restart the backend. The
+   backend checks the browser's `Origin` on token refresh and sign-out; without this,
+   users are signed out when they reload the page or after a few minutes.
+5. Open `https://<your domain>`, press **Visit Site** on ngrok's notice, and sign in.
+
+**360dialog callbacks** can use the same address:
+`https://<your domain>/webhooks/360dialog/<account id>`. If you already run a separate
+tunnel for the backend, keep using that one for webhooks.
+
+Things to know:
+
+- The `tunnel` configuration accepts only `*.ngrok-free.app`, `*.ngrok-free.dev` and
+  `*.ngrok.app` host names (`allowedHosts` in `angular.json`); other tunnel services
+  need their domain added there.
+- Anyone with the link reaches your backend's real data, and real WhatsApp sends if
+  `ALLOW_REAL_SENDS=true`. Share it only with the people who need it, give them their
+  own accounts with the lowest role that works, and stop ngrok when you are done.
+- All visitors reach the backend from `127.0.0.1`, so they share its per-address limits
+  (for example on sign-in attempts).
+- This is for demos and testing. For real use, deploy a production build
+  ([`docs/deployment.md`](docs/deployment.md)).
+
 ## Commands
 
 Run these from the `app/` folder.
 
-| Command | What it does |
-|---|---|
-| `npm start` | Development server with the mocked API, on http://localhost:4200 |
-| `npm run start:backend` | Development server using a backend at http://localhost:8000 |
-| `npm run build` | Production build into `dist/vikasai-frontend/browser/` |
-| `npm test` | Unit and component tests (Vitest, through `ng test`) |
-| `npm run e2e` | End-to-end tests in Chromium and Firefox (Playwright, with the mocked API) |
-| `npm run lint` | ESLint |
-| `npm run format` / `npm run format:check` | Format the code with Prettier / check it |
-| `npm run typecheck` | TypeScript check |
-| `npm run api:generate` | Regenerate the API client from `contract/openapi.yaml` |
-| `npm run api:check` | Fail if the generated API client is out of date with the contract |
+| Command                                   | What it does                                                                                                |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `npm start`                               | Development server with the mocked API, on http://localhost:4200                                            |
+| `npm run start:backend`                   | Development server using a backend at http://localhost:8000                                                 |
+| `npm run start:tunnel`                    | Development server that forwards `/api` and `/webhooks` to http://127.0.0.1:8000, for sharing through ngrok |
+| `npm run build`                           | Production build into `dist/vikasai-frontend/browser/`                                                      |
+| `npm test`                                | Unit and component tests (Vitest, through `ng test`)                                                        |
+| `npm run e2e`                             | End-to-end tests in Chromium and Firefox (Playwright, with the mocked API)                                  |
+| `npm run lint`                            | ESLint                                                                                                      |
+| `npm run format` / `npm run format:check` | Format the code with Prettier / check it                                                                    |
+| `npm run typecheck`                       | TypeScript check                                                                                            |
+| `npm run api:generate`                    | Regenerate the API client from `contract/openapi.yaml`                                                      |
+| `npm run api:check`                       | Fail if the generated API client is out of date with the contract                                           |
 
 **Before you open a pull request**, run all the checks and make sure they pass:
 
