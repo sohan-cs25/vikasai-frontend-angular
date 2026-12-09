@@ -914,6 +914,13 @@ export const weatherHandlers = [
       const next: Record<string, unknown> = { ...settings };
       for (const [k, v] of Object.entries(body)) if (v !== undefined && v !== null) next[k] = v;
       if (body.account_id === null) next['account_id'] = null;
+      // As the backend: weather cannot be switched on without an account (`required`).
+      // (Only checked when switching on: the default fixture is on without an account.)
+      if (body.enabled === true && !next['account_id']) {
+        return errorResponse(400, 'validation_error', 'Check the settings.', {
+          details: [{ field: 'account_id', code: 'required', message: 'Required' }],
+        });
+      }
       settings = { ...(next as unknown as WeatherSettingsResponse), updated_at: NOW() };
       return HttpResponse.json<WeatherSettingsResponse>(settings);
     },

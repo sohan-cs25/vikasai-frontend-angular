@@ -2,6 +2,7 @@
 import { fireEvent, screen, within } from '@testing-library/angular';
 import { http } from 'msw';
 
+import { FAKE_ACCOUNT_ID } from '../../../../../testing/fixtures/campaigns';
 import {
   ALL_PERMISSION_CODES,
   type PermissionCode,
@@ -20,7 +21,7 @@ import { LEVELS_EXPLAINED } from './levels-tab.component';
 import { DELETE_PLACE_WARNING, NOT_EXPOSED } from './places-tab.component';
 import { PLACE_EXISTS } from './place.dialog';
 import { READ_ONLY_NOTE } from './setup-page.component';
-import { SWITCH_OFF_EFFECT } from './settings-tab.component';
+import { ACCOUNT_BEFORE_SWITCH_ON, SWITCH_OFF_EFFECT } from './settings-tab.component';
 
 const WAIT = { timeout: 5000 };
 const RAPAR = '00000000-0000-4000-8000-00000000b102';
@@ -110,6 +111,79 @@ describe('Weather setup (FE-WTH-18..20)', () => {
       fireEvent.click(confirm);
       expect(await screen.findByText(/Weather alerts are off\./, {}, WAIT)).toBeTruthy();
       expect(bodies).toEqual([{ enabled: false }]);
+      expect(screen.getByRole('button', { name: 'Switch on…' })).toBeTruthy();
+    }, 15_000);
+
+    // covers: FE-WTH-18 (`required` account when switching on)
+    it('switching on without a saved account: no dialog, no request, the account field says why', async () => {
+      seedWeather([], { enabled: false });
+      const bodies = record('patch', '/weather/settings');
+      await open('/weather/setup/settings');
+      fireEvent.click(await screen.findByRole('button', { name: 'Switch on…' }, WAIT));
+      const message = await screen.findByText(ACCOUNT_BEFORE_SWITCH_ON, {}, WAIT);
+      expect(message.closest('mat-form-field')!.textContent).toContain('WhatsApp account');
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(bodies).toEqual([]);
+    }, 15_000);
+
+    // covers: FE-WTH-18
+    it('an account chosen but not saved: Switch on… asks to save, then Save saves it', async () => {
+      seedWeather([], { enabled: false });
+      const bodies = record('patch', '/weather/settings');
+      await open('/weather/setup/settings');
+      fireEvent.click(await screen.findByRole('combobox', { name: 'WhatsApp account' }, WAIT));
+      fireEvent.click(await screen.findByRole('option', { name: 'Test account 01' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Switch on…' }));
+      expect(await screen.findByText(ACCOUNT_BEFORE_SWITCH_ON, {}, WAIT)).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      expect(await screen.findByText(/Weather settings saved\./, {}, WAIT)).toBeTruthy();
+      expect(bodies).toEqual([{ account_id: FAKE_ACCOUNT_ID }]);
+      expect(screen.queryByText(ACCOUNT_BEFORE_SWITCH_ON)).toBeNull();
+    }, 15_000);
+
+    // covers: FE-WTH-18, AC-FE-WTH-13
+    it('switching on with a saved account sends {"enabled": true} only', async () => {
+      seedWeather([], { enabled: false, accountId: FAKE_ACCOUNT_ID });
+      const bodies = record('patch', '/weather/settings');
+      await open('/weather/setup/settings');
+      fireEvent.click(await screen.findByRole('button', { name: 'Switch on…' }, WAIT));
+      const dialog = await screen.findByRole('dialog');
+      const confirm = within(dialog).getByRole('button', {
+        name: 'Switch on',
+      }) as HTMLButtonElement;
+      fireEvent.input(within(dialog).getByRole('textbox'), { target: { value: 'ON' } });
+      await vi.waitFor(() => expect(confirm.disabled).toBe(false));
+      fireEvent.click(confirm);
+      expect(await screen.findByText(/Weather alerts are on\./, {}, WAIT)).toBeTruthy();
+      expect(bodies).toEqual([{ enabled: true }]);
+    }, 15_000);
+
+    // covers: FE-WTH-18 (`required` account from the server)
+    it('a `required` account refusal while switching on closes the dialog and shows on the field', async () => {
+      seedWeather([], { enabled: false, accountId: FAKE_ACCOUNT_ID });
+      server.use(
+        http.patch(apiPath('/weather/settings'), () =>
+          errorResponse(400, 'validation_error', 'Check the settings.', {
+            details: [{ field: 'account_id', code: 'required', message: 'x' }],
+          }),
+        ),
+      );
+      await open('/weather/setup/settings');
+      fireEvent.click(await screen.findByRole('button', { name: 'Switch on…' }, WAIT));
+      const dialog = await screen.findByRole('dialog');
+      const confirm = within(dialog).getByRole('button', {
+        name: 'Switch on',
+      }) as HTMLButtonElement;
+      fireEvent.input(within(dialog).getByRole('textbox'), { target: { value: 'ON' } });
+      await vi.waitFor(() => expect(confirm.disabled).toBe(false));
+      fireEvent.click(confirm);
+      const message = await screen.findByText(
+        'Choose the WhatsApp account for weather alerts first.',
+        {},
+        WAIT,
+      );
+      expect(message.closest('mat-form-field')!.textContent).toContain('WhatsApp account');
+      await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
       expect(screen.getByRole('button', { name: 'Switch on…' })).toBeTruthy();
     }, 15_000);
 

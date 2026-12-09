@@ -32,6 +32,9 @@ export const KEY_MAX = 100;
 export const SWITCH_OFF_EFFECT = 'Off: no checks, no automatic sending; held alerts stay held.';
 export const SWITCH_ON_EFFECT =
   'On: places are checked on schedule and alerts are sent automatically after their hold.';
+/** Shown on the account field when "Switch on…" is used before an account is saved. */
+export const ACCOUNT_BEFORE_SWITCH_ON =
+  'Choose the WhatsApp account for weather alerts and save, then switch weather alerts on.';
 
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
@@ -326,10 +329,22 @@ export class WeatherSettingsTabComponent {
     });
   }
 
-  /** AC-FE-WTH-13: type OFF (or ON); the body is `{"enabled": …}` only. */
+  /**
+   * AC-FE-WTH-13: type OFF (or ON); the body is `{"enabled": …}` only. Switching on needs a
+   * saved account (FE-WTH-18 `required`): without one the dialog does not open and the
+   * account field says why; a `required` refusal from the server closes the dialog and is
+   * shown on the field the same way.
+   */
   async toggle(s: WeatherSettingsResponse): Promise<void> {
     if (this.busy()) return;
     const next = !s.enabled;
+    if (next && !s.account_id) {
+      this.notice.set(null);
+      const account = this.form.controls.account_id;
+      account.setErrors({ server: ACCOUNT_BEFORE_SWITCH_ON });
+      account.markAsTouched();
+      return;
+    }
     this.busy.set(true);
     this.notice.set(null);
     try {
@@ -340,10 +355,13 @@ export class WeatherSettingsTabComponent {
         confirmLabel: next ? 'Switch on' : 'Switch off',
         item: 'weather settings',
         action: () => this.#data.saveSettings({ enabled: next }),
+        stopOn: (error) => error.details.some((d) => d.field === 'account_id'),
       });
       if (outcome && outcome !== true && 'result' in outcome) {
         this.settings.set(outcome.result);
         this.notice.set(`✓ Weather alerts are ${outcome.result.enabled ? 'on' : 'off'}.`);
+      } else if (outcome && outcome !== true && 'stopped' in outcome) {
+        this.#showFailure(outcome.stopped);
       }
     } finally {
       this.busy.set(false);
@@ -360,6 +378,9 @@ export class WeatherSettingsTabComponent {
       const c = this.form.controls[k.control];
       if (c.value.trim() !== c.value) c.setValue(c.value.trim());
     }
+    // Messages from an earlier attempt (a server refusal, or "save first" from Switch on…)
+    // must not block this one: re-run the validators, which drops them.
+    for (const c of Object.values(this.form.controls)) c.updateValueAndValidity();
     if (this.form.invalid) {
       this.form.markAllAsTouched();
       return;

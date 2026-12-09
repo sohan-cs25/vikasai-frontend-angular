@@ -269,6 +269,16 @@ test('setup: switch off and on, save a level, add a place and its exposure', asy
     page.getByText(/Weather alerts are switched off\. Nothing is checked or sent\./),
   ).toBeVisible();
   await page.getByRole('link', { name: 'Settings', exact: true }).click();
+  // FE-WTH-18: switching on needs a saved account; without one the field says why.
+  await page.getByRole('button', { name: 'Switch on…' }).click();
+  await expect(
+    page.getByText(/Choose the WhatsApp account for weather alerts and save/),
+  ).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.getByRole('combobox', { name: 'WhatsApp account' }).click();
+  await page.getByRole('option', { name: 'Test account 01' }).click();
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('✓ Weather settings saved.')).toBeVisible();
   await page.getByRole('button', { name: 'Switch on…' }).click();
   await page.getByRole('dialog').getByRole('textbox').fill('ON');
   await page.getByRole('dialog').getByRole('button', { name: 'Switch on' }).click();

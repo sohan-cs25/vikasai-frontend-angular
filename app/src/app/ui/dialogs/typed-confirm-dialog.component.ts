@@ -5,6 +5,8 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import type { Observable } from 'rxjs';
 
+import type { ApiError } from '../../core/api-error';
+
 import { ErrorBannerComponent } from '../error-banner.component';
 import { ActionRunner } from './action-runner';
 import type { ConfirmDialogResult } from './confirm-dialog.component';
@@ -17,6 +19,8 @@ export interface TypedConfirmDialogData<T = unknown> {
   readonly confirmLabel: string;
   readonly item?: string;
   readonly action?: () => Observable<T>;
+  /** Failures that end the dialog with `{ stopped }` instead of showing a banner. */
+  readonly stopOn?: (error: ApiError) => boolean;
 }
 
 /** Typed confirmation for irreversible actions (FE-FND-17). */
@@ -87,7 +91,12 @@ export class TypedConfirmDialogComponent<T> {
     this.#ref.disableClose = true;
     const outcome = await this.runner.run();
     this.#ref.disableClose = false;
-    if (outcome) this.#ref.close(outcome);
+    if (outcome) {
+      this.#ref.close(outcome);
+      return;
+    }
+    const error = this.runner.error();
+    if (error && this.data.stopOn?.(error)) this.#ref.close({ stopped: error });
   }
 
   cancel(): void {
