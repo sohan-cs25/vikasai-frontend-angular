@@ -46,6 +46,9 @@ export const REVIEW_EXPLAINED =
   'Asks WhatsApp for the latest review results for all templates of this account.';
 export const UNSUPPORTED_VERSION = 'This template uses features this app cannot send.';
 export const CANNOT_SHOW = 'This template uses parts the app cannot show.';
+/** A just-submitted template: the backend stores its content at the next sync (TPL-11). */
+export const NOT_SYNCED_YET =
+  'The content appears after the next sync with WhatsApp. Use “Check review status” to fetch it.';
 
 type CheckResult =
   | { readonly kind: 'ok'; readonly preview: PreviewMessage }
@@ -156,7 +159,9 @@ export function notSendableReason(template: TemplateResponse): string | null {
         @if (t.current_version?.supported === false) {
           <p class="note">ⓘ {{ unsupported }}</p>
         }
-        @if (currentPreview(); as message) {
+        @if (!t.current_version) {
+          <p class="note">ⓘ {{ notSyncedYet }}</p>
+        } @else if (currentPreview(); as message) {
           <app-whatsapp-preview [message]="message" label="Current version" />
         } @else {
           <p class="note">ⓘ {{ cannotShow }}</p>
@@ -274,6 +279,7 @@ export class TemplatePageComponent {
   readonly reviewExplained = REVIEW_EXPLAINED;
   readonly unsupported = UNSUPPORTED_VERSION;
   readonly cannotShow = CANNOT_SHOW;
+  readonly notSyncedYet = NOT_SYNCED_YET;
 
   readonly #id = toSignal(this.#route.paramMap.pipe(map((p) => p.get('id') ?? '')), {
     requireSync: true,

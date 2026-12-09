@@ -25,7 +25,12 @@ import {
   NAME_REUSE_WARNING,
   WEATHER_ADVISORY_IN_USE,
 } from './delete-template.dialog';
-import { REVIEW_EXPLAINED, UNSUPPORTED_VERSION } from './template-page.component';
+import {
+  CANNOT_SHOW,
+  NOT_SYNCED_YET,
+  REVIEW_EXPLAINED,
+  UNSUPPORTED_VERSION,
+} from './template-page.component';
 
 const IMAGE = '00000000-0000-4000-8000-0000000000b1';
 const PENDING = '00000000-0000-4000-8000-0000000000b5';
@@ -103,6 +108,13 @@ describe('Template page (FE-TPL-3)', () => {
     expect(
       await screen.findByText(/Not sendable: This template uses features this app cannot send\./),
     ).toBeTruthy();
+  });
+
+  it('a newly submitted template without content yet says it appears after the next sync', async () => {
+    seedTemplates([fakeTemplate({ status: 'pending', sendable: false, current_version: null })]);
+    await open(IMAGE);
+    expect(await screen.findByText(new RegExp(NOT_SYNCED_YET))).toBeTruthy();
+    expect(screen.queryByText(new RegExp(CANNOT_SHOW))).toBeNull();
   });
 
   // covers: FE-TPL-4, AC-FE-TPL-4
