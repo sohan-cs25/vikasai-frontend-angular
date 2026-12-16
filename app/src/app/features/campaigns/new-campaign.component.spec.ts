@@ -31,6 +31,7 @@ import type { CreateCampaignRequest } from '../../api/generated/models/create-ca
 import { AppComponent } from '../../app.component';
 import { SessionService } from '../../core/session.service';
 import { UNSAVED_RESTORED_NOTICE } from '../../core/unsaved-input.service';
+import { ALSO_NON_MEMBERS } from '../../ui/send-setup/who-can-receive.component';
 import { routes } from '../../app.routes';
 
 const CREATE = '/api/v1/campaigns';
@@ -272,6 +273,33 @@ describe('New campaign page (FE-CMP-3)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Create draft' }));
     expect((await screen.findByRole('alert')).textContent?.trim().length).toBeGreaterThan(2);
   });
+
+  // covers: FE-FND-4, FE-CMP-21 ("Who can receive it" is restored too; FM10 review)
+  it('restores an unsaved "Who can receive it" choice after the same user signs in again', async () => {
+    await openNew();
+    await screen.findByRole('combobox', { name: 'WhatsApp account' });
+    const also = () =>
+      within(screen.getByRole('group', { name: 'Who can receive it' })).getByRole('radio', {
+        name: ALSO_NON_MEMBERS,
+      }) as HTMLInputElement;
+    fireEvent.click(also());
+    fireEvent.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Include them' }),
+    );
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    server.resetHandlers(); // refresh now answers 401: the session ends during use
+    TestBed.inject(SessionService)
+      .refreshAccessToken()
+      .subscribe({ error: () => undefined });
+    await screen.findByText('ⓘ Your session has ended. Please sign in again.');
+    fireEvent.input(screen.getByLabelText('Email'), { target: { value: FAKE_EMAIL } });
+    fireEvent.input(screen.getByLabelText('Password'), { target: { value: FAKE_PASSWORD } });
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+
+    expect(await screen.findByText(new RegExp(UNSAVED_RESTORED_NOTICE))).toBeTruthy();
+    await vi.waitFor(() => expect(also().checked).toBe(true));
+  }, 15_000);
 
   // covers: FE-FND-4 (the New campaign form keeps typed input across a session end)
   it('restores the typed name, account and template after the same user signs in again', async () => {

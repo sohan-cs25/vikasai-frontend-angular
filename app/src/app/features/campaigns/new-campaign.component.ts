@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { Router, RouterLink } from '@angular/router';
@@ -91,7 +91,11 @@ export class NewCampaignComponent {
 
   readonly form = campaignForm();
   readonly nameMax = CAMPAIGN_NAME_MAX;
-  readonly restored = inject(UnsavedInputService).register('new-campaign', this.form);
+  readonly #unsaved = inject(UnsavedInputService);
+  readonly #restoredForm = this.#unsaved.register('new-campaign', this.form);
+  /** The choice is kept and restored too (FE-FND-4). */
+  readonly #restoredChoice = this.#unsaved.register('new-campaign-who', this.includeUnverified);
+  readonly restored = computed(() => this.#restoredForm() || this.#restoredChoice());
   readonly restoredNotice = UNSAVED_RESTORED_NOTICE;
   readonly pickers = new SendPickers(this.form);
 
@@ -120,6 +124,7 @@ export class NewCampaignComponent {
       );
       // Saved: nothing left to restore after a session end.
       this.form.markAsPristine();
+      this.includeUnverified.markAsPristine();
       await this.#router.navigate(['/campaigns', campaign.id], { queryParams: { tab: 'setup' } });
     } catch (error) {
       this.#showFailure(error);

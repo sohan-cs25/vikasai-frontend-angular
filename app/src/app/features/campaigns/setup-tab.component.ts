@@ -151,7 +151,11 @@ export class SetupTabComponent {
   /** "Who can receive it" (FE-CMP-21): false = verified SEWA members only. */
   readonly includeUnverified = new FormControl(false, { nonNullable: true });
   readonly nameMax = CAMPAIGN_NAME_MAX;
-  readonly restored = inject(UnsavedInputService).register('setup', this.form);
+  readonly #unsaved = inject(UnsavedInputService);
+  readonly #restoredForm = this.#unsaved.register('setup', this.form);
+  /** The choice is kept and restored too (FE-FND-4). */
+  readonly #restoredChoice = this.#unsaved.register('setup-who', this.includeUnverified);
+  readonly restored = computed(() => this.#restoredForm() || this.#restoredChoice());
 
   readonly #current = computed<CurrentChoice>(() => {
     const campaign = this.campaign();
@@ -199,13 +203,17 @@ export class SetupTabComponent {
     effect(() => {
       const campaign = this.campaign();
       untracked(() => {
-        if (this.form.dirty || this.includeUnverified.dirty) return;
-        this.form.reset({
-          name: campaign.name,
-          account_id: campaign.account_id,
-          template_id: campaign.template_id,
-        });
-        this.includeUnverified.reset(campaign.include_unverified);
+        // Each part on its own: a restored choice must not keep the fields empty.
+        if (!this.form.dirty) {
+          this.form.reset({
+            name: campaign.name,
+            account_id: campaign.account_id,
+            template_id: campaign.template_id,
+          });
+        }
+        if (!this.includeUnverified.dirty) {
+          this.includeUnverified.reset(campaign.include_unverified);
+        }
       });
     });
   }
@@ -221,6 +229,7 @@ export class SetupTabComponent {
     this.savedNote.set(false);
     if (Object.keys(body).length === 0) {
       this.form.markAsPristine();
+      this.includeUnverified.markAsPristine();
       this.savedNote.set(true);
       return;
     }

@@ -29,6 +29,7 @@ import { AppComponent } from '../../app.component';
 import { routes } from '../../app.routes';
 import { SessionService } from '../../core/session.service';
 import { UNSAVED_RESTORED_NOTICE } from '../../core/unsaved-input.service';
+import { ALSO_NON_MEMBERS } from '../../ui/send-setup/who-can-receive.component';
 import { STALE_MESSAGE } from './campaign-page.component';
 import { SCHEDULED_READ_ONLY_NOTE, TEMPLATE_CHANGE_WARNING } from './setup-tab.component';
 
@@ -238,6 +239,45 @@ describe('Setup tab (FE-CMP-7)', () => {
     expect(screen.getByText(new RegExp(UNSAVED_RESTORED_NOTICE))).toBeTruthy();
     expect(requestsTo('PATCH', ITEM)).toHaveLength(0);
   });
+
+  // covers: FE-FND-4, FE-CMP-21 ("Who can receive it" is restored too; FM10 review)
+  it('restores an unsaved "Who can receive it" choice, which then saves', async () => {
+    await openSetup(fakeCampaignIn('draft'));
+    const who = () => screen.getByRole('group', { name: 'Who can receive it' });
+    const also = () =>
+      within(who()).getByRole('radio', { name: ALSO_NON_MEMBERS }) as HTMLInputElement;
+    fireEvent.click(await screen.findByRole('radio', { name: ALSO_NON_MEMBERS }));
+    fireEvent.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Include them' }),
+    );
+    await vi.waitFor(() => expect(also().checked).toBe(true));
+    // The choice is kept once the confirmation has closed, as for a person.
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    server.resetHandlers(); // refresh now answers 401: the session ends during use
+    TestBed.inject(SessionService)
+      .refreshAccessToken()
+      .subscribe({ error: () => undefined });
+    await screen.findByText('ⓘ Your session has ended. Please sign in again.');
+    fireEvent.input(screen.getByLabelText('Email'), { target: { value: FAKE_EMAIL } });
+    fireEvent.input(screen.getByLabelText('Password'), { target: { value: FAKE_PASSWORD } });
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+
+    await screen.findByRole('heading', { level: 1, name: 'Test campaign – draft' });
+    await vi.waitFor(() => expect(also().checked).toBe(true));
+    expect(screen.getByText(new RegExp(UNSAVED_RESTORED_NOTICE))).toBeTruthy();
+    expect(requestsTo('PATCH', ITEM)).toHaveLength(0);
+
+    const bodies: unknown[] = [];
+    server.use(
+      http.patch(apiPath(`/campaigns/${FAKE_PAGE_CAMPAIGN_ID}`), async ({ request }) => {
+        bodies.push(await request.clone().json());
+        return undefined;
+      }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await vi.waitFor(() => expect(bodies).toEqual([{ include_unverified: true }]));
+  }, 15_000);
 
   it('the save button is disabled while saving', async () => {
     let release: (() => void) | null = null;
