@@ -16,7 +16,8 @@ export const SIGN_IN_NOTICES: Record<SignInNotice, string> = {
   'origin-not-allowed': 'Sign-in is not available from this address. Ask an administrator.',
 };
 
-const DEFAULT_PAGE = '/campaigns';
+/** `/` opens the user's landing page (FE-FND-23). */
+const DEFAULT_PAGE = '/';
 
 /** Sign-in screen (FE-FND-1, specs/api-usage.md §2). */
 @Component({

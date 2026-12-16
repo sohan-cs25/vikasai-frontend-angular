@@ -1,9 +1,12 @@
 /**
  * Every permission code the contract names (`x-permission` in contract/openapi.yaml,
- * 0.3.1). The UI is gated by these codes only, never by role name (constitution §4.2).
+ * 0.20.0). The UI is gated by these codes only, never by role name (constitution §4.2).
  */
 export const PERMISSION_CODES = [
+  'aagewans.manage',
   'api_clients.manage',
+  'assistant.approve',
+  'assistant.manage',
   'audiences.manage',
   'audiences.read',
   'audit.read',
@@ -16,6 +19,16 @@ export const PERMISSION_CODES = [
   'contacts.export',
   'contacts.read',
   'contacts.write',
+  'content.approve',
+  'content.deploy',
+  'content.manage',
+  'content.read',
+  'conversations.read',
+  'escalations.manage',
+  'escalations.read',
+  'interactions.read',
+  'members.manage',
+  'members.read',
   'notifications.manage',
   'notifications.read',
   'ops.read',

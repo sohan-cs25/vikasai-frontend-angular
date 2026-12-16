@@ -1,8 +1,10 @@
 import type { Routes } from '@angular/router';
 
 import { authGuard } from './core/auth.guard';
+import { NO_SCREENS_PATH, landingGuard } from './core/landing';
 import { withPermission } from './core/permission.guard';
 import { accountRoutes, signInRoutes } from './features/foundation/foundation.routes';
+import { NoScreensComponent } from './ui/no-screens.component';
 import { NotFoundComponent } from './ui/not-found.component';
 
 /**
@@ -11,12 +13,24 @@ import { NotFoundComponent } from './ui/not-found.component';
  */
 export const routes: Routes = [
   ...signInRoutes,
+  // The Aagewan portal: its own tree, outside the staff shell and session (FE-FND-25).
+  {
+    path: 'aagewan',
+    loadChildren: () => import('./portal/portal.routes').then((m) => m.portalRoutes),
+  },
   {
     path: '',
     loadComponent: () => import('./ui/app-shell.component').then((m) => m.AppShellComponent),
     canActivate: [authGuard],
     children: [
-      { path: '', pathMatch: 'full', redirectTo: 'campaigns' },
+      // The landing page: Campaigns, or the user's first screen (FE-FND-23).
+      { path: '', pathMatch: 'full', canActivate: [landingGuard], children: [] },
+      {
+        path: NO_SCREENS_PATH.slice(1),
+        title: 'VikasAI',
+        data: { heading: 'Welcome' },
+        component: NoScreensComponent,
+      },
       ...accountRoutes,
       ...withPermission('campaigns.read', {
         path: 'campaigns',

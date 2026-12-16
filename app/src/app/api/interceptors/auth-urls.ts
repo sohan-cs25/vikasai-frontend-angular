@@ -15,3 +15,16 @@ export function isLoginOrRefresh(url: string): boolean {
   const path = pathOf(url);
   return path === '/api/v1/auth/login' || path === '/api/v1/auth/refresh';
 }
+
+/**
+ * Calls to the Aagewan portal's own endpoints (`/api/v1/aagewan/…`, FE-FND-25). The staff
+ * endpoints `/api/v1/aagewans…` and `/api/v1/aagewan-settings` are not portal calls.
+ */
+export function isPortalCall(url: string): boolean {
+  return pathOf(url).startsWith('/api/v1/aagewan/');
+}
+
+/** Pages of the Aagewan portal (`/aagewan` and below), which never use the staff session. */
+export function isPortalPage(path: string): boolean {
+  return path === '/aagewan' || path.startsWith('/aagewan/') || path.startsWith('/aagewan?');
+}

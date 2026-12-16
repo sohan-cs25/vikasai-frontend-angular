@@ -3,6 +3,7 @@ import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { provideRouter } from '@angular/router';
 import { render, type RenderComponentOptions } from '@testing-library/angular';
 
+import type { UserMeResponse } from '../src/app/api/generated/models/user-me-response';
 import type { UserResponse } from '../src/app/api/generated/models/user-response';
 import { provideApiConfiguration } from '../src/app/api/generated/api-configuration';
 import { appInterceptors } from '../src/app/api/interceptors';
@@ -15,6 +16,8 @@ export interface RenderWithAppOptions<T> extends RenderComponentOptions<T> {
   readonly permissions?: readonly PermissionCode[];
   /** Other `/auth/me` fields, for example a role, to show that gating ignores it. */
   readonly meOverrides?: Partial<UserResponse>;
+  /** The whole `/auth/me` answer, for fields beyond the user (temporary permissions). */
+  readonly me?: UserMeResponse;
 }
 
 /**
@@ -25,8 +28,14 @@ export interface RenderWithAppOptions<T> extends RenderComponentOptions<T> {
  * only through permission codes, never role names (constitution §4.2).
  */
 export async function renderWithApp<T>(component: Type<T>, options: RenderWithAppOptions<T> = {}) {
-  const { permissions = ALL_PERMISSION_CODES, meOverrides = {}, providers = [], ...rest } = options;
-  server.use(meHandler(fakeMe(permissions, meOverrides)));
+  const {
+    permissions = ALL_PERMISSION_CODES,
+    meOverrides = {},
+    me,
+    providers = [],
+    ...rest
+  } = options;
+  server.use(meHandler(me ?? fakeMe(permissions, meOverrides)));
   return render(component, {
     ...rest,
     providers: [

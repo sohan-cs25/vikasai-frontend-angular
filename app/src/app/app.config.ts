@@ -1,3 +1,4 @@
+import { DOCUMENT } from '@angular/common';
 import {
   ApplicationConfig,
   ErrorHandler,
@@ -11,6 +12,7 @@ import { provideRouter } from '@angular/router';
 import { environment } from '../environments/environment';
 import { provideApiConfiguration } from './api/generated/api-configuration';
 import { appInterceptors } from './api/interceptors';
+import { isPortalPage } from './api/interceptors/auth-urls';
 import { routes } from './app.routes';
 import { PrivacyErrorHandler } from './core/privacy-error-handler';
 import { SessionService } from './core/session.service';
@@ -24,7 +26,10 @@ export const appConfig: ApplicationConfig = {
     provideHttpClient(withInterceptors(appInterceptors)),
     provideApiConfiguration(environment.apiBaseUrl),
     // Session start (FE-FND-2): one refresh restores the session before any route opens.
-    provideAppInitializer(() => inject(SessionService).start()),
+    // Not on the Aagewan portal, which never touches the staff session (FE-FND-25).
+    provideAppInitializer(() =>
+      isPortalPage(inject(DOCUMENT).location.pathname) ? undefined : inject(SessionService).start(),
+    ),
     // The held weather alerts badge and banner on every page (FE-WTH-2, FE-WTH-3); they
     // poll only for users with the weather codes (FE-WTH-4).
     provideAppInitializer(() => {

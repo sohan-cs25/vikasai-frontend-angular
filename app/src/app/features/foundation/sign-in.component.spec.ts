@@ -9,12 +9,15 @@ import { apiPath } from '../../../../testing/msw/api';
 import { errorResponse } from '../../../../testing/msw/errors';
 import { FAKE_EMAIL, FAKE_PASSWORD } from '../../../../testing/fixtures/foundation';
 import { TestDestinationComponent } from '../../../../testing/fixtures/routes';
+import { landingGuard } from '../../core/landing';
 import { AppComponent } from '../../app.component';
 import { authGuard } from '../../core/auth.guard';
 import { SignInComponent } from './sign-in.component';
 
 const routes = [
   { path: 'sign-in', component: SignInComponent },
+  // `/` opens the landing page (FE-FND-23): Campaigns for this user, who has every code.
+  { path: '', pathMatch: 'full' as const, canActivate: [authGuard, landingGuard], children: [] },
   { path: 'campaigns', canActivate: [authGuard], component: TestDestinationComponent },
   { path: 'campaigns/:id', canActivate: [authGuard], component: TestDestinationComponent },
 ];

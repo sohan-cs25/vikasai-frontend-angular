@@ -25,6 +25,9 @@ export type SignInNotice = 'session-ended' | 'password-changed' | 'origin-not-al
 
 const SIGN_IN = '/sign-in';
 
+/** `/auth/me` is re-read after a `403` at most this often (FE-FND-24). */
+export const PERMISSION_RELOAD_INTERVAL_MS = 60_000;
+
 /** A path inside the app to return to after sign-in, or null (no open redirects). */
 export function safeReturnUrl(url: string | null | undefined): string | null {
   if (!url || !url.startsWith('/') || url.startsWith('//') || url.startsWith('/\\')) return null;
@@ -69,6 +72,7 @@ export class SessionService {
   #starting: Promise<boolean> | null = null;
   #refreshing: Observable<string> | null = null;
   #reloadingPermissions: Promise<void> | null = null;
+  #permissionsReloadedAt = Number.NEGATIVE_INFINITY;
 
   /**
    * Session start: with no access token in memory, one refresh restores the session from
@@ -150,13 +154,20 @@ export class SessionService {
   }
 
   /**
-   * Re-loads `/auth/me` once after a `403 permission_denied` (FE-FND-10): concurrent
-   * calls share one request. Actions gated by `*appCan` update from the new permissions.
-   * A failure keeps the current permissions.
+   * Re-loads `/auth/me` once after a `403 permission_denied` (FE-FND-10, FE-FND-24), at
+   * most once a minute: concurrent calls share one request. Actions gated by `*appCan` and
+   * the navigation update from the new permissions, so an ended temporary permission
+   * disappears without signing out. A failure keeps the current permissions.
    */
   reloadPermissions(): Promise<void> {
     if (this.#status() !== 'signed-in') return Promise.resolve();
-    this.#reloadingPermissions ??= this.#loadMe()
+    if (this.#reloadingPermissions) return this.#reloadingPermissions;
+    const now = Date.now();
+    if (now - this.#permissionsReloadedAt < PERMISSION_RELOAD_INTERVAL_MS) {
+      return Promise.resolve();
+    }
+    this.#permissionsReloadedAt = now;
+    this.#reloadingPermissions = this.#loadMe()
       .then(() => undefined)
       .catch(() => undefined)
       .finally(() => (this.#reloadingPermissions = null));
@@ -179,6 +190,7 @@ export class SessionService {
   }
 
   #clearLocal(notice: SignInNotice | null): void {
+    this.#permissionsReloadedAt = Number.NEGATIVE_INFINITY;
     this.#token.clear();
     this.#user.set(null);
     this.#status.set('signed-out');

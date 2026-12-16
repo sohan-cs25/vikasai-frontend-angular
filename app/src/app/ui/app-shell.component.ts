@@ -23,7 +23,10 @@ import {
 } from '@angular/router';
 import { filter, map } from 'rxjs';
 
-import { NAVIGATION, type NavItem, type NavSection } from '../core/navigation';
+import { formatDateTime } from '../core/formatters';
+import { labelFor } from '../core/labels';
+import { visibleSections } from '../core/landing';
+import { NAVIGATION, type NavSection } from '../core/navigation';
 import { PermissionService } from '../core/permission.service';
 import { SessionService } from '../core/session.service';
 import { visibleGuides } from './help/guide-visibility';
@@ -137,6 +140,12 @@ function headingOf(root: ActivatedRouteSnapshot): string {
             {{ userName() }} <span aria-hidden="true">▾</span>
           </button>
           <mat-menu #accountMenu="matMenu">
+            <!-- Temporary permissions in force now (FE-FND-24). -->
+            @for (grant of temporaryPermissions(); track grant.permission) {
+              <button mat-menu-item type="button" class="temporary" disabled>
+                {{ grant.text }}
+              </button>
+            }
             <a mat-menu-item routerLink="/account/password">Change password</a>
             <button mat-menu-item type="button" (click)="signOut()">Sign out</button>
           </mat-menu>
@@ -163,23 +172,17 @@ export class AppShellComponent {
   readonly userName = computed(() => this.#session.user()?.full_name ?? '');
 
   /** Only the entries the user's permission codes allow; empty groups disappear. */
-  readonly sections = computed<readonly NavSection[]>(() => {
-    const visible = (item: NavItem): NavItem | null =>
-      !item.permission || this.#permissions.can(item.permission)
-        ? {
-            ...item,
-            children: (item.children ?? []).filter(
-              (c) => !c.permission || this.#permissions.can(c.permission),
-            ),
-          }
-        : null;
-    return this.#navigation
-      .map((section) => ({
-        ...section,
-        items: section.items.map(visible).filter((item): item is NavItem => item !== null),
-      }))
-      .filter((section) => section.items.length > 0);
-  });
+  readonly sections = computed<readonly NavSection[]>(() =>
+    visibleSections(this.#navigation, (code) => this.#permissions.can(code)),
+  );
+
+  /** "Temporary: {permission} until {time}" for each temporary permission (FE-FND-24). */
+  readonly temporaryPermissions = computed(() =>
+    (this.#session.user()?.temporary_permissions ?? []).map((grant) => ({
+      permission: grant.permission,
+      text: `Temporary: ${labelFor('permission', grant.permission)} until ${formatDateTime(grant.expires_at)}`,
+    })),
+  );
 
   readonly #routeHeading = toSignal(
     this.#router.events.pipe(

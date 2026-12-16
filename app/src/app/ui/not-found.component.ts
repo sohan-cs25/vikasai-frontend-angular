@@ -2,7 +2,9 @@ import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { RouterLink } from '@angular/router';
 
-/** Shown inside the shell for an unknown URL (FE-FND-9). */
+import { injectLanding } from '../core/landing';
+
+/** Shown inside the shell for an unknown URL (FE-FND-9); links to the landing page (FE-FND-23). */
 @Component({
   selector: 'app-not-found',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -11,7 +13,9 @@ import { RouterLink } from '@angular/router';
     <section class="state">
       <h2>Page not found</h2>
       <p>There is no page at this address.</p>
-      <a mat-flat-button routerLink="/campaigns">Go to Campaigns</a>
+      @if (landing(); as item) {
+        <a mat-flat-button [routerLink]="item.link">Go to {{ item.label }}</a>
+      }
     </section>
   `,
   styles: `
@@ -26,4 +30,6 @@ import { RouterLink } from '@angular/router';
     }
   `,
 })
-export class NotFoundComponent {}
+export class NotFoundComponent {
+  readonly landing = injectLanding();
+}

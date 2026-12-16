@@ -111,3 +111,10 @@
     margin-right: var(--app-space-2);
   }
 }
+
+// Temporary permissions in the account menu (FE-FND-24): information, not actions.
+.temporary {
+  white-space: normal;
+  height: auto;
+  min-height: 48px;
+}

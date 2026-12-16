@@ -4,8 +4,13 @@ import type { PermissionCode } from './permission-codes';
 
 export interface NavItem {
   readonly label: string;
+  /** For a group with entries, where the group itself links when all its entries show. */
   readonly link: string;
-  /** Shown only with this code (FE-FND-8); none: shown to every signed-in user (Help, FE-HLP-1). */
+  /**
+   * Shown only with this code (FE-FND-8); none: shown to every signed-in user (Help,
+   * FE-HLP-1). A group with entries (`children`) shows when at least one entry does
+   * (FE-FND-22), so its own code is not checked.
+   */
   readonly permission?: PermissionCode;
   readonly children?: readonly NavItem[];
 }
@@ -17,9 +22,12 @@ export interface NavSection {
 }
 
 /**
- * The app's areas (FE-FND-8). The shell builds the navigation from this list, so later
- * areas and roles need no redesign. Each feature task adds its own entries here together
- * with its routes, so there is never a dead link (owner, 2026-11-25).
+ * The app's areas (FE-FND-8), in the Phase 3 order (FE-FND-22): Campaigns,
+ * Notifications, Contacts, Templates, Weather, then Cases, Aagewans, Conversations,
+ * Assistant and Content, then Admin and Help. The shell builds the navigation from this
+ * list, so later areas and roles need no redesign. Each feature task adds its own entries
+ * here together with its routes, so there is never a dead link (owner, 2026-11-25): the
+ * Phase 3 groups appear as their screens are built (T-1004 onward).
  */
 export const APP_NAVIGATION: readonly NavSection[] = [
   {
@@ -28,7 +36,6 @@ export const APP_NAVIGATION: readonly NavSection[] = [
       {
         label: 'Notifications',
         link: '/notifications/rules',
-        permission: 'notifications.read',
         children: [
           { label: 'Rules', link: '/notifications/rules', permission: 'notifications.read' },
           {
@@ -39,21 +46,21 @@ export const APP_NAVIGATION: readonly NavSection[] = [
         ],
       },
       {
+        // Phase 3 order (FE-FND-22): Audiences sits in the Contacts group; Places and
+        // Members join it when their screens are built (T-1101, T-1004).
         label: 'Contacts',
         link: '/contacts',
-        permission: 'contacts.read',
         children: [
           { label: 'Contacts', link: '/contacts', permission: 'contacts.read' },
           { label: 'Imports', link: '/contacts/imports', permission: 'contacts.read' },
           { label: 'Tags', link: '/contacts/tags', permission: 'contacts.read' },
+          { label: 'Audiences', link: '/audiences', permission: 'audiences.read' },
         ],
       },
-      { label: 'Audiences', link: '/audiences', permission: 'audiences.read' },
       { label: 'Templates', link: '/templates', permission: 'templates.read' },
       {
         label: 'Weather',
         link: '/weather/alerts',
-        permission: 'weather.read',
         children: [
           { label: 'Alerts', link: '/weather/alerts', permission: 'weather.read' },
           { label: 'Events', link: '/weather/events', permission: 'weather.read' },
@@ -84,7 +91,7 @@ export const APP_NAVIGATION: readonly NavSection[] = [
       { label: 'Failed work', link: '/admin/failed-work', permission: 'ops.read' },
     ],
   },
-  // In-app help, for every signed-in user (FE-HLP-1).
+  // In-app help, for every signed-in user, last in the menu (FE-HLP-1, FE-FND-22).
   { items: [{ label: 'Help', link: '/help' }] },
 ];
 
