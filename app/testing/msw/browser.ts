@@ -5,6 +5,7 @@ import { apiPath } from './api';
 
 import { handlers } from './handlers';
 import { fakeMe, type PermissionCode } from '../fixtures/foundation';
+import { defaultContacts, seedContacts } from './handlers/contacts';
 import { meHandler } from './handlers/foundation';
 import {
   fakeAlert,
@@ -100,6 +101,11 @@ export interface MockApiHooks {
    * in minutes from now (FE-WTH-27, FE-WTH-28).
    */
   waitForQuietHours(minutesFromNow: number): void;
+  /**
+   * Journey 12: "Test Member 02" wrote to SEWA and waits for a check (she gave her details
+   * herself); the other default contacts stay as they are.
+   */
+  waitForMemberCheck(): void;
   /** Journey 8: the alert is sent, with one campaign (FE-WTH-7). */
   dispatchAlert(alertId: string, campaignId: string): void;
   /** Journey 9: the next staff alert is sent, but its answer never arrives. */
@@ -149,6 +155,21 @@ function exposeTestHooks(): void {
           }),
         ],
         { settings: { quiet_hours_start: '23:00:00', quiet_hours_end: '06:00:00' } },
+      );
+    },
+    waitForMemberCheck() {
+      seedContacts(
+        defaultContacts().map((c, i) =>
+          i === 1
+            ? {
+                ...c,
+                verification_status: 'pending_review',
+                review_reason: 'details_submitted',
+                created_via: 'whatsapp',
+                onboarding_status: 'collecting_details',
+              }
+            : c,
+        ),
       );
     },
     endSession() {

@@ -4,8 +4,8 @@ import { collectConsoleProblems } from './support/console';
 import { MSW_COOKIE_STORE_KEY } from './support/mock-session';
 import { trackPrivacy } from './support/privacy';
 
-// Journeys 3, 5, 6, 8, 9, 11 of specs/test-strategy.md §4 and the privacy tests of §5
-// (T-701). Journeys 1, 2 and 4 are in journeys.spec.ts; 7 is contacts.spec.ts ("import"),
+// Journeys 3, 5, 6, 8, 9, 11 and 12 of specs/test-strategy.md §4 and the privacy tests of
+// §5 (T-701; journey 12 with FM10). Journeys 1, 2 and 4 are in journeys.spec.ts; 7 is contacts.spec.ts ("import"),
 // 10 is weather.spec.ts ("events and checks"). Fake values from testing/fixtures.
 const EMAIL = 'test.user01@example.test';
 const PASSWORD = 'fake-password-01';
@@ -32,6 +32,17 @@ const OPERATOR = [
   'weather.read',
   'weather.trigger',
 ] as const;
+/** The backend's SEWA administrator role (Phase 3, backend D-55). */
+const SEWA_ADMINISTRATOR = [
+  'aagewans.manage',
+  'assistant.manage',
+  'contacts.read',
+  'content.read',
+  'escalations.manage',
+  'escalations.read',
+  'members.manage',
+  'members.read',
+] as const;
 /** The backend's viewer role. */
 const VIEWER = [
   'business_settings.read',
@@ -50,7 +61,14 @@ async function signIn(
     email = EMAIL,
     password = PASSWORD,
     permissions,
-  }: { email?: string; password?: string; permissions?: readonly string[] } = {},
+    landing = /\/campaigns$/,
+  }: {
+    email?: string;
+    password?: string;
+    permissions?: readonly string[];
+    /** Where this user lands after sign-in (FE-FND-23). */
+    landing?: RegExp;
+  } = {},
 ): Promise<void> {
   await page.goto('/sign-in');
   if (permissions) {
@@ -58,7 +76,7 @@ async function signIn(
     await page.evaluate((codes) => window.__mockApi!.usePermissions(codes as never), permissions);
   }
   await fillSignIn(page, email, password);
-  await expect(page).toHaveURL(/\/campaigns$/);
+  await expect(page).toHaveURL(landing);
 }
 
 async function fillSignIn(page: Page, email: string, password: string): Promise<void> {
@@ -70,6 +88,57 @@ async function fillSignIn(page: Page, email: string, password: string): Promise<
 function nav(page: Page) {
   return page.getByRole('navigation', { name: 'Main' });
 }
+
+// covers: journey 12; AC-FE-MBR-5 (a member linked elsewhere cannot be picked), AC-FE-CON-8
+// (member filters in the URL), FE-MBR-8, FE-MBR-10, FE-FND-23 (the SEWA administrator lands
+// on Contacts)
+test('journey 12: a SEWA administrator links a contact waiting for a check to her member record', async ({
+  page,
+}) => {
+  const problems = collectConsoleProblems(page);
+  const expectNoSensitiveData = trackPrivacy(page);
+  await signIn(page, { permissions: SEWA_ADMINISTRATOR, landing: /\/contacts$/ });
+  await page.evaluate(() => window.__mockApi!.waitForMemberCheck());
+
+  // Contacts → the saved filter "Waiting for a check".
+  await page.getByRole('button', { name: 'Waiting for a check' }).click();
+  await expect(page).toHaveURL(/verification_status=pending_review/);
+  const table = page.getByRole('table', { name: 'Contacts' });
+  await expect(table.getByRole('link')).toHaveText(['Test Member 02']);
+  await expect(table).toContainText('Waiting for a check');
+
+  // Her contact page: the Membership panel says why she waits.
+  await table.getByRole('link', { name: 'Test Member 02' }).click();
+  const panel = page.getByRole('region', { name: 'Membership' });
+  await expect(panel).toContainText('Gave her details herself');
+  await expect(panel).toContainText('Not linked');
+
+  // Link to member: one linked to another contact cannot be picked (AC-FE-MBR-5).
+  await panel.getByRole('button', { name: 'Link to member' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('textbox', { name: 'Name' }).fill('Member');
+  await dialog.getByRole('button', { name: 'Search' }).click();
+  await expect(dialog.getByRole('radio', { name: /KU-1042/ })).toBeDisabled();
+  await expect(dialog).toContainText('Linked to another contact');
+  await dialog.getByRole('radio', { name: /KU-1043/ }).check();
+  await expect(dialog).toContainText(
+    "Her status, place and occupation will be copied from SEWA's record.",
+  );
+  await dialog.getByRole('button', { name: 'Link' }).click();
+
+  // She is verified, with her SEWA record.
+  await expect(panel).toContainText('Linked to the SEWA member');
+  await expect(panel).toContainText('Verified member');
+  await expect(panel.getByRole('link', { name: /KU-1043/ })).toBeVisible();
+
+  // Back on the list, she no longer waits for a check.
+  await nav(page).getByRole('link', { name: 'Contacts' }).first().click();
+  await page.getByRole('button', { name: 'Waiting for a check' }).click();
+  await expect(page.getByText('No contacts match these filters.')).toBeVisible();
+
+  expect(problems).toEqual([]);
+  await expectNoSensitiveData();
+});
 
 // covers: journey 3; AC-FE-NTF-8, AC-FE-FND-12, FE-FND-4
 test('journey 3: the session ends while editing a rule; the same user gets it back, another user does not', async ({
