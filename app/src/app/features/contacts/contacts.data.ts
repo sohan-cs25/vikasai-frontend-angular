@@ -6,7 +6,11 @@ import type { ConsentPurpose } from '../../api/generated/models/consent-purpose'
 import type { ConsentState } from '../../api/generated/models/consent-state';
 import type { ContactListResponse } from '../../api/generated/models/contact-list-response';
 import type { ContactResponse } from '../../api/generated/models/contact-response';
+import type { ContactOrigin } from '../../api/generated/models/contact-origin';
 import type { ContactStatus } from '../../api/generated/models/contact-status';
+import type { MemberStatus } from '../../api/generated/models/member-status';
+import type { OnboardingStatus } from '../../api/generated/models/onboarding-status';
+import type { VerificationStatus } from '../../api/generated/models/verification-status';
 import type { ContactConsentResponse } from '../../api/generated/models/contact-consent-response';
 import type { CreateContactRequest } from '../../api/generated/models/create-contact-request';
 import type { TagListResponse } from '../../api/generated/models/tag-list-response';
@@ -18,24 +22,101 @@ import { TagsService } from '../../api/generated/services/tags.service';
 import { MAX_PAGE_SIZE, allPages } from '../../core/all-pages';
 import { asApiError, type ApiError } from '../../core/api-error';
 
-/** URL filter keys of the contacts list (FE-CON-1); `q` is kept out of the URL. */
-export const CONTACT_LIST_FILTERS = ['tag', 'status', 'consent_purpose', 'consent_state'] as const;
+/**
+ * URL filter keys of the contacts list (FE-CON-1, FE-CON-19); `q` is kept out of the URL.
+ * The member dates are India days (`YYYY-MM-DD`), turned into times when sent.
+ */
+export const CONTACT_LIST_FILTERS = [
+  'tag',
+  'status',
+  'consent_purpose',
+  'consent_state',
+  'is_sewa_member',
+  'verification_status',
+  'member_status',
+  'onboarding_status',
+  'created_via',
+  'first_inbound_from',
+  'first_inbound_to',
+  'onboarded_from',
+  'onboarded_to',
+] as const;
 export const CONTACT_PRIVATE_FILTERS = ['q'] as const;
 
 export const CONTACT_STATUSES: readonly ContactStatus[] = ['active', 'archived'];
-export const CONSENT_PURPOSES: readonly ConsentPurpose[] = ['marketing', 'utility'];
+/** The four purposes (FE-CON-21); the backend may return others, shown read-only. */
+export const CONSENT_PURPOSES: readonly ConsentPurpose[] = [
+  'marketing',
+  'utility',
+  'voice_capture',
+  'identity_check',
+];
 export const CONSENT_STATES: readonly ConsentState[] = ['opted_in', 'opted_out', 'unknown'];
+
+/** FE-CON-19's member filters, in the order the screens offer them (labels: component 09). */
+export const VERIFICATION_STATUSES: readonly VerificationStatus[] = [
+  'unverified',
+  'pending_review',
+  'verified',
+  'rejected',
+];
+export const MEMBER_STATUSES: readonly MemberStatus[] = ['active', 'inactive'];
+export const ONBOARDING_STATUSES: readonly OnboardingStatus[] = [
+  'not_started',
+  'awaiting_proceed',
+  'awaiting_mode',
+  'awaiting_match_confirmation',
+  'awaiting_assist_choice',
+  'awaiting_membership_number',
+  'collecting_details',
+  'awaiting_service_consent',
+  'completed',
+  'proceed_declined',
+  'service_consent_declined',
+];
+export const CONTACT_ORIGINS: readonly ContactOrigin[] = [
+  'whatsapp',
+  'staff',
+  'import',
+  'campaign_upload',
+  'event',
+  'unknown',
+];
+
+/**
+ * A day in India as the start or end of that day with the `+05:30` offset (FE-CON-19); the
+ * backend's "to" dates are inclusive. Anything that is not a `YYYY-MM-DD` day gives null.
+ */
+export function indiaDayBoundary(day: string, edge: 'start' | 'end'): string | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || Number.isNaN(Date.parse(`${day}T00:00:00Z`))) {
+    return null;
+  }
+  return `${day}T${edge === 'start' ? '00:00:00' : '23:59:59.999'}+05:30`;
+}
 
 /** The list's "Status" choice: Active by default, or Archived, or All. */
 export type StatusChoice = '' | 'archived' | 'all';
 
-/** The filters both the list and the export send (FE-CON-1, FE-CON-2). */
+/** The filters both the list and the export send (FE-CON-1, FE-CON-2, FE-CON-19). */
 export interface ContactFilters {
   q: string | null;
   tag: string | null;
   status: ContactStatus | null;
   consent_purpose: ConsentPurpose;
   consent_state: ConsentState | null;
+  is_sewa_member: boolean | null;
+  verification_status: VerificationStatus | null;
+  member_status: MemberStatus | null;
+  onboarding_status: OnboardingStatus | null;
+  created_via: ContactOrigin | null;
+  first_inbound_from: string | null;
+  first_inbound_to: string | null;
+  onboarded_from: string | null;
+  onboarded_to: string | null;
+}
+
+function oneOf<T extends string>(values: readonly T[], value: string | null): T | null {
+  return values.includes(value as T) ? (value as T) : null;
 }
 
 /** The list's state as the API's filters: status Active unless the user chose otherwise. */
@@ -55,7 +136,32 @@ export function contactFilters(params: Readonly<Record<string, string | number>>
       ? (purpose as ConsentPurpose)
       : 'marketing',
     consent_state: CONSENT_STATES.includes(state as ConsentState) ? (state as ConsentState) : null,
+    is_sewa_member:
+      text('is_sewa_member') === 'true' ? true : text('is_sewa_member') === 'false' ? false : null,
+    verification_status: oneOf(VERIFICATION_STATUSES, text('verification_status')),
+    member_status: oneOf(MEMBER_STATUSES, text('member_status')),
+    onboarding_status: oneOf(ONBOARDING_STATUSES, text('onboarding_status')),
+    created_via: oneOf(CONTACT_ORIGINS, text('created_via')),
+    ...dayRange(text, 'first_inbound'),
+    ...dayRange(text, 'onboarded'),
   };
+}
+
+/**
+ * A from–to pair of India days as times (FE-CON-19). An end before the start is never
+ * sent: the screen blocks it, and a URL with one sends neither.
+ */
+function dayRange<K extends 'first_inbound' | 'onboarded'>(
+  text: (key: string) => string | null,
+  name: K,
+): Record<`${K}_from` | `${K}_to`, string | null> {
+  const from = text(`${name}_from`);
+  const to = text(`${name}_to`);
+  const backwards = from !== null && to !== null && to < from;
+  return {
+    [`${name}_from`]: from && !backwards ? indiaDayBoundary(from, 'start') : null,
+    [`${name}_to`]: to && !backwards ? indiaDayBoundary(to, 'end') : null,
+  } as Record<`${K}_from` | `${K}_to`, string | null>;
 }
 
 /** `contacts-YYYY-MM-DD.csv` for today's local date (FE-CON-2). */

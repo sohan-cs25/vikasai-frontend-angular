@@ -23,14 +23,22 @@ import type { ConsentPurpose } from '../../api/generated/models/consent-purpose'
 import type { ConsentState } from '../../api/generated/models/consent-state';
 import type { ContactConsentResponse } from '../../api/generated/models/contact-consent-response';
 import { formatDateTime } from '../../core/formatters';
-import { labelFor } from '../../core/labels';
+import { descriptionFor, labelFor } from '../../core/labels';
 import { DialogsService } from '../../ui/dialogs/dialogs.service';
-import { CONSENT_STATES, ContactsData } from './contacts.data';
+import { CONSENT_PURPOSES, CONSENT_STATES, ContactsData } from './contacts.data';
 
 type ConsentLoad =
   { kind: 'loading' } | { kind: 'ready'; consent: ContactConsentResponse } | { kind: 'error' };
 
 const STATE_MARK: Record<ConsentState, string> = { opted_in: '✔', opted_out: '✖', unknown: '?' };
+
+/** What a purpose's consent decides, for the change confirmation (FE-CON-6, FE-CON-21). */
+function consentScope(purpose: ConsentPurpose, purposeText: string): string {
+  const description = descriptionFor('consent_purpose', purpose);
+  return description
+    ? `It covers ${description}.`
+    : `This decides whether this member receives ${purposeText} messages.`;
+}
 
 /**
  * Consent on the contact page (FE-CON-4, FE-CON-6): per purpose the state with its source
@@ -58,7 +66,12 @@ const STATE_MARK: Record<ConsentState, string> = { opted_in: '✔', opted_out: '
         @case ('ready') {
           <dl class="preferences">
             @for (p of preferences(); track p.purpose) {
-              <dt>{{ label('consent_purpose', p.purpose) }}</dt>
+              <dt>
+                {{ purposeLabel(p.purpose) }}
+                @if (purposeDescription(p.purpose); as d) {
+                  <span class="description">{{ d }}</span>
+                }
+              </dt>
               <dd>
                 @if (changing() === p.purpose) {
                   <mat-form-field appearance="outline" subscriptSizing="dynamic">
@@ -86,7 +99,7 @@ const STATE_MARK: Record<ConsentState, string> = { opted_in: '✔', opted_out: '
                   @if (p.source) {
                     <span class="meta">({{ sourceText(p) }})</span>
                   }
-                  @if (editable()) {
+                  @if (editable() && known(p.purpose)) {
                     <button
                       mat-button
                       type="button"
@@ -136,6 +149,10 @@ const STATE_MARK: Record<ConsentState, string> = { opted_in: '✔', opted_out: '
     dt {
       color: var(--app-color-text-muted);
     }
+    .description {
+      display: block;
+      font-size: 0.8125rem;
+    }
     dd {
       margin: 0;
       display: flex;
@@ -177,9 +194,15 @@ export class ConsentPanelComponent {
   readonly #reload = signal(0);
   readonly load = signal<ConsentLoad>({ kind: 'loading' });
 
+  /** The four purposes in their order, then any the app does not know (FE-CON-21). */
   readonly preferences = computed<readonly ConsentPreferenceResponse[]>(() => {
     const l = this.load();
-    return l.kind === 'ready' ? l.consent.preferences : [];
+    if (l.kind !== 'ready') return [];
+    const rank = (p: string) => {
+      const i = (CONSENT_PURPOSES as readonly string[]).indexOf(p);
+      return i === -1 ? CONSENT_PURPOSES.length : i;
+    };
+    return [...l.consent.preferences].sort((a, b) => rank(a.purpose) - rank(b.purpose));
   });
   readonly history = computed<readonly ConsentEventResponse[]>(() => {
     const l = this.load();
@@ -206,6 +229,19 @@ export class ConsentPanelComponent {
     return labelFor(kind, value);
   }
 
+  /** A purpose the app does not know is shown by its code and cannot be changed. */
+  known(purpose: string): boolean {
+    return (CONSENT_PURPOSES as readonly string[]).includes(purpose);
+  }
+
+  purposeLabel(purpose: string): string {
+    return this.known(purpose) ? labelFor('consent_purpose', purpose) : purpose;
+  }
+
+  purposeDescription(purpose: string): string | null {
+    return descriptionFor('consent_purpose', purpose);
+  }
+
   mark(state: ConsentState): string {
     return STATE_MARK[state];
   }
@@ -217,7 +253,7 @@ export class ConsentPanelComponent {
 
   /** "12 Nov 2026, 14:30 IST · Marketing: Unknown → Opted in (Import)". */
   eventText(e: ConsentEventResponse): string {
-    return `${formatDateTime(e.occurred_at)} · ${labelFor('consent_purpose', e.purpose)}: ${labelFor(
+    return `${formatDateTime(e.occurred_at)} · ${this.purposeLabel(e.purpose)}: ${labelFor(
       'consent_state',
       e.from_state,
     )} → ${labelFor('consent_state', e.to_state)} (${labelFor('consent_source', e.source)})`;
@@ -241,7 +277,7 @@ export class ConsentPanelComponent {
     try {
       const outcome = await this.#dialogs.confirm({
         title: `Change ${purposeText} consent?`,
-        message: `${labelFor('consent_purpose', purpose)} consent becomes "${labelFor('consent_state', state)}". This decides whether this member receives ${purposeText} messages.`,
+        message: `${labelFor('consent_purpose', purpose)} consent becomes "${labelFor('consent_state', state)}". ${consentScope(purpose, purposeText)}`,
         confirmLabel: 'Change consent',
         cancelLabel: 'Keep it',
         item: 'consent',

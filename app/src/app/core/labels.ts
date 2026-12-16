@@ -194,6 +194,49 @@ const LABELS = {
   consent_purpose: {
     marketing: { label: 'Marketing', tone: 'neutral' },
     utility: { label: 'Utility', tone: 'neutral' },
+    // 04-contacts-and-audiences FE-CON-21 (Phase 3)
+    voice_capture: {
+      label: 'Voice notes',
+      tone: 'neutral',
+      description: 'recording and transcribing her voice notes',
+    },
+    identity_check: {
+      label: 'Member-list check',
+      tone: 'neutral',
+      description: "checking SEWA's member list while she registers",
+    },
+  },
+  // 09-members-and-registration "Words used on screen" (FE-CON-19)
+  member_status: {
+    active: { label: 'Active member', tone: 'success' },
+    inactive: { label: 'Inactive member', tone: 'neutral' },
+  },
+  verification_status: {
+    unverified: { label: 'Not verified', tone: 'neutral' },
+    pending_review: { label: 'Waiting for a check', tone: 'warning' },
+    verified: { label: 'Verified member', tone: 'success' },
+    rejected: { label: 'Not a member', tone: 'neutral' },
+  },
+  onboarding_status: {
+    not_started: { label: 'Not started' },
+    awaiting_proceed: { label: 'Registering – Asked to continue' },
+    awaiting_mode: { label: 'Registering – Choosing text or voice' },
+    awaiting_match_confirmation: { label: 'Registering – Confirming her name' },
+    awaiting_assist_choice: { label: 'Registering – Choosing how to identify' },
+    awaiting_membership_number: { label: 'Registering – Asked for membership number' },
+    collecting_details: { label: 'Registering – Giving her details' },
+    awaiting_service_consent: { label: 'Registering – Asked for consent' },
+    completed: { label: 'Registered' },
+    proceed_declined: { label: 'Did not continue' },
+    service_consent_declined: { label: 'Did not give consent' },
+  },
+  contact_origin: {
+    whatsapp: { label: 'Wrote to SEWA' },
+    staff: { label: 'Added by staff' },
+    import: { label: 'Contact import' },
+    campaign_upload: { label: 'Campaign list' },
+    event: { label: 'Event notification' },
+    unknown: { label: 'Before 16 Dec 2026' },
   },
   // 04-contacts-and-audiences FE-CON-10
   import_status: {

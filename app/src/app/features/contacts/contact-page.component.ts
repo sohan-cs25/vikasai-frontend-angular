@@ -124,6 +124,15 @@ export function orderedAttributes(
             </div>
           }
         </div>
+        <!-- FE-CON-22: as returned (always masked), under the phone; never searchable or editable. -->
+        <p class="whatsapp-id">
+          <span class="meta">WhatsApp user id</span>
+          @if (c.whatsapp_user_id) {
+            <app-phone [value]="c.whatsapp_user_id" />
+          } @else {
+            <span>—</span>
+          }
+        </p>
         @if (notice(); as text) {
           <p class="notice" role="status" tabindex="-1" #noticeEl>ⓘ {{ text }}</p>
         }
@@ -206,6 +215,14 @@ export function orderedAttributes(
       align-items: center;
       gap: var(--app-space-2);
       margin-bottom: var(--app-space-3);
+    }
+    .whatsapp-id {
+      display: flex;
+      gap: var(--app-space-2);
+      margin: 0 0 var(--app-space-3);
+    }
+    .whatsapp-id .meta {
+      color: var(--app-color-text-muted);
     }
     .actions {
       display: flex;

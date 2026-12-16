@@ -134,6 +134,9 @@ test('recipients: paste a list, upload a CSV, remove a recipient', async ({ page
   // Paste list
   await page.getByRole('button', { name: 'Paste list' }).click();
   const paste = page.getByRole('dialog', { name: 'Paste a list' });
+  // The dialog puts focus on its first field after its opening animation; typing before
+  // that, under a heavy run, sent the name into the phone box (Firefox, 2026-12-16).
+  await expect(paste.getByRole('textbox', { name: 'Phone, row 1' })).toBeFocused();
   await paste.getByRole('textbox', { name: 'Phone, row 1' }).fill('+15550100051');
   await paste.getByRole('textbox', { name: 'Name, row 1' }).fill('Test Member 51');
   // What is sent must be what was typed (an intermittent invalid row was seen once

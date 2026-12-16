@@ -7,6 +7,7 @@ import type { ContactImportResponse } from '../../../src/app/api/generated/model
 import type { ContactImportRowListResponse } from '../../../src/app/api/generated/models/contact-import-row-list-response';
 import type { ContactImportRowResponse } from '../../../src/app/api/generated/models/contact-import-row-response';
 import type { ConsentEventResponse } from '../../../src/app/api/generated/models/consent-event-response';
+import type { ConsentPurpose } from '../../../src/app/api/generated/models/consent-purpose';
 import type { ConsentState } from '../../../src/app/api/generated/models/consent-state';
 import type { ContactConsentResponse } from '../../../src/app/api/generated/models/contact-consent-response';
 import type { CreateTagRequest } from '../../../src/app/api/generated/models/create-tag-request';
@@ -143,7 +144,13 @@ const CHANGED_AT = '2026-11-12T09:00:00Z';
 function consentResponse(s: StoredContact): ContactConsentResponse {
   return {
     contact_id: s.contact.id,
-    preferences: (['marketing', 'utility'] as const).map((purpose) => {
+    // As the backend: every purpose it knows (FE-CON-21), plus any stored for a test.
+    preferences: [
+      ...new Set([
+        ...(['marketing', 'utility', 'voice_capture', 'identity_check'] as const),
+        ...(Object.keys(s.consent) as ConsentPurpose[]),
+      ]),
+    ].map((purpose) => {
       const state = (s.consent[purpose] ?? 'unknown') as ConsentState;
       return {
         purpose,
@@ -185,11 +192,25 @@ function matches(s: StoredContact, url: URL): boolean {
   const state = url.searchParams.get('consent_state');
   const purpose = url.searchParams.get('consent_purpose') ?? 'marketing';
   const c = s.contact;
+  const p = (key: string) => url.searchParams.get(key);
+  // Member filters (FE-CON-19): "to" times are inclusive, as in the backend.
+  const within = (value: string | null, from: string | null, to: string | null) =>
+    (!from && !to) ||
+    (value !== null &&
+      (!from || Date.parse(value) >= Date.parse(from)) &&
+      (!to || Date.parse(value) <= Date.parse(to)));
   return (
     (!q || `${c.display_name ?? ''} ${c.phone_e164 ?? ''}`.toLowerCase().includes(q)) &&
     (!tag || c.tags.some((t) => t.toLowerCase() === tag)) &&
     (!status || c.status === status) &&
-    (!state || (s.consent[purpose] ?? 'unknown') === state)
+    (!state || (s.consent[purpose] ?? 'unknown') === state) &&
+    (p('is_sewa_member') === null || String(c.is_sewa_member) === p('is_sewa_member')) &&
+    (!p('verification_status') || c.verification_status === p('verification_status')) &&
+    (!p('member_status') || c.member_status === p('member_status')) &&
+    (!p('onboarding_status') || c.onboarding_status === p('onboarding_status')) &&
+    (!p('created_via') || c.created_via === p('created_via')) &&
+    within(c.first_inbound_at, p('first_inbound_from'), p('first_inbound_to')) &&
+    within(c.whatsapp_onboarded_at, p('onboarded_from'), p('onboarded_to'))
   );
 }
 

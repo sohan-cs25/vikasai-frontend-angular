@@ -16,10 +16,13 @@ import { ListQuery } from './list-query';
     <button type="button" (click)="query.setFilter('status', 'paused')">Paused</button>
     <button type="button" (click)="query.setFilter('q', '+15550100001')">Search</button>
     <button type="button" (click)="query.clearFilters()">Clear</button>
+    <button type="button" (click)="query.setFilters({ from: '2026-12-01', to: '2026-12-03' })">
+      Range
+    </button>
   `,
 })
 class ListComponent {
-  readonly query = new ListQuery({ filters: ['status'], privateFilters: ['q'] });
+  readonly query = new ListQuery({ filters: ['status', 'from', 'to'], privateFilters: ['q'] });
   params = () => JSON.stringify(this.query.params());
 }
 
@@ -34,6 +37,21 @@ async function renderList(url: string) {
 const shown = () => JSON.parse(screen.getByText(/^Params:/).textContent!.replace('Params: ', ''));
 
 describe('ListQuery (FE-FND-11)', () => {
+  // covers: FE-CON-19 (a date range keeps both ends)
+  it('sets several filters in one go, so none is lost, and returns to page 1', async () => {
+    const path = await renderList('/list?page=2&status=draft');
+    fireEvent.click(screen.getByRole('button', { name: 'Range' }));
+    await screen.findByText(/"to":"2026-12-03"/);
+    expect(shown()).toEqual({
+      status: 'draft',
+      from: '2026-12-01',
+      to: '2026-12-03',
+      page: 1,
+      page_size: 50,
+    });
+    expect(path()).toBe('/list?status=draft&from=2026-12-01&to=2026-12-03');
+  });
+
   it('reads page, page size and filters from the URL (they survive a reload)', async () => {
     await renderList('/list?page=3&page_size=25&status=draft');
     expect(shown()).toEqual({ status: 'draft', page: 3, page_size: 25 });

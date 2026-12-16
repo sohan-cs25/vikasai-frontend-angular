@@ -66,6 +66,15 @@ describe('Contacts (FE-CON-1..3)', () => {
         status: 'active',
         consent_purpose: 'marketing',
         consent_state: null,
+        is_sewa_member: null,
+        verification_status: null,
+        member_status: null,
+        onboarding_status: null,
+        created_via: null,
+        first_inbound_from: null,
+        first_inbound_to: null,
+        onboarded_from: null,
+        onboarded_to: null,
       });
       expect(contactFilters({ status: 'all' }).status).toBeNull();
       expect(contactFilters({ status: 'archived', consent_purpose: 'utility' })).toMatchObject({
@@ -112,7 +121,7 @@ describe('Contacts (FE-CON-1..3)', () => {
         within(list)
           .getAllByRole('columnheader')
           .map((h) => h.textContent?.trim()),
-      ).toEqual(['Select', 'Phone', 'Name', 'District', 'Tags', 'Status']);
+      ).toEqual(['Select', 'Phone', 'Name', 'Place', 'District', 'Verification', 'Tags', 'Status']);
       const row = within(list).getByText('મીનાબેન પટેલ').closest('tr')!;
       expect(row.textContent).toContain('+1••••••0003');
       expect(row.textContent).toContain('Kutch');

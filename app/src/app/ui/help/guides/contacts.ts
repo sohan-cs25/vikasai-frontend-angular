@@ -75,6 +75,8 @@ export const CONTACT_GUIDES: readonly Guide[] = [
     ],
     notes: [
       'Empty cells change nothing.',
+      'Member fields (verification, registration, how the contact was created) are not ' +
+        'imported. Contacts imported without consent are asked for it at their first chat.',
       'Past imports are listed under the upload, each linking to its result.',
     ],
     screens: ['/contacts/imports', '/contacts/imports/:id'],
@@ -86,18 +88,23 @@ export const CONTACT_GUIDES: readonly Guide[] = [
     audience: 'Everyday tasks',
     permission: 'contacts.write',
     summary:
-      'Consent says whether a member agreed to receive marketing or utility messages. ' +
-      'Change it when a member tells you they opted in or out.',
+      'Consent says what a member agreed to: marketing or utility messages, the recording of ' +
+      "her voice notes, and checking SEWA's member list while she registers. Change it when " +
+      'a member tells you they opted in or out.',
     steps: [
       { text: 'Open the contact from Contacts.' },
       {
         text:
-          'Under Consent, press Change next to the purpose (marketing or utility), choose Opted ' +
-          'in, Opted out or Unknown, and press Save.',
+          'Under Consent, press Change next to the purpose (Marketing, Utility, Voice notes or ' +
+          'Member-list check), choose Opted in, Opted out or Unknown, and press Save.',
       },
       { text: 'Read the question and press "Change consent".' },
     ],
-    notes: ['Every change is listed under History, with when it was made.'],
+    notes: [
+      'Every change is listed under History, with when it was made.',
+      'A purpose shown by its code (one the platform does not know yet) can be read but not ' +
+        'changed.',
+    ],
     screens: ['/contacts/:id'],
   },
   {
@@ -155,7 +162,10 @@ export const CONTACT_GUIDES: readonly Guide[] = [
     summary: 'Download the contacts as a CSV file, for example for a report.',
     steps: [
       {
-        text: 'Open Contacts and narrow the list with Search, Tag, Status and Consent if needed.',
+        text:
+          'Open Contacts and narrow the list if needed: Search, Tag, Status, Consent, and the ' +
+          'member filters (SEWA member, Verification, Member status, Registration, Created via, ' +
+          'First message and Registered dates). The file has the same contacts as the list.',
         link: { kind: 'screen', label: 'Contacts', url: '/contacts' },
       },
       {

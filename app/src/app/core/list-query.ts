@@ -95,6 +95,18 @@ export class ListQuery {
     void this.#navigate({ [key]: cleaned, page: null });
   }
 
+  /**
+   * Sets or clears several URL filters at once and returns to page 1. One navigation, so
+   * no value is lost: two `setFilter` calls in a row would each merge with the old URL.
+   */
+  setFilters(values: Readonly<Record<string, string | null>>): void {
+    const params: Params = { page: null };
+    for (const [key, value] of Object.entries(values)) {
+      params[key] = value?.trim() ? value.trim() : null;
+    }
+    void this.#navigate(params);
+  }
+
   clearFilters(): void {
     const cleared: Params = { page: null };
     for (const key of this.#filterKeys) cleared[key] = null;

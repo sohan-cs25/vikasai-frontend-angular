@@ -6,6 +6,7 @@ import {
   effect,
   inject,
   signal,
+  untracked,
 } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
@@ -33,7 +34,7 @@ import { asApiError, type ApiError } from '../../core/api-error';
 import { CanDirective } from '../../core/can.directive';
 import { messageFor } from '../../core/error-messages';
 import { formatCount } from '../../core/formatters';
-import { labelFor } from '../../core/labels';
+import { type LabelKind, labelFor } from '../../core/labels';
 import { ListQuery } from '../../core/list-query';
 import { PermissionService } from '../../core/permission.service';
 import { CellDirective, DataTableComponent, type DataColumn } from '../../ui/data-table.component';
@@ -41,6 +42,7 @@ import { DialogsService } from '../../ui/dialogs/dialogs.service';
 import { FilterBarComponent } from '../../ui/filter-bar.component';
 import { PhoneComponent } from '../../ui/phone.component';
 import { ScreenStateComponent, type ScreenStatus } from '../../ui/screen-state.component';
+import { StatusBadgeComponent } from '../../ui/status-badge.component';
 import {
   AddToAudienceDialogComponent,
   type AddToAudienceData,
@@ -51,8 +53,12 @@ import {
   CONSENT_PURPOSES,
   CONSENT_STATES,
   CONTACT_LIST_FILTERS,
+  CONTACT_ORIGINS,
   CONTACT_PRIVATE_FILTERS,
   ContactsData,
+  MEMBER_STATUSES,
+  ONBOARDING_STATUSES,
+  VERIFICATION_STATUSES,
   contactFilters,
   exportFileName,
 } from './contacts.data';
@@ -68,7 +74,7 @@ type ListState =
 
 /**
  * Contacts list (FE-CON-1): search (kept out of the URL), tag, status (Active by default)
- * and consent filters; phone exactly as returned (FE-CON-18); selection kept across pages
+ * and consent filters, and the member filters and columns (FE-CON-19); phone exactly as returned (FE-CON-18); selection kept across pages
  * for adding to a static audience (FE-CON-16, with `audiences.manage`; the action comes
  * with T-404). New contact with `contacts.write`, Export CSV with `contacts.export`
  * (FE-CON-2).
@@ -91,6 +97,7 @@ type ListState =
     FilterBarComponent,
     PhoneComponent,
     ScreenStateComponent,
+    StatusBadgeComponent,
   ],
   template: `
     <div class="toolbar">
@@ -158,6 +165,42 @@ type ListState =
           }
         </mat-select>
       </mat-form-field>
+      <!-- Member filters (FE-CON-19), labels as in component 09. -->
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>SEWA member</mat-label>
+        <mat-select [formControl]="member">
+          <mat-option value="">Any</mat-option>
+          <mat-option value="true">Yes</mat-option>
+          <mat-option value="false">No</mat-option>
+        </mat-select>
+      </mat-form-field>
+      @for (f of memberSelects; track f.key) {
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>{{ f.label }}</mat-label>
+          <mat-select [formControl]="f.control">
+            <mat-option value="">Any</mat-option>
+            @for (v of f.values; track v) {
+              <mat-option [value]="v">{{ label(f.kind, v) }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+      }
+      @for (r of dateRanges; track r.name) {
+        <fieldset class="days">
+          <legend>{{ r.legend }} <span class="meta">(days in India)</span></legend>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>From</mat-label>
+            <input matInput type="date" [formControl]="r.from" />
+          </mat-form-field>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>To</mat-label>
+            <input matInput type="date" [formControl]="r.to" />
+          </mat-form-field>
+          @if (backwards()[r.name]) {
+            <p class="problem" role="alert">The end date is before the start date.</p>
+          }
+        </fieldset>
+      }
     </app-filter-bar>
 
     @if (canSelect() && response(); as page) {
@@ -224,6 +267,12 @@ type ListState =
           <ng-template appCell="status" let-row>{{
             label('contact_status', row.status)
           }}</ng-template>
+          <ng-template appCell="verification" let-row>
+            <app-status-badge kind="verification_status" [value]="row.verification_status" />
+          </ng-template>
+          <ng-template appCell="place" let-row>
+            <span class="app-text-wrap">{{ place(row) || '—' }}</span>
+          </ng-template>
         </app-data-table>
       }
     </app-screen-state>
@@ -248,6 +297,26 @@ type ListState =
     .problem {
       color: var(--app-color-error);
     }
+    .days {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--app-space-2);
+      border: 0;
+      margin: 0;
+      padding: 0;
+    }
+    .days legend {
+      padding: 0;
+      margin-bottom: var(--app-space-1);
+    }
+    .days .problem {
+      margin: 0;
+      flex-basis: 100%;
+    }
+    .meta {
+      color: var(--app-color-text-muted);
+    }
   `,
 })
 export class ContactsListComponent {
@@ -271,6 +340,47 @@ export class ContactsListComponent {
   readonly status = new FormControl('', { nonNullable: true });
   readonly purpose = new FormControl('marketing', { nonNullable: true });
   readonly consent = new FormControl('', { nonNullable: true });
+  readonly member = new FormControl('', { nonNullable: true });
+  readonly memberSelects = [
+    {
+      key: 'verification_status',
+      label: 'Verification',
+      kind: 'verification_status',
+      values: VERIFICATION_STATUSES,
+    },
+    {
+      key: 'member_status',
+      label: 'Member status',
+      kind: 'member_status',
+      values: MEMBER_STATUSES,
+    },
+    {
+      key: 'onboarding_status',
+      label: 'Registration',
+      kind: 'onboarding_status',
+      values: ONBOARDING_STATUSES,
+    },
+    { key: 'created_via', label: 'Created via', kind: 'contact_origin', values: CONTACT_ORIGINS },
+  ].map((f) => ({ ...f, control: new FormControl('', { nonNullable: true }) })) as readonly {
+    key: string;
+    label: string;
+    kind: LabelKind;
+    values: readonly string[];
+    control: FormControl<string>;
+  }[];
+  /** First message and Registered between two India days (FE-CON-19). */
+  readonly dateRanges = (
+    [
+      { name: 'first_inbound', legend: 'First message' },
+      { name: 'onboarded', legend: 'Registered' },
+    ] as const
+  ).map((r) => ({
+    ...r,
+    from: new FormControl('', { nonNullable: true }),
+    to: new FormControl('', { nonNullable: true }),
+  }));
+  /** A range whose end is before its start is not applied, and says why. */
+  readonly backwards = signal<Readonly<Record<string, boolean>>>({});
 
   /** Selection is for adding to a static audience (FE-CON-16). */
   readonly canSelect = computed(() => this.#permissions.can('audiences.manage'));
@@ -278,7 +388,9 @@ export class ContactsListComponent {
     ...(this.canSelect() ? [{ id: 'select', header: 'Select' }] : []),
     { id: 'phone', header: 'Phone' },
     { id: 'name', header: 'Name' },
+    { id: 'place', header: 'Place' },
     { id: 'district', header: 'District' },
+    { id: 'verification', header: 'Verification' },
     { id: 'tags', header: 'Tags' },
     { id: 'status', header: 'Status' },
   ]);
@@ -339,8 +451,15 @@ export class ContactsListComponent {
     this.#reload.update((n) => n + 1);
   }
 
-  label(kind: 'contact_status' | 'consent_purpose' | 'consent_state', value: string): string {
+  label(kind: LabelKind, value: string): string {
     return labelFor(kind, value);
+  }
+
+  /** "Adesar, Rapar, Kutch": the place, then its parents up to the district. */
+  place(contact: ContactResponse): string {
+    const place = contact.location;
+    if (!place) return '';
+    return [place.name, ...[...place.parents].reverse().map((p) => p.name)].join(', ');
   }
 
   district(contact: ContactResponse): string {
@@ -427,6 +546,17 @@ export class ContactsListComponent {
       set(this.status, 'status');
       set(this.purpose, 'consent_purpose', 'marketing');
       set(this.consent, 'consent_state');
+      set(this.member, 'is_sewa_member');
+      for (const f of this.memberSelects) set(f.control, f.key);
+      const backwards: Record<string, boolean> = {};
+      for (const r of this.dateRanges) {
+        set(r.from, `${r.name}_from`);
+        set(r.to, `${r.name}_to`);
+        const from = filters[`${r.name}_from`] ?? '';
+        const to = filters[`${r.name}_to`] ?? '';
+        backwards[r.name] = from !== '' && to !== '' && to < from;
+      }
+      untracked(() => this.backwards.set(backwards));
       set(this.search, 'q');
     });
     const send = (control: FormControl<string>, key: string, fallback = '') =>
@@ -440,6 +570,25 @@ export class ContactsListComponent {
     send(this.status, 'status');
     send(this.purpose, 'consent_purpose', 'marketing');
     send(this.consent, 'consent_state');
+    send(this.member, 'is_sewa_member');
+    for (const f of this.memberSelects) send(f.control, f.key);
+    for (const r of this.dateRanges) {
+      // A range applies only when its end is not before its start (FE-CON-19).
+      const apply = () => {
+        const from = r.from.value;
+        const to = r.to.value;
+        const backwards = from !== '' && to !== '' && to < from;
+        this.backwards.update((b) => ({ ...b, [r.name]: backwards }));
+        if (backwards) return;
+        const current = this.query.filters();
+        if ((current[`${r.name}_from`] ?? '') !== from || (current[`${r.name}_to`] ?? '') !== to) {
+          // Both ends in one navigation, so neither is lost.
+          this.query.setFilters({ [`${r.name}_from`]: from, [`${r.name}_to`]: to });
+        }
+      };
+      r.from.valueChanges.pipe(takeUntilDestroyed(this.#destroyRef)).subscribe(apply);
+      r.to.valueChanges.pipe(takeUntilDestroyed(this.#destroyRef)).subscribe(apply);
+    }
     this.search.valueChanges
       .pipe(debounceTime(SEARCH_DELAY_MS), distinctUntilChanged(), takeUntilDestroyed())
       .subscribe((value) => this.query.setFilter('q', value));

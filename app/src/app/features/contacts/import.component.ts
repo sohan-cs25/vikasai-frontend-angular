@@ -16,6 +16,15 @@ import { ImportsListComponent } from './imports-list.component';
 const FILE_PROBLEMS = new Set(['empty_file', 'too_many_rows', 'payload_too_large']);
 
 /**
+ * FE-CON-26: what an import does not change since Phase 3. The spec's "(component 09)"
+ * reference is left out: it names a spec, not something staff can open.
+ */
+export const MEMBER_FIELDS_HELP =
+  'Member fields (verification, registration, how the contact was created) are not ' +
+  "imported; link contacts to SEWA's member list instead. Contacts " +
+  'imported without consent are asked for it at their first chat.';
+
+/**
  * Import contacts from CSV (FE-CON-9, `contacts.write`) and past imports (FE-CON-11, for
  * everyone with `contacts.read`): the template, the help text, and
  * the upload with an idempotency key tied to the chosen file. `empty_file`,
@@ -48,6 +57,8 @@ const FILE_PROBLEMS = new Set(['empty_file', 'too_many_rows', 'payload_too_large
           <li>Tags are separated by <code>;</code> and must already exist.</li>
           <li>Consent values are <code>yes</code>, <code>no</code> or <code>unknown</code>.</li>
           <li>Empty cells change nothing. Contacts that already exist are merged.</li>
+          <!-- FE-CON-26 (Phase 3) -->
+          <li>{{ memberFieldsHelp }}</li>
         </ul>
 
         <label class="file">
@@ -126,6 +137,7 @@ const FILE_PROBLEMS = new Set(['empty_file', 'too_many_rows', 'payload_too_large
   `,
 })
 export class ContactImportComponent {
+  readonly memberFieldsHelp = MEMBER_FIELDS_HELP;
   readonly #data = inject(ContactImportsData);
   readonly #router = inject(Router);
   readonly #permissions = inject(PermissionService);
