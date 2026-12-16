@@ -98,6 +98,7 @@ export const createCampaignHandler = http.post<
     name: body.name,
     account_id: body.account_id,
     template_id: body.template_id,
+    include_unverified: body.include_unverified ?? false,
   });
   seedCampaigns(campaign);
   return HttpResponse.json<CampaignResponse>(campaign, { status: 201 });
@@ -156,6 +157,9 @@ export const campaignItemHandlers = [
         ...campaign,
         ...(body.name ? { name: body.name } : {}),
         ...(body.account_id ? { account_id: body.account_id } : {}),
+        ...(typeof body.include_unverified === 'boolean'
+          ? { include_unverified: body.include_unverified }
+          : {}),
         ...(template
           ? {
               template_id: template.id,

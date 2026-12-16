@@ -10,7 +10,7 @@ import {
   untracked,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { ReactiveFormsModule } from '@angular/forms';
+import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { firstValueFrom, map, startWith } from 'rxjs';
 
@@ -25,6 +25,7 @@ import { UNSAVED_RESTORED_NOTICE, UnsavedInputService } from '../../core/unsaved
 import { ErrorSummaryComponent } from '../../ui/error-summary.component';
 import { SendSetupFieldsComponent } from '../../ui/send-setup/send-setup-fields.component';
 import { SendPickers, type CurrentChoice } from '../../ui/send-setup/send-pickers';
+import { WhoCanReceiveComponent } from '../../ui/send-setup/who-can-receive.component';
 import { CAMPAIGN_NAME_MAX, campaignForm } from './campaign.form';
 import { CampaignsData } from './campaigns.data';
 
@@ -39,14 +40,20 @@ export interface SetupDetails {
 }
 
 /**
- * Setup tab (FE-CMP-7): on a draft, with `campaigns.write`, edit name, account and
- * template and save only what changed. Changing the template warns that every recipient
+ * Setup tab (FE-CMP-7): on a draft, with `campaigns.write`, edit name, account,
+ * template and who can receive it (FE-CMP-21) and save only what changed. Changing the template warns that every recipient
  * is checked again. Read-only in other statuses; scheduled campaigns say how to edit.
  */
 @Component({
   selector: 'app-setup-tab',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, MatButtonModule, SendSetupFieldsComponent, ErrorSummaryComponent],
+  imports: [
+    ReactiveFormsModule,
+    MatButtonModule,
+    SendSetupFieldsComponent,
+    ErrorSummaryComponent,
+    WhoCanReceiveComponent,
+  ],
   template: `
     @if (editable()) {
       @if (restored()) {
@@ -54,6 +61,7 @@ export interface SetupDetails {
       }
       <form [formGroup]="form" (ngSubmit)="save()" novalidate>
         <app-send-setup-fields [form]="form" [pickers]="pickers" [nameMax]="nameMax" />
+        <app-who-can-receive [control]="includeUnverified" what="campaign" />
         @if (templateChanged()) {
           <p class="warning" role="status">
             <span aria-hidden="true">⚠</span> {{ templateWarning }}
@@ -79,6 +87,12 @@ export interface SetupDetails {
         <dt>Template</dt>
         <dd>{{ templateText() }}</dd>
       </dl>
+      <app-who-can-receive
+        class="who"
+        [control]="includeUnverified"
+        what="campaign"
+        [readonly]="true"
+      />
     }
   `,
   styles: `
@@ -112,6 +126,10 @@ export interface SetupDetails {
     dd {
       margin: 0;
     }
+    .who {
+      display: block;
+      margin-top: var(--app-space-3);
+    }
   `,
 })
 export class SetupTabComponent {
@@ -130,6 +148,8 @@ export class SetupTabComponent {
   readonly restoredNotice = UNSAVED_RESTORED_NOTICE;
 
   readonly form = campaignForm();
+  /** "Who can receive it" (FE-CMP-21): false = verified SEWA members only. */
+  readonly includeUnverified = new FormControl(false, { nonNullable: true });
   readonly nameMax = CAMPAIGN_NAME_MAX;
   readonly restored = inject(UnsavedInputService).register('setup', this.form);
 
@@ -179,12 +199,13 @@ export class SetupTabComponent {
     effect(() => {
       const campaign = this.campaign();
       untracked(() => {
-        if (this.form.dirty) return;
+        if (this.form.dirty || this.includeUnverified.dirty) return;
         this.form.reset({
           name: campaign.name,
           account_id: campaign.account_id,
           template_id: campaign.template_id,
         });
+        this.includeUnverified.reset(campaign.include_unverified);
       });
     });
   }
@@ -211,6 +232,7 @@ export class SetupTabComponent {
         account_id: campaign.account_id,
         template_id: campaign.template_id,
       });
+      this.includeUnverified.reset(campaign.include_unverified);
       this.savedNote.set(true);
       this.saved.emit(campaign);
     } catch (error) {
@@ -224,10 +246,15 @@ export class SetupTabComponent {
   #changes(): UpdateCampaignRequest {
     const campaign = this.campaign();
     const { name, account_id, template_id } = this.form.getRawValue();
-    const body: { name?: string; account_id?: string; template_id?: string } = {};
+    const include_unverified = this.includeUnverified.value;
+    const body: UpdateCampaignRequest = {};
     if (name.trim() !== campaign.name) body.name = name.trim();
     if (account_id !== campaign.account_id) body.account_id = account_id;
     if (template_id !== campaign.template_id) body.template_id = template_id;
+    // FE-CMP-21: only when changed (AC-FE-CMP-15).
+    if (include_unverified !== campaign.include_unverified) {
+      body.include_unverified = include_unverified;
+    }
     return body;
   }
 

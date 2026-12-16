@@ -31,6 +31,11 @@ export const NOTIFICATION_GUIDES: readonly Guide[] = [
       { text: 'Under Audience, choose who to Send to.' },
       {
         text:
+          'Under "Who can receive it", leave "Verified SEWA members only", or choose "Also ' +
+          'contacts who are not verified members" and confirm.',
+      },
+      {
+        text:
           'Under Message, give each placeholder of the template a value: "Same text for ' +
           'everyone" (or "Same link for everyone") or "From contact field", with "If missing, ' +
           'use" for members without that field.',
@@ -82,6 +87,11 @@ export const NOTIFICATION_GUIDES: readonly Guide[] = [
           'Under Message, give each placeholder a value: fixed text, "From contact field" or ' +
           '"From event field" with its Event field path (for example member.name).',
       },
+      {
+        text:
+          'Under "Who can receive it", leave "Verified SEWA members only", or choose "Also ' +
+          'contacts who are not verified members" and confirm.',
+      },
       { text: 'Press "Create rule". The rule\'s page opens.' },
     ],
     notes: [
@@ -120,7 +130,8 @@ export const NOTIFICATION_GUIDES: readonly Guide[] = [
     ],
     notes: [
       'Preview and test use the saved version: save your changes first.',
-      'A test send goes out even when the rule is switched off.',
+      'A test send goes out even when the rule is switched off, and to the number you ' +
+        'enter whether or not she is a verified SEWA member.',
       'Previewing for a contact also needs "View contacts".',
     ],
     next: ['switch-rule'],

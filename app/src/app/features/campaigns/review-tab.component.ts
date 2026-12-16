@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import { RouterLink } from '@angular/router';
 
 import type { CampaignPreviewResponse } from '../../api/generated/models/campaign-preview-response';
 import type { ApiError } from '../../core/api-error';
@@ -8,7 +9,7 @@ import { renderedToPreview } from '../../core/rendered-preview';
 import { PhoneComponent } from '../../ui/phone.component';
 import { ScreenStateComponent, type ScreenStatus } from '../../ui/screen-state.component';
 import { WhatsAppPreviewComponent } from '../../ui/whatsapp-preview.component';
-import { notEligibleText, reviewWarnings, willSend } from './launch-checks';
+import { notEligibleText, reviewWarningItems, willSend } from './launch-checks';
 
 /**
  * Review tab (FE-CMP-12), draft and scheduled: counts, warn-only warnings, template,
@@ -20,7 +21,7 @@ import { notEligibleText, reviewWarnings, willSend } from './launch-checks';
 @Component({
   selector: 'app-review-tab',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PhoneComponent, ScreenStateComponent, WhatsAppPreviewComponent],
+  imports: [RouterLink, PhoneComponent, ScreenStateComponent, WhatsAppPreviewComponent],
   template: `
     <app-screen-state
       [status]="status()"
@@ -47,13 +48,25 @@ import { notEligibleText, reviewWarnings, willSend } from './launch-checks';
               eligible now{{ notEligible() ? ': ' + notEligible() : '' }}
             </li>
           }
+          <!-- FE-CMP-22: next to the consent count. -->
+          @if (p.counts.blocked_unverified > 0) {
+            <li>
+              <span aria-hidden="true">⊘</span> {{ count(p.counts.blocked_unverified) }} not
+              verified SEWA {{ p.counts.blocked_unverified === 1 ? 'member' : 'members' }}
+            </li>
+          }
         </ul>
 
         @if (warnings().length > 0) {
           <h3>Warnings</h3>
           <ul class="warnings">
             @for (warning of warnings(); track $index) {
-              <li><span aria-hidden="true">⚠</span> {{ warning }}</li>
+              <li>
+                <span aria-hidden="true">⚠</span> {{ warning.text }}
+                @if (warning.toSetup) {
+                  <a routerLink="." [queryParams]="{ tab: 'setup' }">Open Setup</a>
+                }
+              </li>
             }
           </ul>
         }
@@ -161,7 +174,7 @@ export class ReviewTabComponent {
   });
   readonly warnings = computed(() => {
     const p = this.preview();
-    return p ? reviewWarnings(p) : [];
+    return p ? reviewWarningItems(p) : [];
   });
   readonly notEligible = computed(() => {
     const p = this.preview();

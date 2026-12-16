@@ -32,6 +32,8 @@ import { PreviewMemory } from './preview-memory.service';
 const POLL_MS = 5000;
 
 export const CONFIRM_REAL_TEST = 'I want to send a real test message';
+/** FE-NTF-16: test sends are not limited to verified members. */
+export const TEST_SEND_ANY_NUMBER = 'Test sends go to the number you enter, member or not.';
 
 export interface TestSendDialogData {
   readonly rule: RuleResponse;
@@ -62,6 +64,8 @@ export interface TestSendDialogData {
     <h2 mat-dialog-title>Test send</h2>
     <mat-dialog-content>
       <p>Sends the saved version of this rule to one number, now, even if the rule is off.</p>
+      <!-- FE-NTF-16: the backend exempts test sends from member-only sending. -->
+      <p>{{ anyNumber }}</p>
       <form [formGroup]="form" (ngSubmit)="send()">
         <mat-form-field appearance="outline" class="wide">
           <mat-label>Send to</mat-label>
@@ -149,6 +153,7 @@ export interface TestSendDialogData {
   `,
 })
 export class TestSendDialogComponent {
+  readonly anyNumber = TEST_SEND_ANY_NUMBER;
   readonly #data = inject(NotificationsData);
   readonly #idempotency = inject(IdempotencyService);
   readonly #memory = inject(PreviewMemory);

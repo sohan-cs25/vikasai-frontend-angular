@@ -60,6 +60,7 @@ import { CampaignsData, isLive, retryAction, type CampaignAction } from './campa
 import { DeliveriesTabComponent } from './deliveries-tab.component';
 import { launchBlockers, scheduleFailure, willSend } from './launch-checks';
 import { WeatherOriginComponent } from './weather-origin.component';
+import { INCLUDES_NON_MEMBERS } from '../../ui/send-setup/who-can-receive.component';
 import { ProgressTabComponent } from './progress-tab.component';
 import { RecipientsTabComponent } from './recipients-tab.component';
 import { ReviewTabComponent } from './review-tab.component';
@@ -138,6 +139,10 @@ export function finalBanner(campaign: CampaignResponse): string | null {
         <div class="summary" #summary tabindex="-1" role="group" aria-label="Campaign status">
           <app-status-badge kind="campaign_status" [value]="campaign.status" />
           <p class="template">{{ summaryLine() }}</p>
+          <!-- FE-CMP-21 -->
+          @if (campaign.include_unverified) {
+            <span class="non-members">{{ includesNonMembers }}</span>
+          }
         </div>
         @if (campaign.weather_alert_id) {
           <app-weather-origin [alertId]="campaign.weather_alert_id" />
@@ -249,6 +254,10 @@ export function finalBanner(campaign: CampaignResponse): string | null {
     </app-screen-state>
   `,
   styles: `
+    .non-members {
+      font-weight: 500;
+      color: var(--app-color-warning-text);
+    }
     .back {
       display: inline-block;
       margin: 0 var(--app-space-4) var(--app-space-3) 0;
@@ -299,6 +308,7 @@ export function finalBanner(campaign: CampaignResponse): string | null {
   `,
 })
 export class CampaignPageComponent {
+  readonly includesNonMembers = INCLUDES_NON_MEMBERS;
   readonly #data = inject(CampaignsData);
   readonly #route = inject(ActivatedRoute);
   readonly #router = inject(Router);

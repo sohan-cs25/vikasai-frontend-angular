@@ -15,6 +15,7 @@ import type { RuleVersionResponse } from '../../api/generated/models/rule-versio
 import { formatDateTime } from '../../core/formatters';
 import { StaffNamesService } from '../../core/staff-names.service';
 import { NotificationsData } from './notifications.data';
+import { INCLUDES_NON_MEMBERS } from '../../ui/send-setup/who-can-receive.component';
 
 type VersionsState =
   | { kind: 'loading' }
@@ -53,6 +54,10 @@ type VersionsState =
                 <span class="meta"
                   >· {{ when(v.created_at) }} by {{ staff.nameOf(v.created_by)() }}</span
                 >
+                <!-- FE-NTF-16: per version (AC-FE-NTF-12). -->
+                @if (v.include_unverified) {
+                  <span class="non-members">· {{ includesNonMembers }}</span>
+                }
                 @if (v.id === viewingId()) {
                   <span class="viewing">Shown</span>
                 } @else {
@@ -73,6 +78,9 @@ type VersionsState =
     </section>
   `,
   styles: `
+    .non-members {
+      font-weight: 500;
+    }
     h2 {
       font-size: 1rem;
       margin: 0 0 var(--app-space-2);
@@ -101,6 +109,7 @@ type VersionsState =
   `,
 })
 export class VersionsPanelComponent {
+  readonly includesNonMembers = INCLUDES_NON_MEMBERS;
   readonly #data = inject(NotificationsData);
   readonly staff = inject(StaffNamesService);
 

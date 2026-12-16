@@ -29,11 +29,18 @@ export const CAMPAIGN_GUIDES: readonly Guide[] = [
           'Choose the WhatsApp account that sends it, then the Template. Only templates of that ' +
           'account that can be sent are offered.',
       },
+      {
+        text:
+          'Under "Who can receive it", leave "Verified SEWA members only", or choose "Also ' +
+          'contacts who are not verified members" and confirm.',
+      },
       { text: 'Press "Create draft". The campaign\'s page opens on its Setup tab.' },
     ],
     notes: [
       'A template is offered only once WhatsApp has approved it. Templates are listed under ' +
         'Templates.',
+      'Who can receive it can be changed on the Setup tab until the campaign starts; the page ' +
+        'then shows "Includes non-members" when it is on.',
       'Choosing the account and the template also needs "View WhatsApp accounts" and "View ' +
         'templates".',
     ],
@@ -116,6 +123,8 @@ export const CAMPAIGN_GUIDES: readonly Guide[] = [
     notes: [
       'When "Start now" or "Schedule…" cannot be used, the page says why, for example when ' +
         'there are no valid recipients.',
+      'Recipients who are not verified SEWA members are counted and skipped unless the ' +
+        'campaign includes them; the warning has an "Open Setup" link to change that.',
       'A scheduled campaign can be taken back to a draft with Unschedule.',
     ],
     next: ['follow-campaign'],

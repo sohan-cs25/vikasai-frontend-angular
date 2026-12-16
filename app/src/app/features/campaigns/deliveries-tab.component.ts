@@ -32,6 +32,7 @@ import { formatDateTime } from '../../core/formatters';
 import { labelFor } from '../../core/labels';
 import { ListQuery } from '../../core/list-query';
 import { PermissionService } from '../../core/permission.service';
+import { skipReasonText } from '../../core/delivery-skip';
 import { CellDirective, DataTableComponent, type DataColumn } from '../../ui/data-table.component';
 import { DialogsService } from '../../ui/dialogs/dialogs.service';
 import { FilterBarComponent } from '../../ui/filter-bar.component';
@@ -132,7 +133,9 @@ function lastChange(delivery: DeliveryResponse): string {
           </ng-template>
           <ng-template appCell="attempts" let-row>{{ row.attempt_count }}</ng-template>
           <ng-template appCell="error" let-row>
-            @if (row.last_error_code) {
+            @if (skipText(row.last_error_code); as skip) {
+              {{ skip }}
+            } @else if (row.last_error_code) {
               <code>{{ row.last_error_code }}</code>
               @if (row.last_error_message) {
                 <div class="message app-text-wrap">{{ row.last_error_message }}</div>
@@ -169,6 +172,8 @@ function lastChange(delivery: DeliveryResponse): string {
   `,
 })
 export class DeliveriesTabComponent {
+  /** FE-CMP-22, FE-NTF-16: a skip reason in words. */
+  readonly skipText = skipReasonText;
   readonly campaign = input.required<CampaignResponse>();
 
   readonly #data = inject(CampaignsData);

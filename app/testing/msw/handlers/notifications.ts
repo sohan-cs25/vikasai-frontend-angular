@@ -200,6 +200,7 @@ export const notificationsHandlers = [
           template_id: body.template_id,
           schedule_spec: body.schedule_spec ?? null,
           audience_spec: body.audience_spec ?? null,
+          include_unverified: body.include_unverified ?? false,
           event_type: body.event_type ?? null,
           conditions: body.conditions ?? null,
           destination_mapping: body.destination_mapping ?? null,

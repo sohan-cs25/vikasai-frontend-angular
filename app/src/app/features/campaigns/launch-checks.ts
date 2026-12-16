@@ -40,6 +40,9 @@ export function warningText(warning: PreviewWarning, preview: CampaignPreviewRes
       return `${n} ${warning.count === 1 ? 'recipient has' : 'recipients have'} not agreed to these messages and will be skipped when sending.`;
     case 'audience_deleted':
       return 'An audience used here was deleted; refresh will skip it.';
+    // FE-CMP-22 (Phase 3): warn only; the fix is in Setup.
+    case 'not_verified_members':
+      return `${n} ${warning.count === 1 ? 'recipient is' : 'recipients are'} not verified SEWA members and will be skipped. To include them, change Who can receive it in Setup.`;
     default:
       return checkMessage(warning.code);
   }
@@ -61,14 +64,28 @@ export function launchBlockers(
 
 /** Warn-only warnings, for the Review tab (launch stays possible). */
 export function reviewWarnings(preview: CampaignPreviewResponse): string[] {
-  return preview.warnings
-    .filter((w) => !BLOCKING_WARNINGS.has(w.code))
-    .map((w) => warningText(w, preview));
+  return reviewWarningItems(preview).map((w) => w.text);
 }
 
-/** "Will send to N members": valid recipients that are eligible now. */
+/** Warnings whose fix is in the Setup tab, which the Review tab links to (FE-CMP-22). */
+const FIXED_IN_SETUP: ReadonlySet<string> = new Set(['not_verified_members']);
+
+/** Warn-only warnings with whether they link to Setup (FE-CMP-12, FE-CMP-22). */
+export function reviewWarningItems(
+  preview: CampaignPreviewResponse,
+): { readonly text: string; readonly toSetup: boolean }[] {
+  return preview.warnings
+    .filter((w) => !BLOCKING_WARNINGS.has(w.code))
+    .map((w) => ({ text: warningText(w, preview), toSetup: FIXED_IN_SETUP.has(w.code) }));
+}
+
+/**
+ * "Will send to N members": valid recipients that are eligible now, so neither those
+ * blocked by consent nor, unless the campaign includes them, non-members (FE-CMP-22).
+ */
 export function willSend(preview: CampaignPreviewResponse): number {
-  return Math.max(0, preview.counts.valid - preview.counts.blocked_by_consent);
+  const c = preview.counts;
+  return Math.max(0, c.valid - c.blocked_by_consent - (c.blocked_unverified ?? 0));
 }
 
 /** "7 no marketing consent, 2 archived" (keys in their own words). */

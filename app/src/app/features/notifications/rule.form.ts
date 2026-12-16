@@ -110,6 +110,11 @@ export function ruleForm() {
     ),
     audience_id: ['', Validators.required],
     mapping: new FormRecord<MappingRowGroup>({}),
+    /**
+     * "Who can receive it" (FE-NTF-16): false = verified SEWA members only. Outside the
+     * JSON content: it is sent with the save in both tabs.
+     */
+    include_unverified: false,
   });
   const sync = () => syncRuleFields(form);
   form.controls.trigger.valueChanges.subscribe(sync);

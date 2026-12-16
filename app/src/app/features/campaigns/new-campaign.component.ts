@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
-import { ReactiveFormsModule } from '@angular/forms';
+import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
@@ -11,6 +11,7 @@ import { UNSAVED_RESTORED_NOTICE, UnsavedInputService } from '../../core/unsaved
 import { ErrorSummaryComponent } from '../../ui/error-summary.component';
 import { ScreenStateComponent } from '../../ui/screen-state.component';
 import { SendSetupFieldsComponent } from '../../ui/send-setup/send-setup-fields.component';
+import { WhoCanReceiveComponent } from '../../ui/send-setup/who-can-receive.component';
 import { SendPickers } from '../../ui/send-setup/send-pickers';
 import { CAMPAIGN_NAME_MAX, campaignForm } from './campaign.form';
 import { CampaignsData } from './campaigns.data';
@@ -32,6 +33,7 @@ export { templateOptionLabel } from '../../ui/send-setup/send-pickers';
     SendSetupFieldsComponent,
     ErrorSummaryComponent,
     ScreenStateComponent,
+    WhoCanReceiveComponent,
   ],
   template: `
     <a class="back" routerLink="/campaigns"><span aria-hidden="true">←</span> Campaigns</a>
@@ -50,6 +52,7 @@ export { templateOptionLabel } from '../../ui/send-setup/send-pickers';
     >
       <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
         <app-send-setup-fields [form]="form" [pickers]="pickers" [nameMax]="nameMax" />
+        <app-who-can-receive [control]="includeUnverified" what="campaign" />
 
         <app-error-summary [messages]="summary()" />
 
@@ -81,6 +84,8 @@ export { templateOptionLabel } from '../../ui/send-setup/send-pickers';
   `,
 })
 export class NewCampaignComponent {
+  /** "Who can receive it" (FE-CMP-21): false = verified SEWA members only. */
+  readonly includeUnverified = new FormControl(false, { nonNullable: true });
   readonly #data = inject(CampaignsData);
   readonly #router = inject(Router);
 
@@ -100,11 +105,18 @@ export class NewCampaignComponent {
       return;
     }
     const { name, account_id, template_id } = this.form.getRawValue();
+    const include_unverified = this.includeUnverified.value;
     this.submitting.set(true);
     this.summary.set([]);
     try {
       const campaign = await firstValueFrom(
-        this.#data.create({ name: name.trim(), account_id, template_id }),
+        this.#data.create({
+          name: name.trim(),
+          account_id,
+          template_id,
+          // FE-CMP-21: sent only when chosen; omitted means members only.
+          ...(include_unverified ? { include_unverified: true } : {}),
+        }),
       );
       // Saved: nothing left to restore after a session end.
       this.form.markAsPristine();

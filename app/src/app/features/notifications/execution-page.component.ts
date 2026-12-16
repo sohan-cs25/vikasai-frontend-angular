@@ -30,6 +30,7 @@ import { PhoneComponent } from '../../ui/phone.component';
 import { ScreenStateComponent, type ScreenStatus } from '../../ui/screen-state.component';
 import { StatusBadgeComponent } from '../../ui/status-badge.component';
 import { ListQuery } from '../../core/list-query';
+import { skipReasonText } from '../../core/delivery-skip';
 import { executionStatusText, executionTrigger } from './execution-reason';
 import { NotificationsData, executionRetryAction, isExecutionLive } from './notifications.data';
 
@@ -146,7 +147,9 @@ export const RETRY_EXPLAINED =
             </ng-template>
             <ng-template appCell="attempts" let-row>{{ row.attempt_count }}</ng-template>
             <ng-template appCell="error" let-row>
-              @if (row.last_error_code) {
+              @if (skipText(row.last_error_code); as skip) {
+                {{ skip }}
+              } @else if (row.last_error_code) {
                 <code>{{ row.last_error_code }}</code>
               }
             </ng-template>
@@ -225,6 +228,8 @@ export const RETRY_EXPLAINED =
   `,
 })
 export class ExecutionPageComponent {
+  /** FE-CMP-22, FE-NTF-16: a skip reason in words. */
+  readonly skipText = skipReasonText;
   readonly #data = inject(NotificationsData);
   readonly #route = inject(ActivatedRoute);
   readonly #permissions = inject(PermissionService);

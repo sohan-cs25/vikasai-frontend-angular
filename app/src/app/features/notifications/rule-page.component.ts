@@ -29,6 +29,7 @@ import { VersionsPanelComponent } from './versions-panel.component';
 import { OccurrencesListComponent } from './occurrences-list.component';
 import { PreviewPanelComponent, SAVE_FIRST } from './preview-panel.component';
 import { TestSendDialogComponent, type TestSendDialogData } from './test-send.dialog';
+import { INCLUDES_NON_MEMBERS } from '../../ui/send-setup/who-can-receive.component';
 
 /** FE-NTF-9: what Disable means. */
 export const DISABLE_EXPLAINED = 'Runs already started will finish. No new runs start.';
@@ -78,6 +79,10 @@ type PageState =
           </span>
           <span>· {{ r.trigger_type === 'event' ? 'Event' : 'Schedule' }} rule</span>
           <span>· Version {{ r.current_version.version_no }}</span>
+          <!-- FE-NTF-16 -->
+          @if (r.current_version.include_unverified) {
+            <span class="non-members">· {{ includesNonMembers }}</span>
+          }
           @if (canManage()) {
             <!-- One button whose label follows the state, so focus stays on it after the
                  change (constitution §4.12). -->
@@ -165,6 +170,10 @@ type PageState =
       display: inline-block;
       margin-bottom: var(--app-space-3);
     }
+    .non-members {
+      font-weight: 500;
+      color: var(--app-color-warning-text);
+    }
     .summary {
       display: flex;
       flex-wrap: wrap;
@@ -205,6 +214,7 @@ type PageState =
   `,
 })
 export class RulePageComponent implements HasUnsavedChanges {
+  readonly includesNonMembers = INCLUDES_NON_MEMBERS;
   readonly #data = inject(NotificationsData);
   readonly #route = inject(ActivatedRoute);
   readonly #dialogs = inject(DialogsService);

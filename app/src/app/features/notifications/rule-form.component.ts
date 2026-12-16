@@ -46,6 +46,7 @@ import { ErrorSummaryComponent } from '../../ui/error-summary.component';
 import { ScreenStateComponent } from '../../ui/screen-state.component';
 import { SendPickers, type CurrentChoice } from '../../ui/send-setup/send-pickers';
 import { SendSetupFieldsComponent } from '../../ui/send-setup/send-setup-fields.component';
+import { WhoCanReceiveComponent } from '../../ui/send-setup/who-can-receive.component';
 import { NotificationsData } from './notifications.data';
 import { RuleCreatedNotice } from './rule-created-notice';
 import { ConditionsEditorComponent } from './conditions-editor.component';
@@ -150,6 +151,7 @@ function withoutNulls(content: RuleContentJson): RuleContentJson {
     ErrorSummaryComponent,
     ScreenStateComponent,
     SendSetupFieldsComponent,
+    WhoCanReceiveComponent,
     MappingRowsComponent,
     ConditionsEditorComponent,
     JsonViewComponent,
@@ -420,6 +422,9 @@ function withoutNulls(content: RuleContentJson): RuleContentJson {
               }
             </fieldset>
           }
+
+          <!-- FE-NTF-16: for both triggers and both tabs. -->
+          <app-who-can-receive [control]="form.controls.include_unverified" what="rule" />
 
           <fieldset>
             <legend>Message</legend>
@@ -827,6 +832,7 @@ export class RuleFormComponent {
     this.form.controls.trigger.disable({ emitEvent: false });
     this.form.patchValue({
       basics: { name: rule.name, account_id: rule.account_id, template_id: version.template_id },
+      include_unverified: version.include_unverified,
     });
     const content = versionContent(version, rule.trigger_type);
     const patch = contentToForm(content, rule.trigger_type, null);
@@ -953,6 +959,11 @@ export class RuleFormComponent {
     if (templateChanged || !sameAsVersion(content, version, rule.trigger_type)) {
       Object.assign(body, { template_id: basics.template_id }, content);
     }
+    // FE-NTF-16: a new value makes a new version (AC-FE-NTF-12).
+    const includeUnverified = this.form.controls.include_unverified.value;
+    if (includeUnverified !== version.include_unverified) {
+      body.include_unverified = includeUnverified;
+    }
     if (Object.keys(body).length === 0) {
       this.summary.set([]);
       this.savedNote.set(NOTHING_TO_SAVE);
@@ -991,6 +1002,8 @@ export class RuleFormComponent {
         template_id: basics.template_id,
         trigger_type: trigger as TriggerType,
         ...(withoutNulls(content) as Partial<CreateRuleRequest>),
+        // FE-NTF-16: sent only when chosen; omitted means members only.
+        ...(this.form.controls.include_unverified.value ? { include_unverified: true } : {}),
       };
       const rule = await firstValueFrom(this.#data.create(body));
       // Saved: nothing left to restore after a session end.
