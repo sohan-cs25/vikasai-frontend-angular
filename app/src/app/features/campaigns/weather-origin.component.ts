@@ -9,6 +9,7 @@ import { WeatherService } from '../../api/generated/services/weather.service';
 import { formatDateTime } from '../../core/formatters';
 import { labelFor } from '../../core/labels';
 import { PermissionService } from '../../core/permission.service';
+import { quietWaitText } from '../weather/alerts';
 
 export const WEATHER_CAMPAIGN_NOTE =
   'This campaign was started automatically. To stop it, cancel the alert or use Cancel here.';
@@ -33,6 +34,10 @@ export function weatherOriginLine(alert: AlertResponse | null): string {
     <div class="origin" role="group" aria-label="Weather alert">
       <span class="tag"><span aria-hidden="true">☁</span> Weather alert</span>
       <span>{{ line() }}</span>
+      <!-- FE-WTH-27: the alert still waits for the quiet hours to end. -->
+      @if (quietWait(); as text) {
+        <span class="wait">· {{ text }}</span>
+      }
       @if (canRead()) {
         <a mat-stroked-button [routerLink]="['/weather/alerts', alertId()]">Open alert</a>
       }
@@ -81,4 +86,8 @@ export class WeatherOriginComponent {
     { initialValue: null },
   );
   readonly line = computed(() => weatherOriginLine(this.#alert()));
+  readonly quietWait = computed(() => {
+    const alert = this.#alert();
+    return alert ? quietWaitText(alert) : null;
+  });
 }

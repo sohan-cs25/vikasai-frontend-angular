@@ -23,9 +23,21 @@ import { labelFor } from '../../../core/labels';
 import { ErrorBannerComponent } from '../../../ui/error-banner.component';
 import { HAZARDS } from '../staff-alert.form';
 import { WeatherData } from '../weather.data';
+import { componentsToPreview } from '../../../core/template-components';
 
 export const ADVISORY_NAME_MAX = 100;
 export const TARGET_VALUES_MAX = 50;
+/** FE-WTH-32. */
+export const LISTEN_YES = 'Members can tap 🔊 to hear this alert as a voice note';
+export const LISTEN_ADD =
+  'Add a quick-reply button starting with 🔊 to the template to let members hear the alert.';
+
+/** A quick-reply button whose text starts with "🔊" (FE-WTH-32). */
+export function hasListenButton(components: unknown): boolean {
+  const buttons = componentsToPreview(components)?.buttons ?? [];
+  return buttons.some((b) => b.kind === 'quick_reply' && b.label.trimStart().startsWith('🔊'));
+}
+
 export const MARKETING_WARNING =
   'Marketing templates cost more and members can block them; prefer a utility template.';
 export const GENERAL_EXPLAINED =
@@ -119,6 +131,10 @@ export function templateOption(
             <span aria-hidden="true">⚠</span> {{ marketingWarning }}
           </p>
         }
+        <!-- FE-WTH-32: the Listen button, from the template's quick-reply buttons. -->
+        @if (listenHint(); as hint) {
+          <p class="hint" role="note">{{ hint }}</p>
+        }
 
         <fieldset>
           <legend>Target</legend>
@@ -202,6 +218,10 @@ export function templateOption(
       color: var(--app-color-text-muted);
       margin: var(--app-space-1) 0 0;
     }
+    .hint {
+      color: var(--app-color-text-muted);
+      margin: 0;
+    }
     .warning {
       background: var(--app-color-warning-bg);
       color: var(--app-color-warning-text);
@@ -271,6 +291,16 @@ export class AdvisoryDialogComponent {
       });
     }
     return list;
+  });
+  /**
+   * FE-WTH-32: whether the chosen template has a quick-reply button starting with 🔊; null
+   * (no hint) when its components are not known.
+   */
+  readonly listenHint = computed(() => {
+    const id = this.value().template_id;
+    const template = this.data.templates.find((t) => t.id === id);
+    if (!template?.current_version) return null;
+    return hasListenButton(template.current_version.components) ? LISTEN_YES : LISTEN_ADD;
   });
   /** AC-FE-WTH-16: a marketing template shows the warning. */
   readonly marketing = computed(

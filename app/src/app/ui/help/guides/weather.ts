@@ -21,9 +21,10 @@ export const WEATHER_GUIDES: readonly Guide[] = [
       {
         text:
           'In Settings, choose the WhatsApp account that sends weather alerts, how often places ' +
-          'are checked ("Check every (hours)") and the night window. Under Member attributes, ' +
-          "check the names of the contact attributes that hold a member's District, Taluka and " +
-          'Occupation. Press Save. Leave weather alerts switched off for now.',
+          'are checked ("Check every (hours)"), the night window and the Quiet hours (or "No ' +
+          'quiet hours"). Under Member attributes, check the names of the contact attributes ' +
+          "that hold a member's District, Taluka and Occupation. Press Save. Leave weather " +
+          'alerts switched off for now.',
         link: {
           kind: 'screen',
           label: 'Weather → Setup → Settings',
@@ -59,6 +60,10 @@ export const WEATHER_GUIDES: readonly Guide[] = [
         'approve alerts" can approve it to send it now, or cancel it.',
       'To send an alert yourself, open Weather → Alerts and press "New staff alert" (needs ' +
         '"Weather: send and approve alerts").',
+      'An alert that is not urgent and is ready during the quiet hours, a staff alert too, ' +
+        'starts sending when they end. Urgent levels send at any hour.',
+      'Weather alerts reach verified, active SEWA members only, unless "Also send weather ' +
+        'alerts to contacts who are not verified SEWA members" is turned on in Settings.',
       'Where the forecast comes from (OpenWeatherMap now, IMD warnings later) is set on the ' +
         'server by whoever runs it, not in this app.',
     ],
@@ -325,6 +330,12 @@ export const WEATHER_GUIDES: readonly Guide[] = [
       },
       {
         text: 'To stop one, press Cancel in its row, enter the Reason, and press "Cancel alert".',
+      },
+      {
+        text:
+          'An approved alert that says "Waiting for quiet hours to end" goes out when they end. ' +
+          'To send it during the quiet hours, open it, press "Send now", and press "Send now" ' +
+          'again in the question.',
       },
     ],
     notes: [

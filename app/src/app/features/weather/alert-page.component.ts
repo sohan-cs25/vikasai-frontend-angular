@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { catchError, map, of, startWith, switchMap } from 'rxjs';
+import { catchError, interval, map, of, startWith, switchMap } from 'rxjs';
 
 import type { AlertDetailResponse } from '../../api/generated/models/alert-detail-response';
 import type { AlertDispatchResponse } from '../../api/generated/models/alert-dispatch-response';
@@ -12,13 +12,21 @@ import { messageFor, notSentMessage } from '../../core/error-messages';
 import { formatCount, formatDateTime, formatPlace } from '../../core/formatters';
 import { labelFor } from '../../core/labels';
 import { PermissionService } from '../../core/permission.service';
-import { pollWhile } from '../../core/polling';
+import { pollWhileEvery } from '../../core/polling';
 import { StaffNamesService } from '../../core/staff-names.service';
 import { PageHeadingService } from '../../ui/page-heading.service';
 import { ScreenStateComponent, type ScreenStatus } from '../../ui/screen-state.component';
 import { StatusBadgeComponent } from '../../ui/status-badge.component';
 import { AlertActions, type AlertActionOutcome } from './alert-actions.service';
-import { ALERT_STALE, alertTitle, alreadySentText } from './alerts';
+import {
+  ALERT_STALE,
+  alertRefreshMs,
+  alertTitle,
+  alreadySentText,
+  isWaitingForQuietHours,
+  quietHoursText,
+  quietWaitText,
+} from './alerts';
 import { WeatherFlash } from './weather-flash.service';
 import { WeatherOffBannerComponent } from './weather-off-banner.component';
 import { WeatherData } from './weather.data';
@@ -88,8 +96,18 @@ export function dispatchResult(d: AlertDispatchResponse): string {
         @if (a.status === 'held') {
           <p class="sends">{{ sends(a) }}.</p>
         }
-        @if (canTrigger() && (canApprove(a) || canCancel(a))) {
+        <!-- FE-WTH-27: released, waiting for the quiet hours to end (or sending). -->
+        @if (quietWait(a); as text) {
+          <p class="sends" role="status">{{ text }}</p>
+        }
+        @if (canTrigger() && (canApprove(a) || canCancel(a) || waiting(a))) {
           <div class="actions" role="group" aria-label="Alert actions">
+            <!-- FE-WTH-28 -->
+            @if (waiting(a)) {
+              <button mat-flat-button type="button" [disabled]="busy()" (click)="sendNow(a)">
+                Send now
+              </button>
+            }
             @if (canApprove(a)) {
               <button mat-flat-button type="button" [disabled]="busy()" (click)="approve(a)">
                 Approve – send now
@@ -238,6 +256,10 @@ export class WeatherAlertPageComponent {
   readonly #reload = signal(0);
   readonly #state = signal<PageState>({ kind: 'loading' });
   readonly #enabled = signal(true);
+  /** "23:00–06:00", for Send now's confirmation (FE-WTH-28). */
+  readonly #quietHours = signal('');
+  /** Re-reads the clock every 30 seconds for the waiting text (FE-WTH-27). */
+  readonly #now = toSignal(interval(30_000), { initialValue: 0 });
   readonly enabled = this.#enabled.asReadonly();
   readonly busy = signal(false);
   readonly notice = signal<string | null>(null);
@@ -282,13 +304,21 @@ export class WeatherAlertPageComponent {
         takeUntilDestroyed(),
       )
       .subscribe((s) => {
-        if (s) this.#enabled.set(s.enabled);
+        if (s) {
+          this.#enabled.set(s.enabled);
+          this.#quietHours.set(quietHoursText(s));
+        }
       });
 
     toObservable(computed(() => ({ id: this.#id(), n: this.#reload() })))
       .pipe(
         switchMap(({ id }) =>
-          pollWhile(() => this.#data.alert(id), isFinal).pipe(
+          // Every 5 seconds, or every 60 while it waits long for the quiet hours (FE-WTH-27).
+          pollWhileEvery(
+            () => this.#data.alert(id),
+            isFinal,
+            (last) => alertRefreshMs(last),
+          ).pipe(
             map((alert): PageState => ({ kind: 'ready', alert })),
             catchError((error: unknown) =>
               of<PageState>({ kind: 'error', error: asApiError(error) }),
@@ -356,6 +386,24 @@ export class WeatherAlertPageComponent {
       () => this.#actions.approve(a, a.locations.length),
       'Approved: the alert is being sent now.',
     );
+  }
+
+  /** FE-WTH-28: send a waiting alert now, during the quiet hours. */
+  async sendNow(a: AlertDetailResponse): Promise<void> {
+    await this.#run(
+      () => this.#actions.sendNow(a, this.#quietHours()),
+      'The alert is being sent now.',
+    );
+  }
+
+  waiting(a: AlertDetailResponse): boolean {
+    this.#now();
+    return isWaitingForQuietHours(a);
+  }
+
+  quietWait(a: AlertDetailResponse): string | null {
+    this.#now();
+    return quietWaitText(a);
   }
 
   async cancel(a: AlertDetailResponse): Promise<void> {

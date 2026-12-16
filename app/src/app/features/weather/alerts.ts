@@ -1,7 +1,7 @@
 import type { AlertResponse } from '../../api/generated/models/alert-response';
 import type { LevelResponse } from '../../api/generated/models/level-response';
 import type { WeatherSettingsResponse } from '../../api/generated/models/weather-settings-response';
-import { formatDateTime } from '../../core/formatters';
+import { formatDateTime, weatherRelative } from '../../core/formatters';
 import { labelFor } from '../../core/labels';
 
 export const CANCEL_REASON_MAX = 200;
@@ -71,9 +71,68 @@ export function isNightHold(
 export function closedText(a: AlertResponse): string {
   if (a.status === 'cancelled' && a.cancelled_at)
     return `Cancelled ${formatDateTime(a.cancelled_at)}`;
+  // FE-WTH-27: released but waiting for the quiet hours is not sent yet.
+  const waiting = quietWaitText(a);
+  if (waiting) return waiting;
   const sent = a.dispatched_at ?? a.released_at;
   if ((a.status === 'dispatched' || a.status === 'released') && sent) {
     return `Sent ${formatDateTime(sent)}`;
   }
   return '—';
+}
+
+/** Past this wait the alert page refreshes every 60 seconds instead of 5 (FE-WTH-27). */
+export const LONG_WAIT_MS = 2 * 60_000;
+export const SENDING_TEXT = 'Sending';
+
+/** FE-WTH-27: released, and its `dispatch_after` (quiet hours) is still ahead. */
+export function isWaitingForQuietHours(
+  a: Pick<AlertResponse, 'status' | 'dispatch_after'>,
+  now: Date = new Date(),
+): boolean {
+  return (
+    a.status === 'released' &&
+    !!a.dispatch_after &&
+    new Date(a.dispatch_after).getTime() > now.getTime()
+  );
+}
+
+/**
+ * FE-WTH-27: "Waiting for quiet hours to end — sends at {time}, in about {m} min" while it
+ * waits; "Sending" once `dispatch_after` has passed; null for other alerts.
+ */
+export function quietWaitText(
+  a: Pick<AlertResponse, 'status' | 'dispatch_after'>,
+  now: Date = new Date(),
+): string | null {
+  if (a.status !== 'released' || !a.dispatch_after) return null;
+  if (!isWaitingForQuietHours(a, now)) return SENDING_TEXT;
+  const relative = weatherRelative(a.dispatch_after, now);
+  return `Waiting for quiet hours to end — sends at ${formatDateTime(a.dispatch_after)}${relative ? `, ${relative}` : ''}`;
+}
+
+/** How often the alert page reads the alert again (FE-WTH-7, FE-WTH-27). */
+export function alertRefreshMs(
+  a: Pick<AlertResponse, 'status' | 'dispatch_after'> | null,
+  now: Date = new Date(),
+): number {
+  return a?.dispatch_after &&
+    isWaitingForQuietHours(a, now) &&
+    new Date(a.dispatch_after).getTime() - now.getTime() > LONG_WAIT_MS
+    ? 60_000
+    : 5000;
+}
+
+/** "23:00–06:00" from the settings' quiet hours, or "" when there are none. */
+export function quietHoursText(
+  s: Pick<WeatherSettingsResponse, 'quiet_hours_start' | 'quiet_hours_end'> | null,
+): string {
+  return s?.quiet_hours_start && s.quiet_hours_end
+    ? `${s.quiet_hours_start.slice(0, 5)}–${s.quiet_hours_end.slice(0, 5)}`
+    : '';
+}
+
+/** FE-WTH-28's confirmation. */
+export function sendNowMessage(quietHours: string): string {
+  return `Members get this alert now, during the quiet hours${quietHours ? ` (${quietHours})` : ''}. Send now?`;
 }

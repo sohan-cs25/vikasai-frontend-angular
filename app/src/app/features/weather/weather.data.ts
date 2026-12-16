@@ -87,6 +87,11 @@ export class WeatherData {
   }
 
   /** FE-WTH-8: no body; the backend answers 409 when the alert is no longer held. */
+  /** Send now during the quiet hours (FE-WTH-28): no body; the answer is the alert. */
+  dispatchNow(id: string): Observable<AlertDetailResponse> {
+    return this.#weather.dispatchAlertNowApiV1WeatherAlertsAlertIdDispatchNowPost({ alert_id: id });
+  }
+
   approve(id: string): Observable<AlertDetailResponse> {
     return this.#weather.approveAlertApiV1WeatherAlertsAlertIdApprovePost({ alert_id: id });
   }

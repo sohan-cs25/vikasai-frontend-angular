@@ -354,6 +354,8 @@ export function seedWeather(
     occupations?: readonly OccupationResponse[];
     /** The weather WhatsApp account (null by default). */
     accountId?: string | null;
+    /** Other settings, for example quiet hours (FE-WTH-26). */
+    settings?: Partial<WeatherSettingsResponse>;
   } = {},
 ): void {
   alerts = list.map((a) => ({ ...a }));
@@ -371,6 +373,7 @@ export function seedWeather(
   advisories = (options.advisories ?? fakeAdvisories()).map((a) => ({ ...a }));
   occupations = (options.occupations ?? fakeOccupations()).map((o) => ({ ...o }));
   if (options.accountId !== undefined) settings = { ...settings, account_id: options.accountId };
+  if (options.settings) settings = { ...settings, ...options.settings };
   placesOf = new Map(Object.entries(options.places ?? {}));
 }
 
@@ -539,6 +542,20 @@ export const weatherHandlers = [
           }),
         ),
       );
+    },
+  ),
+  // FE-WTH-28: a released alert waiting for the quiet hours to end is sent now.
+  http.post<{ id: string }, never, AlertDetailResponse | ErrorEnvelope>(
+    apiPath('/weather/alerts/:id/dispatch-now'),
+    ({ params }) => {
+      const a = alerts.find((x) => x.id === params.id);
+      if (!a) return errorResponse(404, 'not_found', 'Alert not found');
+      const waiting =
+        a.status === 'released' && !!a.dispatch_after && Date.parse(a.dispatch_after) > Date.now();
+      if (!waiting) {
+        return errorResponse(409, 'invalid_state_transition', 'The alert is not waiting.');
+      }
+      return HttpResponse.json<AlertDetailResponse>(detail(save({ ...a, dispatch_after: null })));
     },
   ),
   // FE-WTH-9: held, released or dispatched alerts can be cancelled with a reason.
@@ -923,6 +940,24 @@ export const weatherHandlers = [
       const next: Record<string, unknown> = { ...settings };
       for (const [k, v] of Object.entries(body)) if (v !== undefined && v !== null) next[k] = v;
       if (body.account_id === null) next['account_id'] = null;
+      // FE-WTH-26: both quiet-hour times, or both null for none (`required` otherwise).
+      if ('quiet_hours_start' in body || 'quiet_hours_end' in body) {
+        const qs = body.quiet_hours_start ?? null;
+        const qe = body.quiet_hours_end ?? null;
+        if ((qs === null) !== (qe === null)) {
+          const field = qs === null ? 'quiet_hours_start' : 'quiet_hours_end';
+          return errorResponse(400, 'validation_error', 'Check the settings.', {
+            details: [{ field, code: 'required', message: 'Required' }],
+          });
+        }
+        if (qs !== null && qs === qe) {
+          return errorResponse(400, 'validation_error', 'Check the settings.', {
+            details: [{ field: 'quiet_hours_end', code: 'empty_window', message: 'Empty' }],
+          });
+        }
+        next['quiet_hours_start'] = qs;
+        next['quiet_hours_end'] = qe;
+      }
       // As the backend: weather cannot be switched on without an account (`required`).
       // (Only checked when switching on: the default fixture is on without an account.)
       if (body.enabled === true && !next['account_id']) {

@@ -95,6 +95,11 @@ export interface MockApiHooks {
    * `401` until someone signs in again.
    */
   endSession(): void;
+  /**
+   * A released alert waiting for the quiet hours (23:00–06:00) to end, `dispatch_after`
+   * in minutes from now (FE-WTH-27, FE-WTH-28).
+   */
+  waitForQuietHours(minutesFromNow: number): void;
   /** Journey 8: the alert is sent, with one campaign (FE-WTH-7). */
   dispatchAlert(alertId: string, campaignId: string): void;
   /** Journey 9: the next staff alert is sent, but its answer never arrives. */
@@ -130,6 +135,20 @@ function exposeTestHooks(): void {
           }),
         ],
         { events: [fakeEvent()], checks: [fakeForecastCheck()] },
+      );
+    },
+    waitForQuietHours(minutesFromNow) {
+      const now = Date.now();
+      seedWeather(
+        [
+          fakeAlert({
+            status: 'released',
+            release_reason: 'hold_ended',
+            released_at: new Date(now).toISOString(),
+            dispatch_after: new Date(now + minutesFromNow * 60_000).toISOString(),
+          }),
+        ],
+        { settings: { quiet_hours_start: '23:00:00', quiet_hours_end: '06:00:00' } },
       );
     },
     endSession() {
