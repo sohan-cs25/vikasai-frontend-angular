@@ -31,7 +31,11 @@ describe('which guides belong to a screen (FE-HLP-5)', () => {
 
   it('the Settings tab: its own guide first, then the guide for every setup tab', () => {
     const settings = { ...setupPlaces, path: '/weather/setup/settings' };
-    expect(ids(guidesForScreen(GUIDES, settings))).toEqual(['switch-weather', 'weather-alerts']);
+    expect(ids(guidesForScreen(GUIDES, settings))).toEqual([
+      'switch-weather',
+      'set-quiet-hours',
+      'weather-alerts',
+    ]);
   });
 
   it('the alerts list and an alert page', () => {
@@ -39,6 +43,7 @@ describe('which guides belong to a screen (FE-HLP-5)', () => {
     expect(ids(guidesForScreen(GUIDES, list))).toEqual([
       'weather-alerts',
       'approve-alert',
+      'send-during-quiet-hours',
       'send-staff-alert',
     ]);
     const alert: Screen = {
@@ -46,7 +51,10 @@ describe('which guides belong to a screen (FE-HLP-5)', () => {
       path: '/weather/alerts/00000000-0000-4000-8000-00000000a701',
       query: {},
     };
-    expect(ids(guidesForScreen(GUIDES, alert))).toEqual(['approve-alert']);
+    expect(ids(guidesForScreen(GUIDES, alert))).toEqual([
+      'approve-alert',
+      'send-during-quiet-hours',
+    ]);
   });
 
   it('the staff alert page is not taken for an alert page', () => {

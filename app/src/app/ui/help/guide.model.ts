@@ -21,6 +21,7 @@ export const GUIDE_AREAS = [
   'Notifications',
   'Contacts',
   'Audiences',
+  'Members',
   'Templates',
   'Weather',
   'Admin',

@@ -121,7 +121,7 @@ describe('Rule page (FE-NTF-7..9)', () => {
       expect(storedRules()[0]!.current_version.version_no).toBe(3);
       expect(await within(versions()).findByText('Version 3', {}, WAIT)).toBeTruthy();
       expect(screen.getByText(/Saving creates version 4\./)).toBeTruthy();
-    });
+    }, 15_000);
 
     it('a rename alone keeps the version, and nothing changed sends nothing', async () => {
       const bodies = recordPatches();

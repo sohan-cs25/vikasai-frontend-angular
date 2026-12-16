@@ -64,11 +64,13 @@ describe('In-app help: Help page and guide pages (T-901)', () => {
       'Notifications',
       'Contacts',
       'Audiences',
+      'Members',
       'Templates',
       'Weather',
       'Admin',
       'Setting up',
       'Notifications',
+      'Members',
       'Templates',
       'Weather',
       'Admin',
@@ -91,8 +93,11 @@ describe('In-app help: Help page and guide pages (T-901)', () => {
       'How to erase a contact',
       'How to create an audience',
       'How to add contacts to a static audience',
+      'How to find a member and link her contact',
+      "How to correct a contact's membership",
       'How to sync templates and check review status',
       'How to approve or cancel a waiting weather alert',
+      'How to send an alert during quiet hours',
       'How to send a staff alert',
       'How to close a weather event early',
       'How to read weather checks',
@@ -100,6 +105,7 @@ describe('In-app help: Help page and guide pages (T-901)', () => {
       'How to check failed work',
       'How to create a scheduled notification rule',
       'How to create an event notification rule',
+      "How to import SEWA's member list",
       'How to create a template',
       'How to add an image or video header',
       'How weather alerts are created',
@@ -109,6 +115,7 @@ describe('In-app help: Help page and guide pages (T-901)', () => {
       'How to map occupations',
       'How to add advisories',
       'How to switch weather alerts on or off',
+      'How to set quiet hours',
       'How to add a user and choose a role',
       'How to set up a WhatsApp account',
       'How to change business settings',
@@ -149,6 +156,7 @@ describe('In-app help: Help page and guide pages (T-901)', () => {
       'How to add contacts to a static audience',
       'How to sync templates and check review status',
       'How to approve or cancel a waiting weather alert',
+      'How to send an alert during quiet hours',
       'How to send a staff alert',
       'How to close a weather event early',
       'How to read weather checks',
@@ -158,6 +166,40 @@ describe('In-app help: Help page and guide pages (T-901)', () => {
     // Operators set up notification rules, but not the weather service or WhatsApp accounts.
     expect(screen.queryByRole('link', { name: 'How weather alerts are created' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'How to set up a WhatsApp account' })).toBeNull();
+  });
+
+  // covers: FE-HLP-11 (the FM10 guides follow the codes, FD-6)
+  it('the member guides show with members.manage and are hidden without it', async () => {
+    await open('/help');
+    expect(
+      await screen.findByRole('link', { name: "How to import SEWA's member list" }, WAIT),
+    ).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'How to set quiet hours' })).toBeTruthy();
+    expect(
+      screen.getByRole('link', { name: 'How to send an alert during quiet hours' }),
+    ).toBeTruthy();
+    const titles = guideTitles();
+    expect(titles).toContain('How to find a member and link her contact');
+    expect(titles).toContain("How to correct a contact's membership");
+  });
+
+  it('without members.manage there is no member guide', async () => {
+    await open(
+      '/help',
+      ALL_PERMISSION_CODES.filter((c) => c !== 'members.manage'),
+    );
+    await screen.findByRole('link', { name: 'How to create a campaign' }, WAIT);
+    expect(guideTitles().filter((t) => /member list|link her contact|membership/.test(t))).toEqual(
+      [],
+    );
+  });
+
+  // covers: FE-HLP-11 (what is recorded is said; no member data in examples)
+  it('the link-member guide says that opening a member record is recorded', async () => {
+    await open('/help/link-member');
+    expect(
+      await screen.findByText("Opening a member's record is recorded.", {}, WAIT),
+    ).toBeTruthy();
   });
 
   // covers: AC-FE-HLP-1 (a viewer's Help page lists "How to read weather checks", not "How to add places")

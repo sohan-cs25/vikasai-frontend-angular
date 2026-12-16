@@ -60,8 +60,8 @@ export const WEATHER_GUIDES: readonly Guide[] = [
         'approve alerts" can approve it to send it now, or cancel it.',
       'To send an alert yourself, open Weather → Alerts and press "New staff alert" (needs ' +
         '"Weather: send and approve alerts").',
-      'An alert that is not urgent and is ready during the quiet hours, a staff alert too, ' +
-        'starts sending when they end. Urgent levels send at any hour.',
+      'Alerts that are not urgent wait for the quiet hours to end before they are sent: see ' +
+        '"How to set quiet hours".',
       'Weather alerts reach verified, active SEWA members only, unless "Also send weather ' +
         'alerts to contacts who are not verified SEWA members" is turned on in Settings.',
       'Where the forecast comes from (OpenWeatherMap now, IMD warnings later) is set on the ' +
@@ -308,6 +308,42 @@ export const WEATHER_GUIDES: readonly Guide[] = [
     screens: ['/weather/setup/settings'],
   },
   {
+    id: 'set-quiet-hours',
+    title: 'How to set quiet hours',
+    area: 'Weather',
+    audience: 'Setting up',
+    permission: 'weather.manage',
+    summary:
+      'Quiet hours keep weather alerts that are not urgent from reaching members at night: an ' +
+      'alert that is ready during them starts sending when they end.',
+    before: ['weather-alerts'],
+    steps: [
+      {
+        text: 'Open the Settings tab of Weather setup.',
+        link: {
+          kind: 'screen',
+          label: 'Weather → Setup → Settings',
+          url: '/weather/setup/settings',
+        },
+      },
+      {
+        text:
+          'Under Quiet hours, clear "No quiet hours" and enter "Quiet from" and "Quiet until" in ' +
+          'India time (23:00 to 06:00 is offered). Hours that cross midnight show "— next day".',
+      },
+      { text: 'Press Save.' },
+    ],
+    notes: [
+      'Urgent levels send at any hour. Staff alerts that are not urgent wait too.',
+      'Changing the hours moves alerts that are still waiting.',
+      'The night window is different: it only delays the automatic approval of held alerts. ' +
+        'The Settings tab explains both side by side.',
+      'To have no quiet hours, tick "No quiet hours" and press Save.',
+    ],
+    next: ['send-during-quiet-hours'],
+    screens: ['/weather/setup/settings'],
+  },
+  {
     id: 'approve-alert',
     title: 'How to approve or cancel a waiting weather alert',
     area: 'Weather',
@@ -331,16 +367,41 @@ export const WEATHER_GUIDES: readonly Guide[] = [
       {
         text: 'To stop one, press Cancel in its row, enter the Reason, and press "Cancel alert".',
       },
-      {
-        text:
-          'An approved alert that says "Waiting for quiet hours to end" goes out when they end. ' +
-          'To send it during the quiet hours, open it, press "Send now", and press "Send now" ' +
-          'again in the question.',
-      },
     ],
     notes: [
       'An alert marked "night hold" waits until the night window ends, unless you approve it.',
+      'An approved alert can still wait for the quiet hours to end; "How to send an alert ' +
+        'during quiet hours" says how to send it at once.',
       'The menu shows how many alerts are waiting, so you can see them from any page.',
+    ],
+    screens: ['/weather/alerts', '/weather/alerts/:alertId'],
+  },
+  {
+    id: 'send-during-quiet-hours',
+    title: 'How to send an alert during quiet hours',
+    area: 'Weather',
+    audience: 'Everyday tasks',
+    permission: 'weather.trigger',
+    summary:
+      'An alert that is ready during the quiet hours waits for them to end. When members must ' +
+      'get it at once, send it now.',
+    steps: [
+      {
+        text:
+          'Open Weather → Alerts. In "All alerts", an alert that waits says "Waiting for quiet ' +
+          'hours to end" with the time it will be sent. Open it.',
+        link: { kind: 'screen', label: 'Weather → Alerts', url: '/weather/alerts' },
+      },
+      { text: 'Press "Send now".' },
+      {
+        text:
+          'Read the question, which names the quiet hours, and press "Send now". The alert ' +
+          'starts sending.',
+      },
+    ],
+    notes: [
+      'Once the waiting time has passed, the alert says "Sending" and goes out by itself.',
+      'If the alert changed in the meantime, the page says so and shows it again.',
     ],
     screens: ['/weather/alerts', '/weather/alerts/:alertId'],
   },

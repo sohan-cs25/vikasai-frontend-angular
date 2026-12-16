@@ -150,13 +150,13 @@ test("the panel on each weather screen shows that screen's guides", async ({ pag
   await signIn(page);
   await page.evaluate(() => window.__mockApi!.seedWeatherEvents());
   const nav = page.getByRole('navigation', { name: 'Main' });
-  const setupTabs: [string, string][] = [
-    ['Settings', 'How to switch weather alerts on or off'],
-    ['Levels', 'How to write level headlines'],
-    ['Places', 'How to add places'],
-    ['Thresholds', 'How to add thresholds'],
-    ['Advisories', 'How to add advisories'],
-    ['Occupations', 'How to map occupations'],
+  const setupTabs: [string, string[]][] = [
+    ['Settings', ['How to switch weather alerts on or off', 'How to set quiet hours']],
+    ['Levels', ['How to write level headlines']],
+    ['Places', ['How to add places']],
+    ['Thresholds', ['How to add thresholds']],
+    ['Advisories', ['How to add advisories']],
+    ['Occupations', ['How to map occupations']],
   ];
   await nav.getByRole('link', { name: 'Setup' }).click();
   await helpButton(page).click();
@@ -169,7 +169,7 @@ test("the panel on each weather screen shows that screen's guides", async ({ pag
     const region = panel(page);
     await expect(region.getByText('Guides for this page:')).toBeVisible();
     await expect(region.getByRole('button', { name: /^How/ })).toHaveText([
-      own,
+      ...own,
       'How weather alerts are created',
     ]);
   }
@@ -187,6 +187,7 @@ test("the panel on each weather screen shows that screen's guides", async ({ pag
   await expectGuides([
     'How weather alerts are created',
     'How to approve or cancel a waiting weather alert',
+    'How to send an alert during quiet hours',
     'How to send a staff alert',
   ]);
   await page.getByRole('link', { name: 'New staff alert' }).click();
@@ -316,6 +317,8 @@ test('the panel on the contact and audience screens shows their guides', async (
     "How to change a member's consent",
     'How to archive a contact',
     'How to erase a contact',
+    'How to find a member and link her contact',
+    "How to correct a contact's membership",
   ]);
 
   await nav.getByRole('link', { name: 'Imports', exact: true }).click();
@@ -337,6 +340,31 @@ test('the panel on the contact and audience screens shows their guides', async (
     'How to create an audience',
     'How to add contacts to a static audience',
   ]);
+  expect(problems).toEqual([]);
+});
+
+// covers: FE-HLP-11, FE-HLP-5 (T-1008: the panel on the member screens lists their guides)
+test('the panel on the member screens shows their guides', async ({ page }) => {
+  const problems = collectConsoleProblems(page);
+  await signIn(page);
+  const region = panel(page);
+  const nav = page.getByRole('navigation', { name: 'Main' });
+
+  await nav.getByRole('link', { name: 'Member list' }).click();
+  await helpButton(page).click();
+  await expect(
+    region.getByRole('heading', { level: 2, name: 'How to find a member and link her contact' }),
+  ).toBeVisible();
+  await page.getByRole('table', { name: 'SEWA members' }).getByRole('link').first().click();
+  await expect(page).toHaveURL(/\/members\/[0-9a-f-]+$/);
+  await expect(
+    region.getByRole('heading', { level: 2, name: 'How to find a member and link her contact' }),
+  ).toBeVisible();
+
+  await nav.getByRole('link', { name: 'Member imports' }).click();
+  await expect(
+    region.getByRole('heading', { level: 2, name: "How to import SEWA's member list" }),
+  ).toBeVisible();
   expect(problems).toEqual([]);
 });
 
