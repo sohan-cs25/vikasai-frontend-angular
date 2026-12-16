@@ -21,7 +21,13 @@ import { AppComponent } from '../../app.component';
 import { routes } from '../../app.routes';
 import { formatDateTime } from '../../core/formatters';
 import { pollWhileEvery } from '../../core/polling';
-import { alertRefreshMs, closedText, quietWaitText, sendNowMessage } from './alerts';
+import {
+  alertBadgeValue,
+  alertRefreshMs,
+  closedText,
+  quietWaitText,
+  sendNowMessage,
+} from './alerts';
 import { LISTEN_ADD, LISTEN_YES, hasListenButton } from './setup/advisory.dialog';
 import {
   MEMBERS_ONLY_OFF,
@@ -161,9 +167,10 @@ describe('Waiting for quiet hours and Send now (FE-WTH-27, FE-WTH-28)', () => {
     );
     expect(quietWaitText(alert, new Date('2026-12-16T20:31:00Z'))).toBe('Sending');
     expect(quietWaitText({ status: 'held', dispatch_after: null })).toBeNull();
-    expect(closedText({ ...fakeAlert(), ...alert, released_at: '2026-12-16T19:00:00Z' })).toContain(
-      'Waiting for quiet hours to end',
-    );
+    // closedText reads the real clock: the wait must still be ahead of it.
+    expect(
+      closedText({ ...fakeAlert(), status: 'released', dispatch_after: inHours(1) }),
+    ).toContain('Waiting for quiet hours to end');
     expect(sendNowMessage('23:00–06:00')).toBe(
       'Members get this alert now, during the quiet hours (23:00–06:00). Send now?',
     );
@@ -205,6 +212,21 @@ describe('Waiting for quiet hours and Send now (FE-WTH-27, FE-WTH-28)', () => {
     }
   });
 
+  // covers: FE-WTH-27 (the badge says it waits; owner, 2026-12-17)
+  it('the status badge says "Waiting for quiet hours" while it waits, "Sending" after', async () => {
+    const now = new Date('2026-12-16T20:00:00Z');
+    const alert = { status: 'released' as const, dispatch_after: '2026-12-16T20:30:00Z' };
+    expect(alertBadgeValue(alert, now)).toBe('waiting_quiet_hours');
+    expect(alertBadgeValue(alert, new Date('2026-12-16T20:31:00Z'))).toBe('released');
+    expect(alertBadgeValue({ status: 'held', dispatch_after: null }, now)).toBe('held');
+
+    seedWeather([waiting()]);
+    await open(`/weather/alerts/${ALERT_ID}`);
+    const status = await screen.findByRole('group', { name: 'Alert status' }, WAIT);
+    await vi.waitFor(() => expect(status.textContent).toContain('Waiting for quiet hours'));
+    expect(status.textContent).not.toContain('Sending');
+  });
+
   // covers: AC-FE-WTH-22, FE-WTH-28
   it('a waiting alert shows the wait and Send now, which posts with no body', async () => {
     seedWeather([waiting()], {
@@ -234,11 +256,13 @@ describe('Waiting for quiet hours and Send now (FE-WTH-27, FE-WTH-28)', () => {
   });
 
   // covers: FE-WTH-27 ("All alerts")
-  it('"All alerts" shows the wait instead of "Sent"', async () => {
+  it('"All alerts" shows the wait instead of "Sent", with the waiting badge', async () => {
     seedWeather([waiting()]);
     await open('/weather/alerts');
     const table = await screen.findByRole('table', { name: 'All alerts' }, WAIT);
     await vi.waitFor(() => expect(table.textContent).toContain('Waiting for quiet hours to end'));
+    expect(within(table).getByText('Waiting for quiet hours', { selector: '.badge' })).toBeTruthy();
+    expect(within(table).queryByText('Sending', { selector: '.badge' })).toBeNull();
   });
 });
 

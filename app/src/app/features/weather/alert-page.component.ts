@@ -20,6 +20,7 @@ import { StatusBadgeComponent } from '../../ui/status-badge.component';
 import { AlertActions, type AlertActionOutcome } from './alert-actions.service';
 import {
   ALERT_STALE,
+  alertBadgeValue,
   alertRefreshMs,
   alertTitle,
   alreadySentText,
@@ -78,7 +79,7 @@ export function dispatchResult(d: AlertDispatchResponse): string {
       <app-weather-off-banner [enabled]="enabled()" />
       @if (alert(); as a) {
         <div class="summary" role="group" aria-label="Alert status" tabindex="-1">
-          <app-status-badge kind="weather_alert_status" [value]="a.status" />
+          <app-status-badge kind="weather_alert_status" [value]="badge(a)" />
           <p class="meta">
             Detected {{ when(a.created_at) }} by {{ sourceText(a) }} · Urgent:
             {{ a.urgent ? 'yes' : 'no' }}
@@ -399,6 +400,12 @@ export class WeatherAlertPageComponent {
   waiting(a: AlertDetailResponse): boolean {
     this.#now();
     return isWaitingForQuietHours(a);
+  }
+
+  /** FE-WTH-27: "Waiting for quiet hours" while it waits, else the status. */
+  badge(a: AlertDetailResponse): string {
+    this.#now();
+    return alertBadgeValue(a);
   }
 
   quietWait(a: AlertDetailResponse): string | null {

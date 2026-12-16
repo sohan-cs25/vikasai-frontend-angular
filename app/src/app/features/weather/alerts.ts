@@ -136,3 +136,14 @@ export function quietHoursText(
 export function sendNowMessage(quietHours: string): string {
   return `Members get this alert now, during the quiet hours${quietHours ? ` (${quietHours})` : ''}. Send now?`;
 }
+
+/**
+ * The status badge's value (FE-WTH-27; owner, 2026-12-17): "Waiting for quiet hours" while a
+ * released alert waits for them to end, otherwise the alert's status.
+ */
+export function alertBadgeValue(
+  a: Pick<AlertResponse, 'status' | 'dispatch_after'>,
+  now: Date = new Date(),
+): string {
+  return isWaitingForQuietHours(a, now) ? 'waiting_quiet_hours' : a.status;
+}

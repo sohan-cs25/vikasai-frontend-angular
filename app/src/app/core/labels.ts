@@ -294,6 +294,8 @@ const LABELS = {
   weather_alert_status: {
     held: { label: 'Waiting to send', tone: 'warning' },
     released: { label: 'Sending', tone: 'info' },
+    // Not an API value: a released alert waiting for the quiet hours (FE-WTH-27).
+    waiting_quiet_hours: { label: 'Waiting for quiet hours', tone: 'info' },
     dispatched: { label: 'Sent', tone: 'success' },
     cancelled: { label: 'Cancelled', tone: 'neutral' },
   },

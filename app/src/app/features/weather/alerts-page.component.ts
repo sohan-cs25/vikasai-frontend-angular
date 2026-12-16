@@ -35,7 +35,14 @@ import { FilterBarComponent } from '../../ui/filter-bar.component';
 import { ScreenStateComponent, type ScreenStatus } from '../../ui/screen-state.component';
 import { StatusBadgeComponent } from '../../ui/status-badge.component';
 import { AlertActions, type AlertActionOutcome } from './alert-actions.service';
-import { ALERT_FILTERS, ALERT_STALE, SWITCHED_OFF_NOTICE, closedText, isNightHold } from './alerts';
+import {
+  ALERT_FILTERS,
+  ALERT_STALE,
+  SWITCHED_OFF_NOTICE,
+  alertBadgeValue,
+  closedText,
+  isNightHold,
+} from './alerts';
 import { WeatherData } from './weather.data';
 import { sendTimeText } from './weather-time';
 
@@ -256,7 +263,7 @@ type ListState =
               <a [routerLink]="['/weather/alerts', row.id]">{{ hazard(row) }}</a>
             </ng-template>
             <ng-template appCell="status" let-row>
-              <app-status-badge kind="weather_alert_status" [value]="row.status" />
+              <app-status-badge kind="weather_alert_status" [value]="badge(row)" />
             </ng-template>
           </app-data-table>
         }
@@ -319,6 +326,8 @@ type ListState =
   `,
 })
 export class WeatherAlertsPageComponent {
+  /** FE-WTH-27: "Waiting for quiet hours" while a released alert waits, else its status. */
+  readonly badge = (a: AlertResponse): string => alertBadgeValue(a);
   readonly #data = inject(WeatherData);
   readonly #actions = inject(AlertActions);
   readonly #permissions = inject(PermissionService);
