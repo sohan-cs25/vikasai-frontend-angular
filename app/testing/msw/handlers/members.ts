@@ -8,6 +8,8 @@ import type { MemberImportRowResponse } from '../../../src/app/api/generated/mod
 import type { SewaMemberListItem } from '../../../src/app/api/generated/models/sewa-member-list-item';
 import type { SewaMemberListResponse } from '../../../src/app/api/generated/models/sewa-member-list-response';
 import type { SewaMemberResponse } from '../../../src/app/api/generated/models/sewa-member-response';
+import type { OnboardingEventListResponse } from '../../../src/app/api/generated/models/onboarding-event-list-response';
+import type { OnboardingEventResponse } from '../../../src/app/api/generated/models/onboarding-event-response';
 import { apiPath } from '../api';
 import { errorResponse } from '../errors';
 
@@ -73,11 +75,28 @@ let importKeys = new Map<string, string>();
 
 export const FAKE_MEMBER_IMPORT_ID = '00000000-0000-4000-8000-0000000b1a01';
 
+let onboardingEvents = new Map<string, OnboardingEventResponse[]>();
+
 /** Resets members and imports (`testing/setup.ts`), optionally with other members. */
 export function seedMembers(list: SewaMemberResponse[] = defaultMembers()): void {
   members = list;
   imports = [];
   importKeys = new Map();
+  onboardingEvents = new Map();
+}
+
+/** A contact's registration steps, newest first (FE-MBR-7). */
+export function seedOnboardingEvents(contactId: string, events: OnboardingEventResponse[]): void {
+  onboardingEvents.set(contactId, events);
+}
+
+export function findMember(id: string): SewaMemberResponse | undefined {
+  return members.find((m) => m.id === id);
+}
+
+/** Records the link on the member's side (FE-MBR-8). */
+export function setMemberContact(memberId: string, contactId: string | null): void {
+  members = members.map((m) => (m.id === memberId ? { ...m, contact_id: contactId } : m));
 }
 
 /** The rows of the sample upload: 3 added, 1 updated, 1 error (AC-FE-MBR-4). */
@@ -211,6 +230,20 @@ function page(url: URL) {
 }
 
 export const membersHandlers = [
+  // A contact's registration history (FE-MBR-7), newest first.
+  http.get<{ id: string }, never, OnboardingEventListResponse>(
+    apiPath('/contacts/:id/onboarding-events'),
+    ({ params, request }) => {
+      const all = onboardingEvents.get(params.id) ?? [];
+      const { page: p, pageSize } = page(new URL(request.url));
+      return HttpResponse.json<OnboardingEventListResponse>({
+        count: all.length,
+        page: p,
+        page_size: pageSize,
+        results: all.slice((p - 1) * pageSize, p * pageSize),
+      });
+    },
+  ),
   // Past imports (FE-MBR-5), newest first. Before `/members/:id`.
   http.get<PathParams, never, MemberImportListResponse>(
     apiPath('/members/imports'),

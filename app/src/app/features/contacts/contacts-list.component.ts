@@ -120,6 +120,18 @@ type ListState =
       <p [class.problem]="r.failed" role="status">{{ r.text }}</p>
     }
 
+    <!-- FE-MBR-10: the saved filter for contacts waiting for a check (members.read). -->
+    <div class="saved" *appCan="'members.read'">
+      <span>Saved filter:</span>
+      <button
+        mat-stroked-button
+        type="button"
+        [attr.aria-pressed]="waitingForCheck()"
+        (click)="showWaitingForCheck()"
+      >
+        Waiting for a check
+      </button>
+    </div>
     <app-filter-bar label="Filter contacts" [active]="filtered()" (clear)="clearFilters()">
       <mat-form-field appearance="outline" subscriptSizing="dynamic" class="search">
         <mat-label>Search</mat-label>
@@ -286,6 +298,12 @@ type ListState =
     }
     .search {
       min-width: 240px;
+    }
+    .saved {
+      display: flex;
+      align-items: center;
+      gap: var(--app-space-2);
+      margin-bottom: var(--app-space-2);
     }
     .selection {
       display: flex;
@@ -465,6 +483,15 @@ export class ContactsListComponent {
   district(contact: ContactResponse): string {
     const value = (contact.attributes as Record<string, unknown>)['district'];
     return value == null ? '' : String(value);
+  }
+
+  /** FE-MBR-10: "Waiting for a check" is verification Waiting for a check. */
+  readonly waitingForCheck = computed(
+    () => this.query.filters()['verification_status'] === 'pending_review',
+  );
+
+  showWaitingForCheck(): void {
+    this.query.setFilter('verification_status', 'pending_review');
   }
 
   clearFilters(): void {

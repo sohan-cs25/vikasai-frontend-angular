@@ -237,6 +237,14 @@ const LABELS = {
     skipped: { label: 'Unchanged', tone: 'neutral' },
     error: { label: 'Error', tone: 'error' },
   },
+  review_reason: {
+    details_submitted: { label: 'Gave her details herself' },
+    membership_number_in_use: { label: 'Membership number used by another contact' },
+  },
+  interaction_mode: {
+    text: { label: 'Text' },
+    voice: { label: 'Text and voice' },
+  },
   contact_origin: {
     whatsapp: { label: 'Wrote to SEWA' },
     staff: { label: 'Added by staff' },

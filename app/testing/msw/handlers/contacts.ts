@@ -7,6 +7,8 @@ import type { ContactImportResponse } from '../../../src/app/api/generated/model
 import type { ContactImportRowListResponse } from '../../../src/app/api/generated/models/contact-import-row-list-response';
 import type { ContactImportRowResponse } from '../../../src/app/api/generated/models/contact-import-row-response';
 import type { ConsentEventResponse } from '../../../src/app/api/generated/models/consent-event-response';
+import type { LinkMemberRequest } from '../../../src/app/api/generated/models/link-member-request';
+import type { UpdateMembershipRequest } from '../../../src/app/api/generated/models/update-membership-request';
 import type { ConsentPurpose } from '../../../src/app/api/generated/models/consent-purpose';
 import type { ConsentState } from '../../../src/app/api/generated/models/consent-state';
 import type { ContactConsentResponse } from '../../../src/app/api/generated/models/contact-consent-response';
@@ -22,6 +24,7 @@ import type { TagListResponse } from '../../../src/app/api/generated/models/tag-
 import type { TagResponse } from '../../../src/app/api/generated/models/tag-response';
 import { apiPath } from '../api';
 import { errorResponse } from '../errors';
+import { findMember, setMemberContact } from './members';
 
 /**
  * The mocked contacts (fake data only). The backend masks `phone_e164` for users without
@@ -251,7 +254,80 @@ export const attributeValuesHandlers = [
   ),
 ];
 
+/** A `409 conflict` with the link's detail code (FE-MBR-8), as the backend sends it. */
+function linkConflict(code: string, message: string) {
+  return errorResponse(409, 'conflict', message, {
+    details: [{ field: 'member_id', code, message }],
+  });
+}
+
 export const contactsHandlers = [
+  // Link to a SEWA member (FE-MBR-8): she becomes a verified member.
+  http.post<{ id: string }, LinkMemberRequest, ContactResponse | ErrorEnvelope>(
+    apiPath('/contacts/:id/link-member'),
+    async ({ params, request }) => {
+      const s = find(params.id);
+      if (!s) return errorResponse(404, 'not_found', 'Contact not found.');
+      const { member_id } = await request.json();
+      const member = findMember(member_id);
+      if (!member) return errorResponse(404, 'not_found', 'Member not found.');
+      if (s.contact.status === 'archived') {
+        return linkConflict('contact_archived', 'Archived contacts are read-only');
+      }
+      if (s.contact.sewa_member_id && s.contact.sewa_member_id !== member_id) {
+        return linkConflict('contact_already_linked', 'The contact is linked to another member');
+      }
+      if (member.contact_id && member.contact_id !== s.contact.id) {
+        return linkConflict('member_already_linked', 'The member is linked to another contact');
+      }
+      setMemberContact(member_id, s.contact.id);
+      const next = replace({
+        ...s,
+        contact: {
+          ...s.contact,
+          sewa_member_id: member_id,
+          is_sewa_member: true,
+          verification_status: 'verified',
+          review_reason: null,
+          member_status: member.member_status,
+        },
+      });
+      return HttpResponse.json<ContactResponse>(next.contact);
+    },
+  ),
+  // Correct membership (FE-MBR-9): only the fields sent change; leaving "verified" ends
+  // the membership.
+  http.patch<{ id: string }, UpdateMembershipRequest, ContactResponse | ErrorEnvelope>(
+    apiPath('/contacts/:id/membership'),
+    async ({ params, request }) => {
+      const s = find(params.id);
+      if (!s) return errorResponse(404, 'not_found', 'Contact not found.');
+      const body = await request.json();
+      if (body.verification_status === 'verified') {
+        return errorResponse(400, 'validation_error', 'Link the contact instead.', {
+          details: [{ field: 'verification_status', code: 'invalid_value', message: 'x' }],
+        });
+      }
+      let contact: ContactResponse = { ...s.contact };
+      if (body.verification_status) {
+        const leaving = contact.verification_status === 'verified';
+        if (leaving && contact.sewa_member_id) setMemberContact(contact.sewa_member_id, null);
+        contact = {
+          ...contact,
+          verification_status: body.verification_status,
+          ...(leaving ? { sewa_member_id: null, is_sewa_member: false, member_status: null } : {}),
+          review_reason:
+            body.verification_status === 'pending_review' ? contact.review_reason : null,
+        };
+      }
+      if (body.review_reason) contact = { ...contact, review_reason: body.review_reason };
+      if (body.onboarding_status)
+        contact = { ...contact, onboarding_status: body.onboarding_status };
+      if (body.interaction_mode) contact = { ...contact, interaction_mode: body.interaction_mode };
+      if (body.member_status) contact = { ...contact, member_status: body.member_status };
+      return HttpResponse.json<ContactResponse>(replace({ ...s, contact }).contact);
+    },
+  ),
   http.get<PathParams, never, ContactListResponse>(apiPath('/contacts'), ({ request }) => {
     const url = new URL(request.url);
     const page = Number(url.searchParams.get('page') ?? 1) || 1;

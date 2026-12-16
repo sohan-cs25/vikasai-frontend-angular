@@ -1,13 +1,17 @@
 import { Injectable, inject } from '@angular/core';
 import type { Observable } from 'rxjs';
 
+import type { ContactResponse } from '../../api/generated/models/contact-response';
 import type { ImportRowOutcome } from '../../api/generated/models/import-row-outcome';
+import type { OnboardingEventListResponse } from '../../api/generated/models/onboarding-event-list-response';
+import type { UpdateMembershipRequest } from '../../api/generated/models/update-membership-request';
 import type { MemberImportListResponse } from '../../api/generated/models/member-import-list-response';
 import type { MemberImportResponse } from '../../api/generated/models/member-import-response';
 import type { MemberImportRowListResponse } from '../../api/generated/models/member-import-row-list-response';
 import type { MemberStatus } from '../../api/generated/models/member-status';
 import type { SewaMemberListResponse } from '../../api/generated/models/sewa-member-list-response';
 import type { SewaMemberResponse } from '../../api/generated/models/sewa-member-response';
+import { ContactsService } from '../../api/generated/services/contacts.service';
 import { SewaMembersService } from '../../api/generated/services/sewa-members.service';
 import { IdempotencyService, fingerprintOf } from '../../core/idempotency.service';
 
@@ -113,6 +117,7 @@ function fileFingerprint(file: File): string {
 @Injectable({ providedIn: 'root' })
 export class MembersData {
   readonly #members = inject(SewaMembersService);
+  readonly #contacts = inject(ContactsService);
   readonly #idempotency = inject(IdempotencyService);
 
   /** One page of the member list (FE-MBR-2); `params` are the list's state. */
@@ -164,6 +169,35 @@ export class MembersData {
 
   import(id: string): Observable<MemberImportResponse> {
     return this.#members.getImportApiV1MembersImportsImportIdGet({ import_id: id });
+  }
+
+  /** A contact's registration steps, newest first (FE-MBR-7). */
+  onboardingEvents(
+    contactId: string,
+    page: number,
+    pageSize: number,
+  ): Observable<OnboardingEventListResponse> {
+    return this.#members.listOnboardingEventsApiV1ContactsContactIdOnboardingEventsGet({
+      contact_id: contactId,
+      page,
+      page_size: pageSize,
+    });
+  }
+
+  /** Link a contact to a member (FE-MBR-8): she becomes a verified member. */
+  link(contactId: string, memberId: string): Observable<ContactResponse> {
+    return this.#members.linkMemberApiV1ContactsContactIdLinkMemberPost({
+      contact_id: contactId,
+      body: { member_id: memberId },
+    });
+  }
+
+  /** Correct a contact's membership (FE-MBR-9): only the changed fields. */
+  correct(contactId: string, body: UpdateMembershipRequest): Observable<ContactResponse> {
+    return this.#contacts.updateMembershipApiV1ContactsContactIdMembershipPatch({
+      contact_id: contactId,
+      body,
+    });
   }
 
   rows(

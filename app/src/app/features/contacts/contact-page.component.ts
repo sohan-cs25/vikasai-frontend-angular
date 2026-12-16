@@ -32,6 +32,7 @@ import { PageHeadingService } from '../../ui/page-heading.service';
 import { PhoneComponent } from '../../ui/phone.component';
 import { ScreenStateComponent, type ScreenStatus } from '../../ui/screen-state.component';
 import { AttributeRowsComponent } from './attribute-rows.component';
+import { MembershipPanelComponent } from '../members/membership-panel.component';
 import { ConsentPanelComponent } from './consent-panel.component';
 import {
   DEMOGRAPHIC_FIELDS,
@@ -86,6 +87,7 @@ export function orderedAttributes(
     MatSelectModule,
     AttributeRowsComponent,
     ConsentPanelComponent,
+    MembershipPanelComponent,
     ErrorSummaryComponent,
     PhoneComponent,
     ScreenStateComponent,
@@ -197,6 +199,15 @@ export function orderedAttributes(
           }
         }
 
+        <!-- FE-MBR-6: only with members.read, so no member request is made otherwise. -->
+        @if (canReadMembers()) {
+          <app-membership-panel
+            [contact]="c"
+            [editable]="c.status === 'active' && !c.is_erased"
+            (changed)="contactChanged($event)"
+            (reloadContact)="refreshQuietly()"
+          />
+        }
         <app-consent-panel
           [contactId]="c.id"
           [editable]="canWrite() && c.status === 'active' && !c.is_erased"
@@ -267,7 +278,8 @@ export function orderedAttributes(
     .problem {
       color: var(--app-color-error);
     }
-    app-consent-panel {
+    app-consent-panel,
+    app-membership-panel {
       display: block;
       margin-top: var(--app-space-4);
     }
@@ -333,6 +345,7 @@ export class ContactPageComponent implements HasUnsavedChanges {
     orderedAttributes((this.contact()?.attributes as Record<string, unknown>) ?? {}),
   );
   readonly canWrite = computed(() => this.#permissions.can('contacts.write'));
+  readonly canReadMembers = computed(() => this.#permissions.can('members.read'));
   readonly canErase = computed(() => this.#permissions.can('contacts.export'));
 
   readonly editing = signal(false);
@@ -381,6 +394,21 @@ export class ContactPageComponent implements HasUnsavedChanges {
 
   reload(): void {
     this.#reload.update((n) => n + 1);
+  }
+
+  /** The contact after a link or correction (FE-MBR-8, FE-MBR-9). */
+  contactChanged(contact: ContactResponse): void {
+    this.#setState({ kind: 'ready', contact });
+  }
+
+  /** Read the contact again without the loading state, so the panel keeps its message. */
+  refreshQuietly(): void {
+    const current = this.contact();
+    if (!current) return;
+    this.#data.contact(current.id).subscribe({
+      next: (contact) => this.#setState({ kind: 'ready', contact }),
+      error: () => undefined,
+    });
   }
 
   statusText(contact: ContactResponse): string {
