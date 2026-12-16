@@ -8,9 +8,9 @@ import { firstValueFrom } from 'rxjs';
 import type { UserResponse } from '../../api/generated/models/user-response';
 import type { UserRole } from '../../api/generated/models/user-role';
 import { asApiError, type ApiError } from '../../core/api-error';
-import { labelFor } from '../../core/labels';
 import { ErrorBannerComponent } from '../../ui/error-banner.component';
-import { LAST_ADMIN, USER_ROLES, UsersData } from './users.data';
+import { RoleOptions } from './role-options';
+import { LAST_ADMIN, UsersData } from './users.data';
 
 /**
  * Change role (FE-ADM-2, `users.manage`): the dialog is the confirmation; it names the
@@ -30,13 +30,22 @@ import { LAST_ADMIN, USER_ROLES, UsersData } from './users.data';
   template: `
     <h2 mat-dialog-title>Change the role of {{ user.full_name }}?</h2>
     <mat-dialog-content class="content">
-      <mat-radio-group [formControl]="role" aria-label="Role" class="roles">
-        @for (r of roles; track r) {
-          <mat-radio-button [value]="r">
-            {{ label(r) }}{{ r === user.role ? ' (current)' : '' }}
-          </mat-radio-button>
-        }
-      </mat-radio-group>
+      @if (roles.options(); as options) {
+        <mat-radio-group [formControl]="role" aria-label="Role" class="roles">
+          @for (r of options; track r.value) {
+            <mat-radio-button [value]="r.value">
+              {{ r.label }}{{ r.value === user.role ? ' (current)' : '' }}
+              @if (r.description) {
+                <span class="description">{{ r.description }}</span>
+              }
+            </mat-radio-button>
+          }
+        </mat-radio-group>
+      } @else if (roles.error(); as e) {
+        <app-error-banner [error]="e" item="roles" [canRetry]="true" (retry)="roles.load()" />
+      } @else {
+        <p class="hint" role="status">Loading roles…</p>
+      }
       <p class="hint">Roles lists what each role allows.</p>
       @if (lastAdmin()) {
         <p class="problem" role="alert">{{ lastAdminText }}</p>
@@ -50,7 +59,7 @@ import { LAST_ADMIN, USER_ROLES, UsersData } from './users.data';
       <button
         mat-flat-button
         type="button"
-        [disabled]="running() || role.value === user.role"
+        [disabled]="running() || !roles.options() || role.value === user.role"
         (click)="save()"
       >
         Change role
@@ -71,6 +80,10 @@ import { LAST_ADMIN, USER_ROLES, UsersData } from './users.data';
       color: var(--app-color-text-muted);
       margin: 0;
     }
+    .description {
+      display: block;
+      color: var(--app-color-text-muted);
+    }
     .problem {
       color: var(--app-color-error);
       margin: 0;
@@ -82,16 +95,13 @@ export class ChangeRoleDialogComponent {
   readonly #ref = inject<MatDialogRef<ChangeRoleDialogComponent, UserResponse>>(MatDialogRef);
 
   readonly user = inject<UserResponse>(MAT_DIALOG_DATA);
-  readonly roles = USER_ROLES;
+  /** The roles `GET /api/v1/roles` returns (FE-ADM-10, AC-FE-ADM-7). */
+  readonly roles = new RoleOptions();
   readonly lastAdminText = LAST_ADMIN;
   readonly role = new FormControl<UserRole>(this.user.role, { nonNullable: true });
   readonly running = signal(false);
   readonly lastAdmin = signal(false);
   readonly error = signal<ApiError | null>(null);
-
-  label(role: string): string {
-    return labelFor('user_role', role);
-  }
 
   async save(): Promise<void> {
     if (this.running() || this.role.value === this.user.role) return;

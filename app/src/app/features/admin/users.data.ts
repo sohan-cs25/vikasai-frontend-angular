@@ -9,9 +9,41 @@ import type { UserResponse } from '../../api/generated/models/user-response';
 import type { UserRole } from '../../api/generated/models/user-role';
 import { RolesService } from '../../api/generated/services/roles.service';
 import { UsersService } from '../../api/generated/services/users.service';
+import { descriptionFor, hasLabel, labelFor } from '../../core/labels';
 
-/** The contract's three roles, in the order the screens show them. */
-export const USER_ROLES: readonly UserRole[] = ['administrator', 'operator', 'viewer'];
+/**
+ * The contract's seven roles, in the order the screens show them (FE-ADM-10). The role
+ * pickers and the roles matrix list the roles `GET /api/v1/roles` returns, in this order,
+ * then any others as returned.
+ */
+export const USER_ROLES: readonly UserRole[] = [
+  'administrator',
+  'operator',
+  'viewer',
+  'sewa_administrator',
+  'content_lead',
+  'governance',
+  'product_manager',
+];
+
+/** The roles the API returned, in the app's order, then any the app does not know. */
+export function orderRoles<T extends { role: string }>(roles: readonly T[]): T[] {
+  const rank = (role: string) => {
+    const i = (USER_ROLES as readonly string[]).indexOf(role);
+    return i === -1 ? USER_ROLES.length : i;
+  };
+  return [...roles].sort((a, b) => rank(a.role) - rank(b.role));
+}
+
+/** A role's label; a role the app does not know is shown as returned (FE-ADM-10). */
+export function roleLabel(role: string): string {
+  return hasLabel('user_role', role) ? labelFor('user_role', role) : role;
+}
+
+/** A role's one-line description (the Phase 3 roles have one, FE-ADM-10), or null. */
+export function roleDescription(role: string): string | null {
+  return descriptionFor('user_role', role);
+}
 
 /** The contract's limits (CreateUserRequest). */
 export const FULL_NAME_MAX = 255;

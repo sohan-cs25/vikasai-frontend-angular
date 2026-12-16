@@ -7,7 +7,12 @@ import { asApiError, type ApiError } from '../../core/api-error';
 import { hasLabel, labelFor } from '../../core/labels';
 import { PERMISSION_CODES } from '../../core/permission-codes';
 import { ScreenStateComponent, type ScreenStatus } from '../../ui/screen-state.component';
-import { UsersData } from './users.data';
+import {
+  UsersData,
+  orderRoles,
+  roleDescription as describeRole,
+  roleLabel as labelRole,
+} from './users.data';
 
 type RolesState =
   | { readonly kind: 'loading' }
@@ -38,38 +43,55 @@ export function permissionLabel(code: string): string {
       [error]="error()"
       (retry)="reload()"
     >
-      <table class="matrix" aria-label="Roles and permissions">
-        <thead>
-          <tr>
-            <th scope="col">Permission</th>
-            @for (r of roles(); track r.role) {
-              <th scope="col">{{ roleLabel(r.role) }}</th>
-            }
-          </tr>
-        </thead>
-        <tbody>
-          @for (code of codes(); track code) {
+      <!-- Seven roles are wider than the page beside the Help panel: the table scrolls. -->
+      <div class="scroll" tabindex="0" role="region" aria-label="Roles and permissions, scrollable">
+        <table class="matrix" aria-label="Roles and permissions">
+          <thead>
             <tr>
-              <th scope="row">{{ label(code) }}</th>
+              <th scope="col">Permission</th>
               @for (r of roles(); track r.role) {
-                <td>
-                  @if (r.permissions.includes(code)) {
-                    <span aria-hidden="true">✔</span><span class="visually-hidden">Yes</span>
-                  } @else {
-                    <span class="visually-hidden">No</span>
+                <th scope="col">
+                  {{ roleLabel(r.role) }}
+                  @if (roleDescription(r.role); as description) {
+                    <span class="description">{{ description }}</span>
                   }
-                </td>
+                </th>
               }
             </tr>
-          }
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            @for (code of codes(); track code) {
+              <tr>
+                <th scope="row">{{ label(code) }}</th>
+                @for (r of roles(); track r.role) {
+                  <td>
+                    @if (r.permissions.includes(code)) {
+                      <span aria-hidden="true">✔</span><span class="visually-hidden">Yes</span>
+                    } @else {
+                      <span class="visually-hidden">No</span>
+                    }
+                  </td>
+                }
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
     </app-screen-state>
   `,
   styles: `
     .meta {
       color: var(--app-color-text-muted);
       margin: 0 0 var(--app-space-3);
+    }
+    .scroll {
+      overflow-x: auto;
+      max-width: 100%;
+    }
+    .description {
+      display: block;
+      font-weight: normal;
+      color: var(--app-color-text-muted);
     }
     .matrix {
       border-collapse: collapse;
@@ -127,7 +149,7 @@ export class RolesPageComponent {
       .pipe(
         switchMap(() =>
           this.#data.roles().pipe(
-            map((roles): RolesState => ({ kind: 'ready', roles })),
+            map((roles): RolesState => ({ kind: 'ready', roles: orderRoles(roles) })),
             catchError((error: unknown) =>
               of<RolesState>({ kind: 'error', error: asApiError(error) }),
             ),
@@ -143,8 +165,13 @@ export class RolesPageComponent {
     return permissionLabel(code);
   }
 
+  /** FE-ADM-10: a role the app does not know is shown as returned. */
   roleLabel(role: string): string {
-    return labelFor('user_role', role);
+    return labelRole(role);
+  }
+
+  roleDescription(role: string): string | null {
+    return describeRole(role);
   }
 
   reload(): void {

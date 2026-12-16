@@ -59,6 +59,33 @@ export const FAKE_ROLES: RoleListResponse = {
     { role: 'administrator', permissions: [...PERMISSION_CODES].sort() },
     { role: 'operator', permissions: [...OPERATOR].sort() },
     { role: 'viewer', permissions: [...VIEWER].sort() },
+    // Phase 3 roles (backend D-55, D-57): exactly these codes; only administrators may make
+    // content live (`content.deploy`).
+    {
+      role: 'sewa_administrator',
+      permissions: [
+        'aagewans.manage',
+        'assistant.manage',
+        'contacts.read',
+        'content.read',
+        'escalations.manage',
+        'escalations.read',
+        'members.manage',
+        'members.read',
+      ],
+    },
+    { role: 'content_lead', permissions: ['content.approve', 'content.manage', 'content.read'] },
+    {
+      role: 'governance',
+      permissions: [
+        'assistant.approve',
+        'audit.read',
+        'content.read',
+        'escalations.read',
+        'interactions.read',
+      ],
+    },
+    { role: 'product_manager', permissions: ['content.read'] },
   ],
 };
 

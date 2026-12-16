@@ -10,6 +10,8 @@ export type Tone = 'neutral' | 'info' | 'success' | 'warning' | 'error';
 export interface LabelEntry {
   readonly label?: string;
   readonly tone?: Tone;
+  /** A one-line explanation shown with the label where a screen offers it (roles). */
+  readonly description?: string;
 }
 
 type LabelTable = Readonly<Record<string, LabelEntry>>;
@@ -104,6 +106,8 @@ const LABELS = {
     weather_check: { label: 'Weather check' },
     weather_check_run: { label: 'Weather check run' },
     weather_dispatch: { label: 'Weather alert sending' },
+    // 06-admin FE-ADM-13 (Phase 3)
+    inbound_message: { label: 'Member message' },
   },
   // 06-admin FE-ADM-8: who did it
   actor_type: {
@@ -132,6 +136,17 @@ const LABELS = {
     administrator: { label: 'Administrator' },
     operator: { label: 'Operator' },
     viewer: { label: 'Viewer' },
+    // 06-admin FE-ADM-10 (Phase 3)
+    sewa_administrator: {
+      label: 'SEWA administrator',
+      description: 'Members, places, Aagewans and cases',
+    },
+    content_lead: { label: 'Content lead', description: 'Writes and approves SEWA content' },
+    governance: {
+      label: 'Governance',
+      description: 'Approves term lists, reads answers and cases, access reviews',
+    },
+    product_manager: { label: 'Product manager', description: 'Reads content' },
   },
   // 06-admin FE-ADM-3: the roles matrix (weather wording from the spec)
   permission: {
@@ -161,6 +176,20 @@ const LABELS = {
     'weather.read': { label: 'Weather: view' },
     'weather.trigger': { label: 'Weather: send and approve alerts' },
     'weather.manage': { label: 'Weather: change setup' },
+    // 06-admin FE-ADM-11 (Phase 3)
+    'conversations.read': { label: 'Read conversations' },
+    'interactions.read': { label: "Read the assistant's answers" },
+    'members.read': { label: 'View SEWA members' },
+    'members.manage': { label: 'Change SEWA members and places' },
+    'content.read': { label: 'View content' },
+    'content.manage': { label: 'Add and edit content' },
+    'content.approve': { label: 'Approve content' },
+    'content.deploy': { label: 'Make content live' },
+    'escalations.read': { label: 'View cases' },
+    'escalations.manage': { label: 'Handle cases' },
+    'aagewans.manage': { label: 'Manage Aagewans' },
+    'assistant.manage': { label: "Change the assistant's term lists" },
+    'assistant.approve': { label: "Approve the assistant's term lists" },
   },
   consent_purpose: {
     marketing: { label: 'Marketing', tone: 'neutral' },
@@ -276,6 +305,11 @@ export function labelFor(
 ): string {
   const label = entry(kind, value)?.label ?? humanise(value);
   return label.replace(/\{(\w+)\}/g, (match, name: string) => params[name] ?? match);
+}
+
+/** The value's one-line description, or null when it has none. */
+export function descriptionFor(kind: LabelKind, value: string): string | null {
+  return entry(kind, value)?.description ?? null;
 }
 
 export function toneFor(kind: LabelKind, value: string): Tone {

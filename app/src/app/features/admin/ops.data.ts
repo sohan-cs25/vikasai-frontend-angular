@@ -29,6 +29,8 @@ export const FAILED_WORK_SOURCES = [
   'weather_check',
   'weather_check_run',
   'weather_dispatch',
+  // Phase 3: member messages the assistant gave up on (FE-ADM-13).
+  'inbound_message',
 ] as const;
 
 /** A source's label; an unknown one as returned. */
@@ -51,6 +53,8 @@ const REASONS: Readonly<Record<string, string>> = {
  * the campaign launch checks (api-usage §3).
  */
 export function failureReason(item: FailedWorkItem): string {
+  // A member message's reason is its error code, shown as returned ("unknown" when none).
+  if (item.source === 'inbound_message') return item.reason;
   if (item.reason === 'missed') {
     return item.source === 'campaign_schedule'
       ? 'The start time passed while the system could not start it.'

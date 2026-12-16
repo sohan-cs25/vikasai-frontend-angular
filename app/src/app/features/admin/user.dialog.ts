@@ -12,9 +12,9 @@ import type { UserResponse } from '../../api/generated/models/user-response';
 import type { UserRole } from '../../api/generated/models/user-role';
 import { asApiError, type ApiError } from '../../core/api-error';
 import { applyServerErrors } from '../../core/form-errors';
-import { labelFor } from '../../core/labels';
 import { ErrorBannerComponent } from '../../ui/error-banner.component';
-import { EMAIL_TAKEN, FULL_NAME_MAX, PASSWORD_MIN, USER_ROLES, UsersData } from './users.data';
+import { RoleOptions } from './role-options';
+import { EMAIL_TAKEN, FULL_NAME_MAX, PASSWORD_MIN, UsersData } from './users.data';
 
 export interface UserDialogData {
   /** The user to edit; none to create one. */
@@ -66,14 +66,25 @@ export interface UserDialogData {
           }
         </mat-form-field>
         @if (!editing) {
-          <mat-form-field appearance="outline" class="wide">
-            <mat-label>Role</mat-label>
-            <mat-select formControlName="role">
-              @for (r of roles; track r) {
-                <mat-option [value]="r">{{ roleLabel(r) }}</mat-option>
-              }
-            </mat-select>
-          </mat-form-field>
+          @if (roles?.options(); as options) {
+            <mat-form-field appearance="outline" class="wide">
+              <mat-label>Role</mat-label>
+              <mat-select formControlName="role">
+                @for (r of options; track r.value) {
+                  <mat-option [value]="r.value">
+                    {{ r.label }}
+                    @if (r.description) {
+                      <span class="description"> – {{ r.description }}</span>
+                    }
+                  </mat-option>
+                }
+              </mat-select>
+            </mat-form-field>
+          } @else if (roles?.error(); as e) {
+            <app-error-banner [error]="e" item="roles" [canRetry]="true" (retry)="roles?.load()" />
+          } @else {
+            <p class="hint" role="status">Loading roles…</p>
+          }
           <div class="password">
             <mat-form-field appearance="outline" class="wide">
               <mat-label>Initial password</mat-label>
@@ -111,7 +122,11 @@ export interface UserDialogData {
       </mat-dialog-content>
       <mat-dialog-actions align="end">
         <button mat-button type="button" [disabled]="running()" (click)="close()">Cancel</button>
-        <button mat-flat-button type="submit" [disabled]="running()">
+        <button
+          mat-flat-button
+          type="submit"
+          [disabled]="running() || (!editing && !roles?.options())"
+        >
           {{ editing ? 'Save' : 'Create user' }}
         </button>
       </mat-dialog-actions>
@@ -125,6 +140,13 @@ export interface UserDialogData {
     }
     .wide {
       width: 100%;
+    }
+    .description,
+    .hint {
+      color: var(--app-color-text-muted);
+    }
+    .hint {
+      margin: 0;
     }
     .password {
       display: flex;
@@ -142,7 +164,8 @@ export class UserDialogComponent {
   readonly editing = this.#user !== undefined;
   readonly nameMax = FULL_NAME_MAX;
   readonly passwordMin = PASSWORD_MIN;
-  readonly roles = USER_ROLES;
+  /** New users only: the roles `GET /api/v1/roles` returns (FE-ADM-10, AC-FE-ADM-7). */
+  readonly roles = this.editing ? null : new RoleOptions();
   readonly form = this.#fb.group({
     full_name: [
       this.#user?.full_name ?? '',
@@ -163,12 +186,8 @@ export class UserDialogComponent {
     }
   }
 
-  roleLabel(role: string): string {
-    return labelFor('user_role', role);
-  }
-
   async save(): Promise<void> {
-    if (this.running()) return;
+    if (this.running() || (!this.editing && !this.roles?.options())) return;
     for (const name of ['full_name', 'email'] as const) {
       const control = this.form.controls[name];
       if (control.value.trim() !== control.value) control.setValue(control.value.trim());

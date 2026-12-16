@@ -13,7 +13,8 @@ export const ADMIN_GUIDES: readonly Guide[] = [
     permission: 'users.manage',
     summary:
       'Give a staff member their own sign-in. Their role decides what they can see and do: ' +
-      'Administrator, Operator or Viewer.',
+      'Administrator, Operator, Viewer, SEWA administrator, Content lead, Governance or ' +
+      'Product manager.',
     steps: [
       {
         text: 'Open Users in the Admin menu and press "New user".',
@@ -21,8 +22,9 @@ export const ADMIN_GUIDES: readonly Guide[] = [
       },
       {
         text:
-          'Enter the Full name and the Email, choose the Role, and enter an Initial password of ' +
-          'at least 12 characters ("Show password" shows what you typed). Press "Create user".',
+          'Enter the Full name and the Email, choose the Role (the newer roles say in a line what ' +
+          'they are for), and enter an Initial password of at least 12 characters ("Show ' +
+          'password" shows what you typed). Press "Create user".',
       },
       {
         text:
@@ -177,8 +179,8 @@ export const ADMIN_GUIDES: readonly Guide[] = [
     permission: 'ops.read',
     summary:
       'Work the platform does in the background, such as sending messages, running scheduled ' +
-      'campaigns and rules, or checking the weather, is listed here when it fails, with the ' +
-      'reason.',
+      "campaigns and rules, checking the weather or handling a member's WhatsApp message, " +
+      'is listed here when it fails, with the reason.',
     steps: [
       {
         text:
@@ -192,7 +194,11 @@ export const ADMIN_GUIDES: readonly Guide[] = [
           'missed scheduled campaign, "Open the campaign" takes you to it.',
       },
     ],
-    notes: ['The list only reports; fixing the cause depends on the reason shown.'],
+    notes: [
+      'The list only reports; fixing the cause depends on the reason shown.',
+      'For a member\'s message (source "Member message"), the reason is the error code as the ' +
+        'system recorded it, or "unknown".',
+    ],
     screens: ['/admin/failed-work'],
   },
 ];

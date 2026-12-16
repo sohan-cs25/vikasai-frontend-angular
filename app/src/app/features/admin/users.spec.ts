@@ -1,8 +1,8 @@
-// covers: FE-ADM-1, FE-ADM-2, FE-ADM-3, AC-FE-ADM-1, AC-FE-ADM-4, AC-FE-ADM-6 (roles part)
+// covers: FE-ADM-1, FE-ADM-2, FE-ADM-3, AC-FE-ADM-1, AC-FE-ADM-4, AC-FE-ADM-6 (roles part), FE-ADM-10, FE-ADM-11, AC-FE-ADM-7
 import { TestBed } from '@angular/core/testing';
 import { Location } from '@angular/common';
 import { fireEvent, screen, within } from '@testing-library/angular';
-import { http } from 'msw';
+import { http, HttpResponse } from 'msw';
 
 import {
   ALL_PERMISSION_CODES,
@@ -10,6 +10,7 @@ import {
   type PermissionCode,
 } from '../../../../testing/fixtures/foundation';
 import { apiPath } from '../../../../testing/msw/api';
+import { errorResponse } from '../../../../testing/msw/errors';
 import { FAKE_OTHER_USER_ID } from '../../../../testing/fixtures/notifications';
 import { seedUsers, storedUsers } from '../../../../testing/msw/handlers/admin';
 import { refreshSucceeds } from '../../../../testing/msw/handlers/foundation';
@@ -96,6 +97,8 @@ describe('Users and roles (FE-ADM-1..3)', () => {
     await usersTable();
     fireEvent.click(screen.getByRole('button', { name: 'New user' }));
     const dialog = await screen.findByRole('dialog');
+    // The role picker loads the roles from the API first (FE-ADM-10).
+    await within(dialog).findByRole('combobox', { name: 'Role' }, WAIT);
     type(within(dialog).getByRole('textbox', { name: 'Full name' }), 'Test User 04');
     type(within(dialog).getByRole('textbox', { name: 'Email' }), 'test.user02@example.test');
     const password = within(dialog).getByLabelText('Initial password') as HTMLInputElement;
@@ -126,6 +129,8 @@ describe('Users and roles (FE-ADM-1..3)', () => {
     await usersTable();
     fireEvent.click(screen.getByRole('button', { name: 'New user' }));
     const dialog = await screen.findByRole('dialog');
+    // The role picker loads the roles from the API first (FE-ADM-10).
+    await within(dialog).findByRole('combobox', { name: 'Role' }, WAIT);
     type(within(dialog).getByRole('textbox', { name: 'Full name' }), 'Test User 04');
     type(within(dialog).getByRole('textbox', { name: 'Email' }), 'test.user04@example.test');
     type(within(dialog).getByLabelText('Initial password'), 'short');
@@ -161,7 +166,7 @@ describe('Users and roles (FE-ADM-1..3)', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Change the role of Test User 02?' });
     const change = within(dialog).getByRole('button', { name: 'Change role' }) as HTMLButtonElement;
     expect(change.disabled).toBe(true);
-    fireEvent.click(within(dialog).getByRole('radio', { name: 'Viewer' }));
+    fireEvent.click(await within(dialog).findByRole('radio', { name: 'Viewer' }, WAIT));
     await vi.waitFor(() => expect(change.disabled).toBe(false));
     fireEvent.click(change);
     expect(await screen.findByText(/Test User 02 is now Viewer\./, {}, WAIT)).toBeTruthy();
@@ -204,7 +209,7 @@ describe('Users and roles (FE-ADM-1..3)', () => {
     await usersTable();
     fireEvent.click(screen.getByRole('button', { name: 'Change role of Test User 02' }));
     const dialog = await screen.findByRole('dialog');
-    fireEvent.click(within(dialog).getByRole('radio', { name: 'Operator' }));
+    fireEvent.click(await within(dialog).findByRole('radio', { name: 'Operator' }, WAIT));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Change role' }));
     expect(await within(dialog).findByText(LAST_ADMIN, {}, WAIT)).toBeTruthy();
     expect(storedUsers().find((u) => u.id === FAKE_OTHER_USER_ID)!.role).toBe('administrator');
@@ -261,17 +266,139 @@ describe('Users and roles (FE-ADM-1..3)', () => {
     const headers = within(table)
       .getAllByRole('columnheader')
       .map((h) => h.textContent!.trim());
-    expect(headers).toEqual(['Permission', 'Administrator', 'Operator', 'Viewer']);
+    expect(headers.slice(0, 4)).toEqual(['Permission', 'Administrator', 'Operator', 'Viewer']);
     const row = (label: string) =>
       within(table).getByRole('rowheader', { name: label }).closest('tr')!;
     const marks = (label: string) =>
       [...row(label).querySelectorAll('td')].map((td) => td.textContent!.trim());
-    expect(marks('Weather: view')).toEqual(['✔Yes', '✔Yes', '✔Yes']);
-    expect(marks('Weather: send and approve alerts')).toEqual(['✔Yes', '✔Yes', 'No']);
-    expect(marks('Weather: change setup')).toEqual(['✔Yes', 'No', 'No']);
-    expect(marks('Export and erase contacts')).toEqual(['✔Yes', 'No', 'No']);
+    const first3 = (label: string) => marks(label).slice(0, 3);
+    expect(first3('Weather: view')).toEqual(['✔Yes', '✔Yes', '✔Yes']);
+    expect(first3('Weather: send and approve alerts')).toEqual(['✔Yes', '✔Yes', 'No']);
+    expect(first3('Weather: change setup')).toEqual(['✔Yes', 'No', 'No']);
+    expect(first3('Export and erase contacts')).toEqual(['✔Yes', 'No', 'No']);
     expect(within(table).queryByText('weather.read')).toBeNull();
   });
+
+  // covers: FE-ADM-10, FE-ADM-11, AC-FE-ADM-7 (matrix)
+  it('the matrix shows the seven roles with descriptions and "Make content live" for administrators only', async () => {
+    await open('/admin/roles');
+    const table = await screen.findByRole('table', { name: 'Roles and permissions' }, WAIT);
+    const headers = within(table)
+      .getAllByRole('columnheader')
+      .map((h) => h.textContent!.replace(/\s+/g, ' ').trim());
+    expect(headers).toEqual([
+      'Permission',
+      'Administrator',
+      'Operator',
+      'Viewer',
+      'SEWA administrator Members, places, Aagewans and cases',
+      'Content lead Writes and approves SEWA content',
+      'Governance Approves term lists, reads answers and cases, access reviews',
+      'Product manager Reads content',
+    ]);
+    const marks = (label: string) =>
+      [
+        ...within(table)
+          .getByRole('rowheader', { name: label })
+          .closest('tr')!
+          .querySelectorAll('td'),
+      ].map((td) => td.textContent!.trim());
+    expect(marks('Make content live')).toEqual(['✔Yes', 'No', 'No', 'No', 'No', 'No', 'No']);
+    expect(marks('Approve content')).toEqual(['✔Yes', 'No', 'No', 'No', '✔Yes', 'No', 'No']);
+    for (const label of [
+      'Read conversations',
+      "Read the assistant's answers",
+      'View SEWA members',
+      'Change SEWA members and places',
+      'View content',
+      'Add and edit content',
+      'View cases',
+      'Handle cases',
+      'Manage Aagewans',
+      "Change the assistant's term lists",
+      "Approve the assistant's term lists",
+    ]) {
+      expect(within(table).getByRole('rowheader', { name: label })).toBeTruthy();
+    }
+    expect(within(table).queryByText('content.deploy')).toBeNull();
+  });
+
+  // covers: AC-FE-ADM-7 (role pickers), FE-ADM-10
+  it('both role pickers offer the seven roles from GET /api/v1/roles, with descriptions', async () => {
+    const seven = [
+      'Administrator',
+      'Operator',
+      'Viewer',
+      'SEWA administrator',
+      'Content lead',
+      'Governance',
+      'Product manager',
+    ];
+    await open('/admin/users');
+    await usersTable();
+    fireEvent.click(screen.getByRole('button', { name: 'New user' }));
+    const create = await screen.findByRole('dialog');
+    fireEvent.click(await within(create).findByRole('combobox', { name: 'Role' }, WAIT));
+    const options = within(await screen.findByRole('listbox'))
+      .getAllByRole('option')
+      .map((o) => o.textContent!.replace(/\s+/g, ' ').trim());
+    expect(options.map((o) => o.split(' – ')[0])).toEqual(seven);
+    expect(options[5]).toBe(
+      'Governance – Approves term lists, reads answers and cases, access reviews',
+    );
+    fireEvent.keyDown(screen.getByRole('listbox'), { key: 'Escape' });
+    fireEvent.click(within(create).getByRole('button', { name: 'Cancel' }));
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Change role of Test User 02' }));
+    const change = await screen.findByRole('dialog');
+    await within(change).findByRole('radio', { name: /^Viewer/ }, WAIT);
+    const radios = within(change)
+      .getAllByRole('radio')
+      .map((r) => r.closest('mat-radio-button')!.textContent!.replace(/\s+/g, ' ').trim());
+    expect(radios).toHaveLength(7);
+    expect(radios[4]).toBe('Content lead Writes and approves SEWA content');
+    expect(radios[1]).toBe('Operator (current)');
+    expect(requestsTo('GET', '/api/v1/roles').length).toBeGreaterThanOrEqual(2);
+  }, 15_000);
+
+  // covers: FE-ADM-10 (a role the app does not know is shown as returned)
+  it('a role the app does not know is shown as returned, after the known ones', async () => {
+    server.use(
+      http.get(apiPath('/roles'), () =>
+        HttpResponse.json({
+          roles: [
+            { role: 'auditor_x', permissions: ['audit.read'] },
+            { role: 'viewer', permissions: ['campaigns.read'] },
+          ],
+        }),
+      ),
+    );
+    await open('/admin/roles');
+    const table = await screen.findByRole('table', { name: 'Roles and permissions' }, WAIT);
+    expect(
+      within(table)
+        .getAllByRole('columnheader')
+        .map((h) => h.textContent!.trim()),
+    ).toEqual(['Permission', 'Viewer', 'auditor_x']);
+  });
+
+  // covers: FE-ADM-10 (the picker's loading and error states)
+  it('when the roles cannot be loaded, the New user dialog says so and offers Try again', async () => {
+    await open('/admin/users');
+    await usersTable();
+    server.use(http.get(apiPath('/roles'), () => errorResponse(500, 'internal_error', 'Down.')));
+    fireEvent.click(screen.getByRole('button', { name: 'New user' }));
+    const dialog = await screen.findByRole('dialog');
+    const create = within(dialog).getByRole('button', { name: 'Create user' }) as HTMLButtonElement;
+    expect(create.disabled).toBe(true);
+    const retry = await within(dialog).findByRole('button', { name: 'Try again' }, WAIT);
+    server.resetHandlers();
+    server.use(refreshSucceeds());
+    fireEvent.click(retry);
+    expect(await within(dialog).findByRole('combobox', { name: 'Role' }, WAIT)).toBeTruthy();
+    await vi.waitFor(() => expect(create.disabled).toBe(false));
+  }, 15_000);
 
   it('a permission code the app does not know is shown as returned', () => {
     expect(permissionLabel('reports.read')).toBe('reports.read');

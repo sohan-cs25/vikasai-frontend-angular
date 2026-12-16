@@ -10,7 +10,6 @@ import type { UserResponse } from '../../api/generated/models/user-response';
 import { asApiError, type ApiError } from '../../core/api-error';
 import { CanDirective } from '../../core/can.directive';
 import { formatDateTime } from '../../core/formatters';
-import { labelFor } from '../../core/labels';
 import { ListQuery } from '../../core/list-query';
 import { PermissionService } from '../../core/permission.service';
 import { SessionService } from '../../core/session.service';
@@ -19,7 +18,7 @@ import { DialogsService } from '../../ui/dialogs/dialogs.service';
 import { ScreenStateComponent, type ScreenStatus } from '../../ui/screen-state.component';
 import { ChangeRoleDialogComponent } from './change-role.dialog';
 import { UserDialogComponent, type UserDialogData } from './user.dialog';
-import { DEACTIVATE_WARNING, LAST_ADMIN, UsersData } from './users.data';
+import { DEACTIVATE_WARNING, LAST_ADMIN, UsersData, roleLabel } from './users.data';
 
 type ListState =
   | { readonly kind: 'loading' }
@@ -168,7 +167,7 @@ export class UsersPageComponent {
   readonly columns = computed<readonly DataColumn<UserResponse>[]>(() => [
     { id: 'name', header: 'Name' },
     { id: 'email', header: 'Email' },
-    { id: 'role', header: 'Role', value: (u) => labelFor('user_role', u.role) },
+    { id: 'role', header: 'Role', value: (u) => roleLabel(u.role) },
     { id: 'active', header: 'Active', value: (u) => (u.is_active ? '✔ Active' : 'Deactivated') },
     {
       id: 'last_login',
@@ -250,7 +249,7 @@ export class UsersPageComponent {
       { data: row, width: '440px' },
     );
     const user = await firstValueFrom(ref.afterClosed());
-    if (user) this.#done(`${user.full_name} is now ${labelFor('user_role', user.role)}.`);
+    if (user) this.#done(`${user.full_name} is now ${roleLabel(user.role)}.`);
   }
 
   /** FE-ADM-2, AC-FE-ADM-1: the last active administrator stays active. */

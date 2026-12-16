@@ -146,7 +146,9 @@ describe('Audit log and failed work (FE-ADM-8, FE-ADM-9)', () => {
       expect(options).toEqual(
         expect.arrayContaining(['Weather check', 'Weather check run', 'Weather alert sending']),
       );
-      expect(options).toHaveLength(10);
+      // All sources", the nine of T-604 and the member messages of Phase 3 (FE-ADM-13).
+      expect(options).toHaveLength(11);
+      expect(options).toContain('Member message');
       fireEvent.click(within(listbox).getByRole('option', { name: 'Weather alert sending' }));
       await vi.waitFor(() => expect(path()).toContain('source=weather_dispatch'), WAIT);
       await vi.waitFor(() => expect(rows('Failed work')).toHaveLength(1), WAIT);
@@ -154,6 +156,23 @@ describe('Audit log and failed work (FE-ADM-8, FE-ADM-9)', () => {
         'source=weather_dispatch',
       );
     }, 15_000);
+
+    // covers: FE-ADM-13 (failed-work source)
+    it('member messages are a source, "Member message", with the error code as the reason', () => {
+      expect(sourceLabel('inbound_message')).toBe('Member message');
+      const item = {
+        source: 'inbound_message',
+        id: 'x',
+        kind: 'text',
+        state: 'failed',
+        attempts: 3,
+        occurred_at: '',
+      };
+      expect(failureReason({ ...item, reason: 'unknown' })).toBe('unknown');
+      // Shown as returned, even where another source's code has a plain-English wording.
+      expect(failureReason({ ...item, reason: 'missed' })).toBe('missed');
+      expect(failureReason({ ...item, reason: 'assistant_timeout' })).toBe('assistant_timeout');
+    });
 
     it('labels and reasons: unknown values are shown as returned', () => {
       expect(sourceLabel('weather_check_run')).toBe('Weather check run');
