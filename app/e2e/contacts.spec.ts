@@ -160,7 +160,7 @@ test('import: upload a CSV with a key, then the result polls until completed', a
   // FE-CON-11: the upload is in Past imports, linking back to its result.
   await page
     .getByRole('navigation', { name: 'Main' })
-    .getByRole('link', { name: 'Imports' })
+    .getByRole('link', { name: 'Imports', exact: true })
     .click();
   const past = page.getByRole('table', { name: 'Past imports' });
   await expect(past).toContainText('members_test.csv');

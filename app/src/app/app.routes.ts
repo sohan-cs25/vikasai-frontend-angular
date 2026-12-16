@@ -49,6 +49,12 @@ export const routes: Routes = [
         loadChildren: () =>
           import('./features/contacts/contacts.routes').then((m) => m.contactsRoutes),
       }),
+      // SEWA's member list (component 09): the whole area needs members.read (FE-MBR-1).
+      ...withPermission('members.read', {
+        path: 'members',
+        loadChildren: () =>
+          import('./features/members/members.routes').then((m) => m.membersRoutes),
+      }),
       ...withPermission('audiences.read', {
         path: 'audiences',
         loadChildren: () =>

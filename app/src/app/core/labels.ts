@@ -230,6 +230,13 @@ const LABELS = {
     proceed_declined: { label: 'Did not continue' },
     service_consent_declined: { label: 'Did not give consent' },
   },
+  // 09-members-and-registration: member import row outcomes
+  member_import_row_outcome: {
+    created: { label: 'Added', tone: 'success' },
+    updated: { label: 'Updated', tone: 'success' },
+    skipped: { label: 'Unchanged', tone: 'neutral' },
+    error: { label: 'Error', tone: 'error' },
+  },
   contact_origin: {
     whatsapp: { label: 'Wrote to SEWA' },
     staff: { label: 'Added by staff' },

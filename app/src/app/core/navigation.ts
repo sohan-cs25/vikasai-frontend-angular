@@ -46,8 +46,8 @@ export const APP_NAVIGATION: readonly NavSection[] = [
         ],
       },
       {
-        // Phase 3 order (FE-FND-22): Audiences sits in the Contacts group; Places and
-        // Members join it when their screens are built (T-1101, T-1004).
+        // Phase 3 order (FE-FND-22): Audiences sits in the Contacts group, then Members
+        // (T-1004); Places joins it when its screens are built (T-1101).
         label: 'Contacts',
         link: '/contacts',
         children: [
@@ -55,6 +55,9 @@ export const APP_NAVIGATION: readonly NavSection[] = [
           { label: 'Imports', link: '/contacts/imports', permission: 'contacts.read' },
           { label: 'Tags', link: '/contacts/tags', permission: 'contacts.read' },
           { label: 'Audiences', link: '/audiences', permission: 'audiences.read' },
+          // SEWA's member list (FE-MBR-1).
+          { label: 'Member list', link: '/members', permission: 'members.read' },
+          { label: 'Member imports', link: '/members/imports', permission: 'members.read' },
         ],
       },
       { label: 'Templates', link: '/templates', permission: 'templates.read' },

@@ -318,7 +318,7 @@ test('the panel on the contact and audience screens shows their guides', async (
     'How to erase a contact',
   ]);
 
-  await nav.getByRole('link', { name: 'Imports' }).click();
+  await nav.getByRole('link', { name: 'Imports', exact: true }).click();
   await expect(
     region.getByRole('heading', { level: 2, name: 'How to import contacts from a CSV file' }),
   ).toBeVisible();
