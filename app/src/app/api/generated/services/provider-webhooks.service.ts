@@ -25,7 +25,7 @@ export class ProviderWebhooksService extends BaseService {
   /**
    * Receive 360dialog callbacks.
    *
-   * Per-account callback URL (D-21). Authenticated by the `X-Webhook-Secret` header (the account's webhook secret). Status, marketing-preference and template-status records are stored once each and processed asynchronously. Any authentication failure returns the same 403.
+   * Per-account callback URL (D-21). Authenticated by the `X-Webhook-Secret` header (the account's webhook secret). Customer messages and status, marketing-preference and template-status records are stored once each and processed asynchronously. Any authentication failure returns the same 403.
    *
    * This method provides access to the full `HttpResponse`, allowing access to response headers.
    * To access only the response body, use `receiveWebhookWebhooks360DialogAccountIdPost()` instead.
@@ -42,7 +42,7 @@ export class ProviderWebhooksService extends BaseService {
   /**
    * Receive 360dialog callbacks.
    *
-   * Per-account callback URL (D-21). Authenticated by the `X-Webhook-Secret` header (the account's webhook secret). Status, marketing-preference and template-status records are stored once each and processed asynchronously. Any authentication failure returns the same 403.
+   * Per-account callback URL (D-21). Authenticated by the `X-Webhook-Secret` header (the account's webhook secret). Customer messages and status, marketing-preference and template-status records are stored once each and processed asynchronously. Any authentication failure returns the same 403.
    *
    * This method provides access only to the response body.
    * To access the full response (for headers, for example), `receiveWebhookWebhooks360DialogAccountIdPost$Response()` instead.

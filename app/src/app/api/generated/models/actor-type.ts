@@ -5,7 +5,7 @@
 /**
  * Actor type enum.
  *
- * Per JOB-7: user | system | api_client
+ * Per JOB-7: user | system | api_client; aagewan (Phase 3, AGW-13)
  */
-export type ActorType = 'user' | 'system' | 'api_client';
+export type ActorType = 'user' | 'system' | 'api_client' | 'aagewan';
 

@@ -8,6 +8,11 @@
  */
 export interface CreateCampaignRequest {
   account_id: string;
+
+  /**
+   * Also send to contacts that are not verified SEWA members (CMP-17). Off by default: they are skipped with `not_verified_member`.
+   */
+  include_unverified?: boolean;
   name: string;
   template_id: string;
 }

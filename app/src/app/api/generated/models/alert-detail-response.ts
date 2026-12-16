@@ -20,6 +20,11 @@ export interface AlertDetailResponse {
   cancelled_at: (string | null);
   cancelled_by: (string | null);
   created_at: string;
+
+  /**
+   * WTH-19: when sending starts (set on release): at once, except for a not-urgent alert released in the quiet hours, which waits for their end
+   */
+  dispatch_after: (string | null);
   dispatched_at: (string | null);
 
   /**

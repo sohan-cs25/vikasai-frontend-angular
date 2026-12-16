@@ -20,8 +20,16 @@ import { deactivateUserApiV1UsersUserIdDeactivatePost } from '../fn/users/deacti
 import { DeactivateUserApiV1UsersUserIdDeactivatePost$Params } from '../fn/users/deactivate-user-api-v-1-users-user-id-deactivate-post';
 import { getUserApiV1UsersUserIdGet } from '../fn/users/get-user-api-v-1-users-user-id-get';
 import { GetUserApiV1UsersUserIdGet$Params } from '../fn/users/get-user-api-v-1-users-user-id-get';
+import { giveGrantApiV1UsersUserIdGrantsPost } from '../fn/users/give-grant-api-v-1-users-user-id-grants-post';
+import { GiveGrantApiV1UsersUserIdGrantsPost$Params } from '../fn/users/give-grant-api-v-1-users-user-id-grants-post';
+import { GrantListResponse } from '../models/grant-list-response';
+import { GrantResponse } from '../models/grant-response';
+import { listGrantsApiV1UsersUserIdGrantsGet } from '../fn/users/list-grants-api-v-1-users-user-id-grants-get';
+import { ListGrantsApiV1UsersUserIdGrantsGet$Params } from '../fn/users/list-grants-api-v-1-users-user-id-grants-get';
 import { listUsersApiV1UsersGet } from '../fn/users/list-users-api-v-1-users-get';
 import { ListUsersApiV1UsersGet$Params } from '../fn/users/list-users-api-v-1-users-get';
+import { revokeGrantApiV1UsersUserIdGrantsGrantIdRevokePost } from '../fn/users/revoke-grant-api-v-1-users-user-id-grants-grant-id-revoke-post';
+import { RevokeGrantApiV1UsersUserIdGrantsGrantIdRevokePost$Params } from '../fn/users/revoke-grant-api-v-1-users-user-id-grants-grant-id-revoke-post';
 import { updateUserApiV1UsersUserIdPatch } from '../fn/users/update-user-api-v-1-users-user-id-patch';
 import { UpdateUserApiV1UsersUserIdPatch$Params } from '../fn/users/update-user-api-v-1-users-user-id-patch';
 import { UserListResponse } from '../models/user-list-response';
@@ -381,6 +389,123 @@ export class UsersService extends BaseService {
     const resp = this.activateUserApiV1UsersUserIdActivatePost$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<UserResponse>): UserResponse => r.body)
+    );
+  }
+
+  /** Path part for operation `listGrantsApiV1UsersUserIdGrantsGet()` */
+  static readonly ListGrantsApiV1UsersUserIdGrantsGetPath = '/api/v1/users/{user_id}/grants';
+
+  /**
+   * Temporary permissions of a user.
+   *
+   * Every grant of the user, in force or ended, newest first.
+   *
+   * **Required permission:** `users.read`
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `listGrantsApiV1UsersUserIdGrantsGet()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  listGrantsApiV1UsersUserIdGrantsGet$Response(params: ListGrantsApiV1UsersUserIdGrantsGet$Params, context?: HttpContext): Observable<StrictHttpResponse<GrantListResponse>> {
+    const obs = listGrantsApiV1UsersUserIdGrantsGet(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Temporary permissions of a user.
+   *
+   * Every grant of the user, in force or ended, newest first.
+   *
+   * **Required permission:** `users.read`
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `listGrantsApiV1UsersUserIdGrantsGet$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  listGrantsApiV1UsersUserIdGrantsGet(params: ListGrantsApiV1UsersUserIdGrantsGet$Params, context?: HttpContext): Observable<GrantListResponse> {
+    const resp = this.listGrantsApiV1UsersUserIdGrantsGet$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<GrantListResponse>): GrantListResponse => r.body)
+    );
+  }
+
+  /** Path part for operation `giveGrantApiV1UsersUserIdGrantsPost()` */
+  static readonly GiveGrantApiV1UsersUserIdGrantsPostPath = '/api/v1/users/{user_id}/grants';
+
+  /**
+   * Give a temporary permission.
+   *
+   * One extra reading permission (`conversations.read`, `interactions.read`, `members.read` or `escalations.read`) until `expires_at`, at most `GRANT_MAX_DAYS` (30) days ahead, with a reason. It works from now and stops by itself at the end. `400` `not_grantable`, `in_the_past` or `too_long`; `409` `already_in_role`, `already_granted` or `user_inactive`. Audited (without the reason).
+   *
+   * **Required permission:** `users.manage`
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `giveGrantApiV1UsersUserIdGrantsPost()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  giveGrantApiV1UsersUserIdGrantsPost$Response(params: GiveGrantApiV1UsersUserIdGrantsPost$Params, context?: HttpContext): Observable<StrictHttpResponse<GrantResponse>> {
+    const obs = giveGrantApiV1UsersUserIdGrantsPost(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Give a temporary permission.
+   *
+   * One extra reading permission (`conversations.read`, `interactions.read`, `members.read` or `escalations.read`) until `expires_at`, at most `GRANT_MAX_DAYS` (30) days ahead, with a reason. It works from now and stops by itself at the end. `400` `not_grantable`, `in_the_past` or `too_long`; `409` `already_in_role`, `already_granted` or `user_inactive`. Audited (without the reason).
+   *
+   * **Required permission:** `users.manage`
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `giveGrantApiV1UsersUserIdGrantsPost$Response()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  giveGrantApiV1UsersUserIdGrantsPost(params: GiveGrantApiV1UsersUserIdGrantsPost$Params, context?: HttpContext): Observable<GrantResponse> {
+    const resp = this.giveGrantApiV1UsersUserIdGrantsPost$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<GrantResponse>): GrantResponse => r.body)
+    );
+  }
+
+  /** Path part for operation `revokeGrantApiV1UsersUserIdGrantsGrantIdRevokePost()` */
+  static readonly RevokeGrantApiV1UsersUserIdGrantsGrantIdRevokePostPath = '/api/v1/users/{user_id}/grants/{grant_id}/revoke';
+
+  /**
+   * Withdraw a temporary permission.
+   *
+   * It stops at once. `409` `not_active` if it has ended already. Audited.
+   *
+   * **Required permission:** `users.manage`
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `revokeGrantApiV1UsersUserIdGrantsGrantIdRevokePost()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  revokeGrantApiV1UsersUserIdGrantsGrantIdRevokePost$Response(params: RevokeGrantApiV1UsersUserIdGrantsGrantIdRevokePost$Params, context?: HttpContext): Observable<StrictHttpResponse<GrantResponse>> {
+    const obs = revokeGrantApiV1UsersUserIdGrantsGrantIdRevokePost(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Withdraw a temporary permission.
+   *
+   * It stops at once. `409` `not_active` if it has ended already. Audited.
+   *
+   * **Required permission:** `users.manage`
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `revokeGrantApiV1UsersUserIdGrantsGrantIdRevokePost$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  revokeGrantApiV1UsersUserIdGrantsGrantIdRevokePost(params: RevokeGrantApiV1UsersUserIdGrantsGrantIdRevokePost$Params, context?: HttpContext): Observable<GrantResponse> {
+    const resp = this.revokeGrantApiV1UsersUserIdGrantsGrantIdRevokePost$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<GrantResponse>): GrantResponse => r.body)
     );
   }
 

@@ -85,7 +85,7 @@ export class AudiencesService extends BaseService {
   /**
    * Create an audience.
    *
-   * `filter` audiences: criteria combined with AND (tags any_of/all_of by name, consent purpose + state, attribute equality, `q`); an empty filter means every active contact. Unknown tags → `400` (`unknown_tag`). `static` audiences: add members via `POST /audiences/{id}/members`. Names are unique (case-insensitive) → `409 already_exists`.
+   * `filter` audiences: criteria combined with AND (tags any_of/all_of by name, consent purpose + state, `is_sewa_member`, `verification_status`, attribute equality, `q`); an empty filter means every active contact. Unknown tags → `400` (`unknown_tag`). `static` audiences: add members via `POST /audiences/{id}/members`. Names are unique (case-insensitive) → `409 already_exists`.
    *
    * **Required permission:** `audiences.manage`
    *
@@ -102,7 +102,7 @@ export class AudiencesService extends BaseService {
   /**
    * Create an audience.
    *
-   * `filter` audiences: criteria combined with AND (tags any_of/all_of by name, consent purpose + state, attribute equality, `q`); an empty filter means every active contact. Unknown tags → `400` (`unknown_tag`). `static` audiences: add members via `POST /audiences/{id}/members`. Names are unique (case-insensitive) → `409 already_exists`.
+   * `filter` audiences: criteria combined with AND (tags any_of/all_of by name, consent purpose + state, `is_sewa_member`, `verification_status`, attribute equality, `q`); an empty filter means every active contact. Unknown tags → `400` (`unknown_tag`). `static` audiences: add members via `POST /audiences/{id}/members`. Names are unique (case-insensitive) → `409 already_exists`.
    *
    * **Required permission:** `audiences.manage`
    *

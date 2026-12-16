@@ -6,6 +6,7 @@ export interface UpdateWeatherSettingsRequest {
   check_interval_hours?: (number | null);
   district_key?: (string | null);
   enabled?: (boolean | null);
+  include_unverified?: (boolean | null);
 
   /**
    * Local HH:MM (Asia/Kolkata)
@@ -17,5 +18,15 @@ export interface UpdateWeatherSettingsRequest {
    */
   night_start?: (string | null);
   occupation_key?: (string | null);
+
+  /**
+   * Local HH:MM; may cross midnight
+   */
+  quiet_hours_end?: (string | null);
+
+  /**
+   * Local HH:MM (Asia/Kolkata). Send both, or both `null` for no quiet hours (WTH-19)
+   */
+  quiet_hours_start?: (string | null);
   taluka_key?: (string | null);
 }

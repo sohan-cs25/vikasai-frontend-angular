@@ -46,6 +46,20 @@ export function fakeContact(n: number, overrides: Partial<ContactResponse> = {})
     attributes: { district: 'Kutch' },
     created_at: '2026-11-01T09:00:00Z',
     updated_at: '2026-11-01T09:00:00Z',
+    // Phase 3 fields (contract 0.20.0), neutral until the Phase 3 tasks use them.
+    created_via: 'staff',
+    first_inbound_at: null,
+    interaction_mode: 'text',
+    is_sewa_member: false,
+    location: null,
+    location_status: 'none',
+    member_status: null,
+    onboarding_status: 'not_started',
+    review_reason: null,
+    sewa_member_id: null,
+    verification_status: 'unverified',
+    whatsapp_onboarded_at: null,
+    whatsapp_user_id: null,
     ...overrides,
   };
 }
@@ -150,6 +164,8 @@ function consentResponse(s: StoredContact): ContactConsentResponse {
               occurred_at: CHANGED_AT,
               actor_id: null,
               account_id: null,
+              channel: null,
+              script_version: null,
             },
           ]
         : [],
@@ -350,6 +366,8 @@ export const contactsHandlers = [
           occurred_at: '2026-11-27T09:00:00Z',
           actor_id: '00000000-0000-4000-8000-000000000001',
           account_id: null,
+          channel: null,
+          script_version: null,
         });
         consent[p.purpose] = p.state;
       }

@@ -21,3 +21,11 @@ export { CampaignRecipientsService } from './services/campaign-recipients.servic
 export { ProviderWebhooksService } from './services/provider-webhooks.service';
 export { OperationsService } from './services/operations.service';
 export { WeatherService } from './services/weather.service';
+export { LocationsService } from './services/locations.service';
+export { SewaMembersService } from './services/sewa-members.service';
+export { AagewansAndCasesService } from './services/aagewans-and-cases.service';
+export { AagewanWhatsAppSignInService } from './services/aagewan-whats-app-sign-in.service';
+export { ConversationsService } from './services/conversations.service';
+export { MessageTextsService } from './services/message-texts.service';
+export { AssistantService } from './services/assistant.service';
+export { ContentService } from './services/content.service';

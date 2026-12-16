@@ -5,6 +5,12 @@ import { AdvisoryTarget } from '../models/advisory-target';
 import { Hazard } from '../models/hazard';
 import { TemplateStatus } from '../models/template-status';
 export interface AdvisoryResponse {
+
+  /**
+   * The SEWA content document the advisory came from (KNW-12)
+   */
+  content_document_id: (string | null);
+  content_document_title: (string | null);
   created_at: string;
   created_by: (string | null);
   enabled: boolean;

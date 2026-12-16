@@ -12,5 +12,6 @@ export interface RulePreviewRequest {
    */
   contact_id?: (string | null);
   payload?: ({
+[key: string]: any;
 } | null);
 }

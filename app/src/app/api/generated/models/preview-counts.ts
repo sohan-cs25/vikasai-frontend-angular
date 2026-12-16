@@ -7,6 +7,11 @@ export interface PreviewCounts {
    * Valid recipients not eligible now under CON-5 (consent/contact state)
    */
   blocked_by_consent: number;
+
+  /**
+   * Valid recipients that are not verified SEWA members and will be skipped (`not_verified_member`), unless `include_unverified` is on (CMP-17); 0 when on. May overlap `blocked_by_consent`.
+   */
+  blocked_unverified: number;
   duplicate: number;
   invalid: number;
   total: number;

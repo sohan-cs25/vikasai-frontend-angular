@@ -3,6 +3,11 @@
 
 import { AdvisoryTarget } from '../models/advisory-target';
 export interface UpdateAdvisoryRequest {
+
+  /**
+   * The SEWA content document (category `advisory`) the advisory came from. For 7 days after an alert, its live content is searched for the member's questions (KNW-12). `null` removes the link.
+   */
+  content_document_id?: (string | null);
   enabled?: (boolean | null);
   name?: (string | null);
   target?: (AdvisoryTarget | null);

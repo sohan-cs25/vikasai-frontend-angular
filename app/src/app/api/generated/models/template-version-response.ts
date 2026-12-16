@@ -4,6 +4,7 @@
 import { TemplateParameterSpec } from '../models/template-parameter-spec';
 export interface TemplateVersionResponse {
   components: Array<{
+[key: string]: any;
 }>;
   content_hash: string;
   created_at: string;

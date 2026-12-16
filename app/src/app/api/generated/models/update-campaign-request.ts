@@ -8,6 +8,11 @@
  */
 export interface UpdateCampaignRequest {
   account_id?: (string | null);
+
+  /**
+   * Also send to contacts that are not verified SEWA members (CMP-17)
+   */
+  include_unverified?: (boolean | null);
   name?: (string | null);
   template_id?: (string | null);
 }

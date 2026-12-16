@@ -8,7 +8,13 @@
  */
 export interface UpdateContactRequest {
   attributes?: ({
+[key: string]: any;
 } | null);
   display_name?: (string | null);
+
+  /**
+   * A place chosen from `GET /locations`. Its official names replace the attributes `district`, `taluka` and `village`. Not `null`: to remove the place, remove these attributes.
+   */
+  location_id?: (string | null);
   tags?: (Array<string> | null);
 }

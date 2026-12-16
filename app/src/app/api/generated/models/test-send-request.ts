@@ -26,5 +26,6 @@ export interface TestSendRequest {
    * Sample event payload
    */
   payload?: ({
+[key: string]: any;
 } | null);
 }

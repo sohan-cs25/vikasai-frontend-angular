@@ -10,7 +10,11 @@ import { RequestBuilder } from '../../request-builder';
 import { ConsentPurpose } from '../../models/consent-purpose';
 import { ConsentState } from '../../models/consent-state';
 import { ContactListResponse } from '../../models/contact-list-response';
+import { ContactOrigin } from '../../models/contact-origin';
 import { ContactStatus } from '../../models/contact-status';
+import { MemberStatus } from '../../models/member-status';
+import { OnboardingStatus } from '../../models/onboarding-status';
+import { VerificationStatus } from '../../models/verification-status';
 
 export interface ListContactsApiV1ContactsGet$Params {
 
@@ -40,6 +44,39 @@ export interface ListContactsApiV1ContactsGet$Params {
   consent_purpose?: ConsentPurpose;
 
 /**
+ * Verified SEWA members (MBR-1)
+ */
+  is_sewa_member?: (boolean | null);
+  verification_status?: (VerificationStatus | null);
+  member_status?: (MemberStatus | null);
+  onboarding_status?: (OnboardingStatus | null);
+
+/**
+ * First message at or after this time (with a UTC offset)
+ */
+  first_inbound_from?: (string | null);
+
+/**
+ * … at or before this time
+ */
+  first_inbound_to?: (string | null);
+
+/**
+ * Onboarding completed through the bot at or after this time
+ */
+  onboarded_from?: (string | null);
+
+/**
+ * … at or before this time
+ */
+  onboarded_to?: (string | null);
+
+/**
+ * How the contact was created (T-1313)
+ */
+  created_via?: (ContactOrigin | null);
+
+/**
  * Page number (1-indexed)
  */
   page?: number;
@@ -58,6 +95,15 @@ export function listContactsApiV1ContactsGet(http: HttpClient, rootUrl: string, 
     rb.query('status', params.status, {});
     rb.query('consent_state', params.consent_state, {});
     rb.query('consent_purpose', params.consent_purpose, {});
+    rb.query('is_sewa_member', params.is_sewa_member, {});
+    rb.query('verification_status', params.verification_status, {});
+    rb.query('member_status', params.member_status, {});
+    rb.query('onboarding_status', params.onboarding_status, {});
+    rb.query('first_inbound_from', params.first_inbound_from, {});
+    rb.query('first_inbound_to', params.first_inbound_to, {});
+    rb.query('onboarded_from', params.onboarded_from, {});
+    rb.query('onboarded_to', params.onboarded_to, {});
+    rb.query('created_via', params.created_via, {});
     rb.query('page', params.page, {});
     rb.query('page_size', params.page_size, {});
   }

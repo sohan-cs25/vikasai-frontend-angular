@@ -44,6 +44,7 @@ export function mockPreview(campaign: CampaignResponse): CampaignPreviewResponse
       invalid,
       duplicate: count('duplicate'),
       blocked_by_consent: 0,
+      blocked_unverified: 0,
     },
     not_eligible_reasons: {},
     warnings,

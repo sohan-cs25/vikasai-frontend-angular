@@ -9,5 +9,9 @@ import { UserRole } from './user-role';
 export const USER_ROLE: UserRole[] = [
   'administrator',
   'operator',
-  'viewer'
+  'viewer',
+  'sewa_administrator',
+  'content_lead',
+  'governance',
+  'product_manager'
 ];

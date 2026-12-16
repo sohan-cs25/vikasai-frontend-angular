@@ -19,6 +19,7 @@ export function fakeRuleVersion(overrides: Partial<RuleVersionResponse> = {}): R
   return {
     id: '00000000-0000-4000-8000-0000000007b1',
     version_no: 1,
+    include_unverified: false,
     template_id: FAKE_TEMPLATE_ID,
     template_name: 'test_template_01',
     template_language: 'gu',

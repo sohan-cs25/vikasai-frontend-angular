@@ -14,6 +14,11 @@ export interface RuleVersionResponse {
   destination_mapping: (RuleDestinationMapping | null);
   event_type: (string | null);
   id: string;
+
+  /**
+   * Also sends to contacts that are not verified SEWA members (NTF-19)
+   */
+  include_unverified: boolean;
   parameter_mapping: RuleParameterMapping;
   schedule_spec: (ScheduleSpec | null);
   template_id: string;

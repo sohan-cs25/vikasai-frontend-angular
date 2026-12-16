@@ -9,5 +9,6 @@ import { ActorType } from './actor-type';
 export const ACTOR_TYPE: ActorType[] = [
   'user',
   'system',
-  'api_client'
+  'api_client',
+  'aagewan'
 ];

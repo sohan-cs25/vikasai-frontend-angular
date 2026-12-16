@@ -16,6 +16,11 @@ export interface WeatherSettingsResponse {
   enabled: boolean;
 
   /**
+   * Also alert contacts who are not verified SEWA members (consent still applies). Off: verified members with active membership only.
+   */
+  include_unverified: boolean;
+
+  /**
    * Local time (Asia/Kolkata)
    */
   night_end: string;
@@ -25,6 +30,16 @@ export interface WeatherSettingsResponse {
    */
   night_start: string;
   occupation_key: string;
+
+  /**
+   * Local time; may cross midnight
+   */
+  quiet_hours_end: (string | null);
+
+  /**
+   * WTH-19: from this local time (Asia/Kolkata) until `quiet_hours_end`, no not-urgent alert starts sending; one released then waits for the end. Both empty = no quiet hours
+   */
+  quiet_hours_start: (string | null);
   taluka_key: string;
   updated_at: string;
   updated_by: (string | null);

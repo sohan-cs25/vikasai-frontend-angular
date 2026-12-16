@@ -33,6 +33,8 @@ import { deleteLocationApiV1WeatherLocationsLocationIdDelete } from '../fn/weath
 import { DeleteLocationApiV1WeatherLocationsLocationIdDelete$Params } from '../fn/weather/delete-location-api-v-1-weather-locations-location-id-delete';
 import { deleteThresholdApiV1WeatherThresholdsThresholdIdDelete } from '../fn/weather/delete-threshold-api-v-1-weather-thresholds-threshold-id-delete';
 import { DeleteThresholdApiV1WeatherThresholdsThresholdIdDelete$Params } from '../fn/weather/delete-threshold-api-v-1-weather-thresholds-threshold-id-delete';
+import { dispatchAlertNowApiV1WeatherAlertsAlertIdDispatchNowPost } from '../fn/weather/dispatch-alert-now-api-v-1-weather-alerts-alert-id-dispatch-now-post';
+import { DispatchAlertNowApiV1WeatherAlertsAlertIdDispatchNowPost$Params } from '../fn/weather/dispatch-alert-now-api-v-1-weather-alerts-alert-id-dispatch-now-post';
 import { EventListResponse } from '../models/event-list-response';
 import { EventResponse } from '../models/event-response';
 import { getAlertApiV1WeatherAlertsAlertIdGet } from '../fn/weather/get-alert-api-v-1-weather-alerts-alert-id-get';
@@ -295,7 +297,7 @@ export class WeatherService extends BaseService {
   /**
    * Add a covered location.
    *
-   * District and taluka are matched against members' contact attributes (trimmed, ignoring case). No taluka = a district-level location. The same district and taluka twice → `409 already_exists`. The location starts exposed to no hazard: set its hazards with `PUT /weather/locations/{id}/hazards`. Audited (id only).
+   * District and taluka are matched against members' contact attributes (trimmed, ignoring case), and against other spellings when the location table has the place (`place`). No taluka = a district-level location. The same district and taluka twice → `409 already_exists`. The location starts exposed to no hazard: set its hazards with `PUT /weather/locations/{id}/hazards`. Audited (id only).
    *
    * **Required permission:** `weather.manage`
    *
@@ -312,7 +314,7 @@ export class WeatherService extends BaseService {
   /**
    * Add a covered location.
    *
-   * District and taluka are matched against members' contact attributes (trimmed, ignoring case). No taluka = a district-level location. The same district and taluka twice → `409 already_exists`. The location starts exposed to no hazard: set its hazards with `PUT /weather/locations/{id}/hazards`. Audited (id only).
+   * District and taluka are matched against members' contact attributes (trimmed, ignoring case), and against other spellings when the location table has the place (`place`). No taluka = a district-level location. The same district and taluka twice → `409 already_exists`. The location starts exposed to no hazard: set its hazards with `PUT /weather/locations/{id}/hazards`. Audited (id only).
    *
    * **Required permission:** `weather.manage`
    *
@@ -1114,7 +1116,7 @@ export class WeatherService extends BaseService {
   /**
    * Approve a held alert.
    *
-   * Releases a `held` alert at once for dispatch. Other states answer `409 invalid_state_transition`; while weather is switched off, `409 weather_disabled` (nothing is released, held alerts stay held). Audited.
+   * Releases a `held` alert at once. It starts sending at once, except a not-urgent level approved in the quiet hours, which waits for their end (`dispatch_after`, WTH-19). Other states answer `409 invalid_state_transition`; while weather is switched off, `409 weather_disabled` (nothing is released, held alerts stay held). Audited.
    *
    * **Required permission:** `weather.trigger`
    *
@@ -1131,7 +1133,7 @@ export class WeatherService extends BaseService {
   /**
    * Approve a held alert.
    *
-   * Releases a `held` alert at once for dispatch. Other states answer `409 invalid_state_transition`; while weather is switched off, `409 weather_disabled` (nothing is released, held alerts stay held). Audited.
+   * Releases a `held` alert at once. It starts sending at once, except a not-urgent level approved in the quiet hours, which waits for their end (`dispatch_after`, WTH-19). Other states answer `409 invalid_state_transition`; while weather is switched off, `409 weather_disabled` (nothing is released, held alerts stay held). Audited.
    *
    * **Required permission:** `weather.trigger`
    *
@@ -1142,6 +1144,45 @@ export class WeatherService extends BaseService {
    */
   approveAlertApiV1WeatherAlertsAlertIdApprovePost(params: ApproveAlertApiV1WeatherAlertsAlertIdApprovePost$Params, context?: HttpContext): Observable<AlertDetailResponse> {
     const resp = this.approveAlertApiV1WeatherAlertsAlertIdApprovePost$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<AlertDetailResponse>): AlertDetailResponse => r.body)
+    );
+  }
+
+  /** Path part for operation `dispatchAlertNowApiV1WeatherAlertsAlertIdDispatchNowPost()` */
+  static readonly DispatchAlertNowApiV1WeatherAlertsAlertIdDispatchNowPostPath = '/api/v1/weather/alerts/{alert_id}/dispatch-now';
+
+  /**
+   * Send a waiting alert now.
+   *
+   * A `released` alert waiting for the quiet hours to end (`dispatch_after` in the future) starts sending at once. Held, dispatched or cancelled alerts, and alerts already being sent, answer `409 invalid_state_transition`. Audited (WTH-19).
+   *
+   * **Required permission:** `weather.trigger`
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `dispatchAlertNowApiV1WeatherAlertsAlertIdDispatchNowPost()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  dispatchAlertNowApiV1WeatherAlertsAlertIdDispatchNowPost$Response(params: DispatchAlertNowApiV1WeatherAlertsAlertIdDispatchNowPost$Params, context?: HttpContext): Observable<StrictHttpResponse<AlertDetailResponse>> {
+    const obs = dispatchAlertNowApiV1WeatherAlertsAlertIdDispatchNowPost(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Send a waiting alert now.
+   *
+   * A `released` alert waiting for the quiet hours to end (`dispatch_after` in the future) starts sending at once. Held, dispatched or cancelled alerts, and alerts already being sent, answer `409 invalid_state_transition`. Audited (WTH-19).
+   *
+   * **Required permission:** `weather.trigger`
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `dispatchAlertNowApiV1WeatherAlertsAlertIdDispatchNowPost$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  dispatchAlertNowApiV1WeatherAlertsAlertIdDispatchNowPost(params: DispatchAlertNowApiV1WeatherAlertsAlertIdDispatchNowPost$Params, context?: HttpContext): Observable<AlertDetailResponse> {
+    const resp = this.dispatchAlertNowApiV1WeatherAlertsAlertIdDispatchNowPost$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<AlertDetailResponse>): AlertDetailResponse => r.body)
     );

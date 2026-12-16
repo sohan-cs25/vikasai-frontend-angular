@@ -3,6 +3,7 @@
 
 import { AudienceConsentFilter } from '../models/audience-consent-filter';
 import { AudienceTagsFilter } from '../models/audience-tags-filter';
+import { VerificationStatus } from '../models/verification-status';
 
 /**
  * Criteria combined with AND (CON-14). Empty = every active contact.
@@ -18,8 +19,19 @@ export interface AudienceFilter {
   consent?: (AudienceConsentFilter | null);
 
   /**
+   * Verified SEWA members (`true`) or everyone else (`false`). Non-members receive a campaign only when it has `include_unverified` (D-56).
+   */
+  is_sewa_member?: (boolean | null);
+
+  /**
+   * Places from `GET /locations` (1 to `MAX_AUDIENCE_ATTRIBUTE_VALUES`, default 50, no duplicates): contacts in any of them. A district includes its talukas and villages, a taluka its villages.
+   */
+  location_ids?: (Array<string> | null);
+
+  /**
    * Phone prefix (digits/'+') or name substring
    */
   q?: (string | null);
   tags?: (AudienceTagsFilter | null);
+  verification_status?: (VerificationStatus | null);
 }

@@ -11,6 +11,7 @@ export interface CheckResponse {
    * Numbers and dates only. Forecast checks: `days` (every forecast day's max/min temperature, rain and number of 3-hourly points) and `levels` (per level: the threshold, whether it held and its best window). IMD checks (run source `imd`): `imd` with `issued_on` and `days` (each day's IMD warning codes and colour)
    */
   details: ({
+[key: string]: any;
 } | null);
 
   /**

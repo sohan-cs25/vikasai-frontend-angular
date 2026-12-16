@@ -11,6 +11,11 @@ export interface CampaignResponse {
   created_by: (string | null);
   expanded_at: (string | null);
   id: string;
+
+  /**
+   * Also sends to contacts that are not verified SEWA members (CMP-17)
+   */
+  include_unverified: boolean;
   milestones: CampaignMilestones;
   name: string;
   progress: CampaignProgress;

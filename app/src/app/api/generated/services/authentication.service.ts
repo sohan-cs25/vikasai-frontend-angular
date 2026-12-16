@@ -179,8 +179,9 @@ export class AuthenticationService extends BaseService {
    *
    * Per IDN-11: Returns user + role + permissions.
    * Per IDN-6: Permissions calculated from role matrix (T-104).
+   * Per IDN-15: plus her temporary permissions, with their end (T-1304).
    *
-   * Covers: IDN-11, IDN-6
+   * Covers: IDN-11, IDN-6, IDN-15
    *
    * This method provides access to the full `HttpResponse`, allowing access to response headers.
    * To access only the response body, use `getCurrentUserApiV1AuthMeGet()` instead.
@@ -199,8 +200,9 @@ export class AuthenticationService extends BaseService {
    *
    * Per IDN-11: Returns user + role + permissions.
    * Per IDN-6: Permissions calculated from role matrix (T-104).
+   * Per IDN-15: plus her temporary permissions, with their end (T-1304).
    *
-   * Covers: IDN-11, IDN-6
+   * Covers: IDN-11, IDN-6, IDN-15
    *
    * This method provides access only to the response body.
    * To access the full response (for headers, for example), `getCurrentUserApiV1AuthMeGet$Response()` instead.

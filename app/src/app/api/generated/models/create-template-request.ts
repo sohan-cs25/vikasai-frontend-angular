@@ -13,6 +13,7 @@ export interface CreateTemplateRequest {
    * 360dialog template components. HEADER: `TEXT`, or `IMAGE`/`VIDEO` as `{"type": "HEADER", "format": "IMAGE", "example": {"header_handle": ["https://…"]}}` (exactly one absolute https link, at most 2000 characters; no text); `DOCUMENT` headers are not accepted. BODY required; optional FOOTER and BUTTONS.
    */
   components: Array<{
+[key: string]: any;
 }>;
 
   /**

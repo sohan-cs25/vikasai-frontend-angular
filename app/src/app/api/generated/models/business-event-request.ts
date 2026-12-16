@@ -22,5 +22,6 @@ export interface BusinessEventRequest {
    * JSON object; at most MAX_EVENT_PAYLOAD_BYTES
    */
   payload: {
+[key: string]: any;
 };
 }

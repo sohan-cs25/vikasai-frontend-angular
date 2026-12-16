@@ -135,6 +135,7 @@ export function fakeCampaign(overrides: Partial<CampaignResponse> = {}): Campaig
   return {
     id: '00000000-0000-4000-8000-0000000000c1',
     name: 'Test campaign 01',
+    include_unverified: false,
     status: 'draft',
     account_id: FAKE_ACCOUNT_ID,
     template_id: FAKE_TEMPLATE_ID,

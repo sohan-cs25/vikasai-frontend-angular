@@ -4,7 +4,7 @@
 import { ConsentPreferenceItem } from '../models/consent-preference-item';
 
 /**
- * Set consent for one or both purposes (source `manual`).
+ * Set consent for one or more purposes (source `manual`).
  */
 export interface UpdateConsentRequest {
   preferences: Array<ConsentPreferenceItem>;

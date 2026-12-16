@@ -10,9 +10,17 @@ import { BaseService } from '../base-service';
 import { ApiConfiguration } from '../api-configuration';
 import { StrictHttpResponse } from '../strict-http-response';
 
+import { AccessUserListResponse } from '../models/access-user-list-response';
 import { AuditEventListResponse } from '../models/audit-event-list-response';
+import { exportReadsApiV1AccessReviewsReadsExportGet } from '../fn/audit/export-reads-api-v-1-access-reviews-reads-export-get';
+import { ExportReadsApiV1AccessReviewsReadsExportGet$Params } from '../fn/audit/export-reads-api-v-1-access-reviews-reads-export-get';
 import { listAuditEventsApiV1AuditEventsGet } from '../fn/audit/list-audit-events-api-v-1-audit-events-get';
 import { ListAuditEventsApiV1AuditEventsGet$Params } from '../fn/audit/list-audit-events-api-v-1-audit-events-get';
+import { listReadsApiV1AccessReviewsReadsGet } from '../fn/audit/list-reads-api-v-1-access-reviews-reads-get';
+import { ListReadsApiV1AccessReviewsReadsGet$Params } from '../fn/audit/list-reads-api-v-1-access-reviews-reads-get';
+import { listUsersWithAccessApiV1AccessReviewsUsersGet } from '../fn/audit/list-users-with-access-api-v-1-access-reviews-users-get';
+import { ListUsersWithAccessApiV1AccessReviewsUsersGet$Params } from '../fn/audit/list-users-with-access-api-v-1-access-reviews-users-get';
+import { ReadListResponse } from '../models/read-list-response';
 
 @Injectable({ providedIn: 'root' })
 export class AuditService extends BaseService {
@@ -66,6 +74,123 @@ export class AuditService extends BaseService {
     const resp = this.listAuditEventsApiV1AuditEventsGet$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<AuditEventListResponse>): AuditEventListResponse => r.body)
+    );
+  }
+
+  /** Path part for operation `listReadsApiV1AccessReviewsReadsGet()` */
+  static readonly ListReadsApiV1AccessReviewsReadsGetPath = '/api/v1/access-reviews/reads';
+
+  /**
+   * Who read which member's data.
+   *
+   * For the quarterly access review: one row per reader, kind of data and member, with how many reads and the first and last, newest first. Covers reads of conversations, the assistant's answers, cases and SEWA member records, by staff and by Aagewans. Reads of a list have no member. Filter by `reader_id` (user or Aagewan) or `contact_id`. Days in India, at most 366 (`400` `period_too_long`, `before_from`). Viewing it is audited.
+   *
+   * **Required permission:** `audit.read`
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `listReadsApiV1AccessReviewsReadsGet()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  listReadsApiV1AccessReviewsReadsGet$Response(params?: ListReadsApiV1AccessReviewsReadsGet$Params, context?: HttpContext): Observable<StrictHttpResponse<ReadListResponse>> {
+    const obs = listReadsApiV1AccessReviewsReadsGet(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Who read which member's data.
+   *
+   * For the quarterly access review: one row per reader, kind of data and member, with how many reads and the first and last, newest first. Covers reads of conversations, the assistant's answers, cases and SEWA member records, by staff and by Aagewans. Reads of a list have no member. Filter by `reader_id` (user or Aagewan) or `contact_id`. Days in India, at most 366 (`400` `period_too_long`, `before_from`). Viewing it is audited.
+   *
+   * **Required permission:** `audit.read`
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `listReadsApiV1AccessReviewsReadsGet$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  listReadsApiV1AccessReviewsReadsGet(params?: ListReadsApiV1AccessReviewsReadsGet$Params, context?: HttpContext): Observable<ReadListResponse> {
+    const resp = this.listReadsApiV1AccessReviewsReadsGet$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<ReadListResponse>): ReadListResponse => r.body)
+    );
+  }
+
+  /** Path part for operation `exportReadsApiV1AccessReviewsReadsExportGet()` */
+  static readonly ExportReadsApiV1AccessReviewsReadsExportGetPath = '/api/v1/access-reviews/reads/export';
+
+  /**
+   * The same as a file.
+   *
+   * CSV that opens in Excel, with every row of the period and filters; more than 20,000 rows: `400` `too_many_rows`. Every download is audited.
+   *
+   * **Required permission:** `audit.read`
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `exportReadsApiV1AccessReviewsReadsExportGet()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  exportReadsApiV1AccessReviewsReadsExportGet$Response(params?: ExportReadsApiV1AccessReviewsReadsExportGet$Params, context?: HttpContext): Observable<StrictHttpResponse<any>> {
+    const obs = exportReadsApiV1AccessReviewsReadsExportGet(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * The same as a file.
+   *
+   * CSV that opens in Excel, with every row of the period and filters; more than 20,000 rows: `400` `too_many_rows`. Every download is audited.
+   *
+   * **Required permission:** `audit.read`
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `exportReadsApiV1AccessReviewsReadsExportGet$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  exportReadsApiV1AccessReviewsReadsExportGet(params?: ExportReadsApiV1AccessReviewsReadsExportGet$Params, context?: HttpContext): Observable<any> {
+    const resp = this.exportReadsApiV1AccessReviewsReadsExportGet$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<any>): any => r.body)
+    );
+  }
+
+  /** Path part for operation `listUsersWithAccessApiV1AccessReviewsUsersGet()` */
+  static readonly ListUsersWithAccessApiV1AccessReviewsUsersGetPath = '/api/v1/access-reviews/users';
+
+  /**
+   * Who has access.
+   *
+   * Every active user by name, with role, last sign-in and the temporary permissions in force now (with their reason), for checking whether each one still needs access. Viewing it is audited.
+   *
+   * **Required permission:** `audit.read`
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `listUsersWithAccessApiV1AccessReviewsUsersGet()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  listUsersWithAccessApiV1AccessReviewsUsersGet$Response(params?: ListUsersWithAccessApiV1AccessReviewsUsersGet$Params, context?: HttpContext): Observable<StrictHttpResponse<AccessUserListResponse>> {
+    const obs = listUsersWithAccessApiV1AccessReviewsUsersGet(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Who has access.
+   *
+   * Every active user by name, with role, last sign-in and the temporary permissions in force now (with their reason), for checking whether each one still needs access. Viewing it is audited.
+   *
+   * **Required permission:** `audit.read`
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `listUsersWithAccessApiV1AccessReviewsUsersGet$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  listUsersWithAccessApiV1AccessReviewsUsersGet(params?: ListUsersWithAccessApiV1AccessReviewsUsersGet$Params, context?: HttpContext): Observable<AccessUserListResponse> {
+    const resp = this.listUsersWithAccessApiV1AccessReviewsUsersGet$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<AccessUserListResponse>): AccessUserListResponse => r.body)
     );
   }
 

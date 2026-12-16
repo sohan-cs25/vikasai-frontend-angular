@@ -3,7 +3,7 @@
 
 
 /**
- * User roles (per D-12: fixed three roles).
+ * User roles (D-12: three fixed roles; D-55 adds four Phase 3 roles).
  */
-export type UserRole = 'administrator' | 'operator' | 'viewer';
+export type UserRole = 'administrator' | 'operator' | 'viewer' | 'sewa_administrator' | 'content_lead' | 'governance' | 'product_manager';
 

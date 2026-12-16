@@ -10,6 +10,7 @@ export interface ExecutionEvent {
   event_type: string;
   occurred_at: string;
   payload: ({
+[key: string]: any;
 } | null);
 
   /**

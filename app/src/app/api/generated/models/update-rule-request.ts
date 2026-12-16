@@ -28,6 +28,11 @@ export interface UpdateRuleRequest {
    * Event rules: the event type
    */
   event_type?: (string | null);
+
+  /**
+   * Also send to contacts that are not verified SEWA members (NTF-19). Omitted on create = false (they are skipped with `not_verified_member`); on update, a new value creates a new version.
+   */
+  include_unverified?: (boolean | null);
   name?: (string | null);
 
   /**

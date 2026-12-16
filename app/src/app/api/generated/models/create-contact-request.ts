@@ -8,8 +8,14 @@
  */
 export interface CreateContactRequest {
   attributes?: {
+[key: string]: any;
 };
   display_name?: (string | null);
+
+  /**
+   * A place chosen from `GET /locations`. Its official names replace the attributes `district`, `taluka` and `village`.
+   */
+  location_id?: (string | null);
   phone: string;
   tags?: Array<string>;
 }

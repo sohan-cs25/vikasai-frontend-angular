@@ -46,6 +46,7 @@ export function fakeLocations(): LocationResponse[] {
     active: true,
     hazards: ['heatwave' as const],
     imd_district_code: null,
+    place: null,
     latitude: 23.7,
     longitude: 69.8,
     created_at: '2026-11-01T09:00:00Z',
@@ -97,6 +98,7 @@ export function fakeAlert(overrides: Partial<AlertResponse> = {}): AlertResponse
     dispatched_at: null,
     release_reason: null,
     released_at: null,
+    dispatch_after: null,
     ...overrides,
   };
 }
@@ -115,6 +117,9 @@ export function fakeSettings(
     occupation_key: 'occupation',
     updated_at: '2026-11-01T09:00:00Z',
     updated_by: null,
+    include_unverified: false,
+    quiet_hours_start: null,
+    quiet_hours_end: null,
     ...overrides,
   };
 }
@@ -242,6 +247,8 @@ export function fakeAdvisories(): AdvisoryResponse[] {
       template_category: 'marketing',
       template_status: 'approved',
       target: { kind: 'settings', values: ['outdoor'] },
+      content_document_id: null,
+      content_document_title: null,
       enabled: true,
       created_at: '2026-11-01T09:00:00Z',
       created_by: null,
@@ -786,6 +793,8 @@ export const weatherHandlers = [
         template_category: t.category,
         template_status: t.status,
         target: { kind: body.target.kind, values: [...(body.target.values ?? [])] },
+        content_document_id: null,
+        content_document_title: null,
         enabled: body.enabled ?? true,
         created_at: NOW(),
         created_by: null,
@@ -957,6 +966,7 @@ export const weatherHandlers = [
         imd_district_code: body.imd_district_code ?? null,
         active: body.active ?? true,
         hazards: [],
+        place: null,
         created_at: NOW(),
         updated_at: NOW(),
       };

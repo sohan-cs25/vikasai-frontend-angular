@@ -10,5 +10,6 @@ export const CONSENT_SOURCE: ConsentSource[] = [
   'manual',
   'import',
   'provider_webhook',
-  'api'
+  'api',
+  'whatsapp'
 ];

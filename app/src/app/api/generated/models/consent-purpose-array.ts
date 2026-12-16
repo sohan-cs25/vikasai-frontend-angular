@@ -8,5 +8,7 @@ import { ConsentPurpose } from './consent-purpose';
  */
 export const CONSENT_PURPOSE: ConsentPurpose[] = [
   'marketing',
-  'utility'
+  'utility',
+  'voice_capture',
+  'identity_check'
 ];

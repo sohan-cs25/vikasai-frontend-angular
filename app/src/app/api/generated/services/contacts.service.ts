@@ -21,6 +21,9 @@ import { createContactApiV1ContactsPost } from '../fn/contacts/create-contact-ap
 import { CreateContactApiV1ContactsPost$Params } from '../fn/contacts/create-contact-api-v-1-contacts-post';
 import { eraseContactApiV1ContactsContactIdErasePost } from '../fn/contacts/erase-contact-api-v-1-contacts-contact-id-erase-post';
 import { EraseContactApiV1ContactsContactIdErasePost$Params } from '../fn/contacts/erase-contact-api-v-1-contacts-contact-id-erase-post';
+import { forgetContactConversationsApiV1ContactsContactIdForgetConversationsPost } from '../fn/contacts/forget-contact-conversations-api-v-1-contacts-contact-id-forget-conversations-post';
+import { ForgetContactConversationsApiV1ContactsContactIdForgetConversationsPost$Params } from '../fn/contacts/forget-contact-conversations-api-v-1-contacts-contact-id-forget-conversations-post';
+import { ForgetConversationsResponse } from '../models/forget-conversations-response';
 import { getConsentApiV1ContactsContactIdConsentGet } from '../fn/contacts/get-consent-api-v-1-contacts-contact-id-consent-get';
 import { GetConsentApiV1ContactsContactIdConsentGet$Params } from '../fn/contacts/get-consent-api-v-1-contacts-contact-id-consent-get';
 import { getContactApiV1ContactsContactIdGet } from '../fn/contacts/get-contact-api-v-1-contacts-contact-id-get';
@@ -35,6 +38,8 @@ import { putConsentApiV1ContactsContactIdConsentPut } from '../fn/contacts/put-c
 import { PutConsentApiV1ContactsContactIdConsentPut$Params } from '../fn/contacts/put-consent-api-v-1-contacts-contact-id-consent-put';
 import { updateContactApiV1ContactsContactIdPatch } from '../fn/contacts/update-contact-api-v-1-contacts-contact-id-patch';
 import { UpdateContactApiV1ContactsContactIdPatch$Params } from '../fn/contacts/update-contact-api-v-1-contacts-contact-id-patch';
+import { updateMembershipApiV1ContactsContactIdMembershipPatch } from '../fn/contacts/update-membership-api-v-1-contacts-contact-id-membership-patch';
+import { UpdateMembershipApiV1ContactsContactIdMembershipPatch$Params } from '../fn/contacts/update-membership-api-v-1-contacts-contact-id-membership-patch';
 
 @Injectable({ providedIn: 'root' })
 export class ContactsService extends BaseService {
@@ -48,7 +53,7 @@ export class ContactsService extends BaseService {
   /**
    * List contacts.
    *
-   * Covers: CON-7
+   * Covers: CON-7, MBR-1 (member filters)
    *
    * **Required permission:** `contacts.read`
    *
@@ -65,7 +70,7 @@ export class ContactsService extends BaseService {
   /**
    * List contacts.
    *
-   * Covers: CON-7
+   * Covers: CON-7, MBR-1 (member filters)
    *
    * **Required permission:** `contacts.read`
    *
@@ -87,7 +92,7 @@ export class ContactsService extends BaseService {
   /**
    * Create a contact.
    *
-   * Covers: CON-1, CON-2, CON-3, CON-11, CON-12
+   * Covers: CON-1, CON-2, CON-3, CON-11, CON-12, LOC-6, LOC-7
    *
    * **Required permission:** `contacts.write`
    *
@@ -104,7 +109,7 @@ export class ContactsService extends BaseService {
   /**
    * Create a contact.
    *
-   * Covers: CON-1, CON-2, CON-3, CON-11, CON-12
+   * Covers: CON-1, CON-2, CON-3, CON-11, CON-12, LOC-6, LOC-7
    *
    * **Required permission:** `contacts.write`
    *
@@ -276,6 +281,45 @@ export class ContactsService extends BaseService {
     );
   }
 
+  /** Path part for operation `updateMembershipApiV1ContactsContactIdMembershipPatch()` */
+  static readonly UpdateMembershipApiV1ContactsContactIdMembershipPatchPath = '/api/v1/contacts/{contact_id}/membership';
+
+  /**
+   * Correct a contact's SEWA member fields.
+   *
+   * Staff corrections of `verification_status`, `review_reason`, `onboarding_status`, `interaction_mode` and `member_status` (MBR-12). `verified` comes only from linking to a SEWA member record. Onboarding changes are recorded as onboarding events; every change is audited. Archived contacts are read-only.
+   *
+   * **Required permission:** `members.manage`
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `updateMembershipApiV1ContactsContactIdMembershipPatch()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  updateMembershipApiV1ContactsContactIdMembershipPatch$Response(params: UpdateMembershipApiV1ContactsContactIdMembershipPatch$Params, context?: HttpContext): Observable<StrictHttpResponse<ContactResponse>> {
+    const obs = updateMembershipApiV1ContactsContactIdMembershipPatch(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Correct a contact's SEWA member fields.
+   *
+   * Staff corrections of `verification_status`, `review_reason`, `onboarding_status`, `interaction_mode` and `member_status` (MBR-12). `verified` comes only from linking to a SEWA member record. Onboarding changes are recorded as onboarding events; every change is audited. Archived contacts are read-only.
+   *
+   * **Required permission:** `members.manage`
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `updateMembershipApiV1ContactsContactIdMembershipPatch$Response()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  updateMembershipApiV1ContactsContactIdMembershipPatch(params: UpdateMembershipApiV1ContactsContactIdMembershipPatch$Params, context?: HttpContext): Observable<ContactResponse> {
+    const resp = this.updateMembershipApiV1ContactsContactIdMembershipPatch$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<ContactResponse>): ContactResponse => r.body)
+    );
+  }
+
   /** Path part for operation `archiveContactApiV1ContactsContactIdArchivePost()` */
   static readonly ArchiveContactApiV1ContactsContactIdArchivePostPath = '/api/v1/contacts/{contact_id}/archive';
 
@@ -351,6 +395,45 @@ export class ContactsService extends BaseService {
     const resp = this.eraseContactApiV1ContactsContactIdErasePost$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<ContactResponse>): ContactResponse => r.body)
+    );
+  }
+
+  /** Path part for operation `forgetContactConversationsApiV1ContactsContactIdForgetConversationsPost()` */
+  static readonly ForgetContactConversationsApiV1ContactsContactIdForgetConversationsPostPath = '/api/v1/contacts/{contact_id}/forget-conversations';
+
+  /**
+   * Delete her voice notes, transcripts and message text now.
+   *
+   * Early deletion on her request through her Aagewan or the grievance channel (D-58): removes at once the text and transcripts of her messages, her voice notes and pictures (deleted from storage within minutes), the question and answer text of her answers with their traces, the text of replies to her and raw WhatsApp records naming her number. Her contact, consent and cases stay. Safe to repeat; audited with counts only. Requires `{"confirm": true}`. Administrators only.
+   *
+   * **Required permission:** `contacts.export`
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `forgetContactConversationsApiV1ContactsContactIdForgetConversationsPost()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  forgetContactConversationsApiV1ContactsContactIdForgetConversationsPost$Response(params: ForgetContactConversationsApiV1ContactsContactIdForgetConversationsPost$Params, context?: HttpContext): Observable<StrictHttpResponse<ForgetConversationsResponse>> {
+    const obs = forgetContactConversationsApiV1ContactsContactIdForgetConversationsPost(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Delete her voice notes, transcripts and message text now.
+   *
+   * Early deletion on her request through her Aagewan or the grievance channel (D-58): removes at once the text and transcripts of her messages, her voice notes and pictures (deleted from storage within minutes), the question and answer text of her answers with their traces, the text of replies to her and raw WhatsApp records naming her number. Her contact, consent and cases stay. Safe to repeat; audited with counts only. Requires `{"confirm": true}`. Administrators only.
+   *
+   * **Required permission:** `contacts.export`
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `forgetContactConversationsApiV1ContactsContactIdForgetConversationsPost$Response()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  forgetContactConversationsApiV1ContactsContactIdForgetConversationsPost(params: ForgetContactConversationsApiV1ContactsContactIdForgetConversationsPost$Params, context?: HttpContext): Observable<ForgetConversationsResponse> {
+    const resp = this.forgetContactConversationsApiV1ContactsContactIdForgetConversationsPost$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<ForgetConversationsResponse>): ForgetConversationsResponse => r.body)
     );
   }
 

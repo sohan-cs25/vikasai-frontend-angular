@@ -167,7 +167,14 @@ describe('Review, start and schedule (FE-CMP-11, FE-CMP-12, FE-CMP-4)', () => {
 
     it('shows consent and deleted-audience warnings and the not-eligible reasons', async () => {
       overridePreview({
-        counts: { total: 10, valid: 10, invalid: 0, duplicate: 0, blocked_by_consent: 9 },
+        counts: {
+          total: 10,
+          valid: 10,
+          invalid: 0,
+          duplicate: 0,
+          blocked_by_consent: 9,
+          blocked_unverified: 0,
+        },
         not_eligible_reasons: { no_marketing_consent: 7, archived: 2 },
         warnings: [
           { code: 'consent_unknown', count: 9, reason: null },

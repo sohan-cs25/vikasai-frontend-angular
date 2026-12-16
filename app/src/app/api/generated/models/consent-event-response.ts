@@ -7,9 +7,19 @@ import { ConsentState } from '../models/consent-state';
 export interface ConsentEventResponse {
   account_id: (string | null);
   actor_id: (string | null);
+
+  /**
+   * `whatsapp` when she answered in the chat
+   */
+  channel: (string | null);
   from_state: ConsentState;
   occurred_at: string;
   purpose: ConsentPurpose;
+
+  /**
+   * The text she answered in the chat, for example `service_consent:2`
+   */
+  script_version: (string | null);
   source: ConsentSource;
   to_state: ConsentState;
 
