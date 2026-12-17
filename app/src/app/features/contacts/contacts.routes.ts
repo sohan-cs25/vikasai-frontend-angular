@@ -6,7 +6,7 @@ import { withPermission } from '../../core/permission.guard';
 /**
  * `/contacts` (FE-CON-1, FE-CON-2), `/contacts/new` (FE-CON-3), `/contacts/imports`
  * (FE-CON-9), `/contacts/imports/:id` (FE-CON-10), `/contacts/tags` (FE-CON-12),
- * `/contacts/:id` (FE-CON-4..8).
+ * `/contacts/places/…` (component 12), `/contacts/:id` (FE-CON-4..8).
  */
 export const contactsRoutes: Routes = [
   {
@@ -42,6 +42,11 @@ export const contactsRoutes: Routes = [
     title: 'Tags · VikasAI',
     data: { heading: 'Tags' },
     loadComponent: () => import('./tags-page.component').then((m) => m.TagsPageComponent),
+  },
+  // Places (component 12, FE-AGW-1..4): before `:id`, so `places` is not a contact id.
+  {
+    path: 'places',
+    loadChildren: () => import('../places/places.routes').then((m) => m.placesRoutes),
   },
   {
     path: ':id',

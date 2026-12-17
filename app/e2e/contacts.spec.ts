@@ -209,3 +209,57 @@ test('tags: create, rename, delete with the contact count', async ({ page }) => 
   expect(problems).toEqual([]);
   await expectNoSensitiveData();
 });
+
+// covers: FE-AGW-1, FE-AGW-3, AC-FE-AGW-8
+test('places: step by step to a village, then a name not recognised added as its spelling', async ({
+  page,
+}) => {
+  const problems = collectConsoleProblems(page);
+  const expectNoSensitiveData = trackPrivacy(page);
+  await page.goto('/sign-in');
+  await page.getByLabel('Email').fill(EMAIL);
+  await page.getByLabel('Password').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page).toHaveURL(/\/campaigns$/);
+
+  await page
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'Places' })
+    .click();
+  await expect(page).toHaveURL(/\/contacts\/places$/);
+  const table = page.getByRole('table', { name: 'Places' });
+  await expect(table.getByRole('row')).toHaveCount(3);
+  await page.getByRole('link', { name: 'Talukas of Kutch' }).click();
+  await page.getByRole('link', { name: 'Villages of Rapar' }).click();
+  await expect(page.getByRole('navigation', { name: 'Place steps' })).toContainText(
+    'Rapar (Villages)',
+  );
+  await table.getByRole('link', { name: 'Adesar' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Adesar' })).toBeVisible();
+  await expect(page.getByText('આડેસર')).toBeVisible();
+
+  await page.locator('a.back').click();
+  await page.getByRole('tab', { name: 'Not recognised' }).click();
+  const names = page.getByRole('table', { name: 'Names not recognised' });
+  const navli = names.getByRole('row').filter({ hasText: 'In several talukas' });
+  await expect(navli).toContainText(
+    'Fix it on the 6 contacts that have this name: add the taluka or choose the place on each contact',
+  );
+  await expect(navli.getByRole('button')).toHaveCount(0);
+  await expect(navli.getByRole('link')).toHaveCount(0);
+
+  const unknown = names.getByRole('row').filter({ hasText: 'Adesur gaam' });
+  await unknown.getByRole('button', { name: 'Add as spelling of…' }).click();
+  const dialog = page.getByRole('dialog');
+  // Kutch and Rapar are chosen already; the villages are Rapar's only.
+  await expect(dialog.getByRole('combobox', { name: 'Taluka' })).toContainText('Rapar');
+  await dialog.getByRole('combobox', { name: 'Village' }).click();
+  await expect(page.getByRole('option')).toHaveText(['Adesar / આડેસર', 'Navli']);
+  await page.getByRole('option', { name: 'Adesar / આડેસર' }).click();
+  await dialog.getByRole('button', { name: 'Add spelling' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(unknown).toContainText('Contacts are linked in the background.');
+
+  expect(problems).toEqual([]);
+  await expectNoSensitiveData();
+});

@@ -253,6 +253,17 @@ const LABELS = {
     event: { label: 'Event notification' },
     unknown: { label: 'Before 16 Dec 2026' },
   },
+  // 12-places-aagewans-cases (FE-AGW-1, FE-AGW-3)
+  place_level: {
+    district: { label: 'District' },
+    taluka: { label: 'Taluka' },
+    village: { label: 'Village' },
+  },
+  unrecognised_reason: {
+    unknown: { label: 'Not in the list', tone: 'warning' },
+    ambiguous: { label: 'In several talukas (fix the contact)', tone: 'neutral' },
+    missing_district: { label: 'No district typed (fix the contact)', tone: 'neutral' },
+  },
   // 04-contacts-and-audiences FE-CON-10
   import_status: {
     pending: { label: 'Waiting', tone: 'info' },

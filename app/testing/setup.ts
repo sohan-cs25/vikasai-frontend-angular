@@ -13,6 +13,7 @@ import { seedAudiences } from './msw/handlers/audiences';
 import { resetImports, seedContacts } from './msw/handlers/contacts';
 import { executionPayloadVisible, resetExecutionStore } from './msw/handlers/executions';
 import { seedMembers } from './msw/handlers/members';
+import { seedPlaces } from './msw/handlers/places';
 import { resetSyncStore } from './msw/handlers/templates';
 import { seedWeather } from './msw/handlers/weather';
 import { findSensitive } from './privacy';
@@ -32,6 +33,7 @@ afterEach(() => {
   resetImports();
   seedAudiences();
   seedMembers();
+  seedPlaces();
   seedUsers();
   seedAccounts();
   seedApiClients();

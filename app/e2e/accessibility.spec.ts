@@ -116,6 +116,11 @@ test.describe('every screen passes axe and the keyboard rules (constitution §4.
       `/contacts/${CONTACT}`,
       '/contacts/imports',
       '/contacts/tags',
+      '/contacts/places',
+      '/contacts/places/not-recognised',
+      '/contacts/places/imports',
+      // A sample village of the mocked places (testing/msw/handlers/places.ts).
+      '/contacts/places/00000000-0000-4000-8000-0000000ca001',
       '/audiences',
       `/audiences/${AUDIENCE}`,
     ]);

@@ -183,6 +183,7 @@ describe('Phase 3 navigation and landing page (FE-FND-22, FE-FND-23)', () => {
       'Imports',
       'Tags',
       'Audiences',
+      'Places',
       'Member list',
       'Member imports',
     ]);

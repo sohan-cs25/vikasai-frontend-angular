@@ -7,6 +7,7 @@ import { executionsHandlers } from './executions';
 import { foundationHandlers } from './foundation';
 import { launchHandlers } from './launch';
 import { membersHandlers } from './members';
+import { placesHandlers } from './places';
 import {
   contactKeysHandlers,
   notificationsHandlers,
@@ -38,6 +39,7 @@ export const handlers = [
   ...contactsHandlers,
   ...audiencesHandlers,
   ...membersHandlers,
+  ...placesHandlers,
   ...adminHandlers,
   ...apiClientsHandlers,
   ...opsHandlers,
