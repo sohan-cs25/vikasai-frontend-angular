@@ -46,7 +46,6 @@ test('contacts: list with masked phones, new contact, export after the warning',
   await page.getByRole('link', { name: 'New contact' }).click();
   await page.getByRole('textbox', { name: 'Phone' }).fill('+15550100081');
   await page.getByRole('textbox', { name: 'Name' }).fill('Test Member 81');
-  await page.getByRole('textbox', { name: 'Value, row 1' }).fill('Kutch');
   await page.getByRole('button', { name: 'Create contact' }).click();
   const created = page.getByRole('region', { name: 'Contact created' });
   await expect(created).toContainText('+1••••••0081');
@@ -78,11 +77,11 @@ test('contact page: edit attributes, change consent, erase with ERASE typed', as
   const actions = page.getByRole('group', { name: 'Contact actions' });
   await actions.getByRole('button', { name: 'Edit' }).click();
   await page.getByRole('button', { name: '+ Add field' }).click();
-  const field = page.getByRole('textbox', { name: 'Field, row 4' });
+  const field = page.getByRole('textbox', { name: 'Field, row 1' });
   await field.fill('Occupation ');
   await field.blur();
   await expect(field).toHaveValue('occupation');
-  await page.getByRole('textbox', { name: 'Value, row 4' }).fill('farmer');
+  await page.getByRole('textbox', { name: 'Value, row 1' }).fill('farmer');
   await page.getByRole('button', { name: 'Save' }).click();
   const details = page.getByRole('region', { name: 'Details' });
   await expect(details).toContainText('occupation');
@@ -210,8 +209,8 @@ test('tags: create, rename, delete with the contact count', async ({ page }) => 
   await expectNoSensitiveData();
 });
 
-// covers: FE-AGW-1, FE-AGW-3, AC-FE-AGW-8
-test('places: step by step to a village, then a name not recognised added as its spelling', async ({
+// covers: FE-AGW-1, FE-AGW-3, AC-FE-AGW-8, FE-CON-20, AC-FE-CON-9
+test('places: step by step to a village, a name not recognised added as its spelling, a new contact placed', async ({
   page,
 }) => {
   const problems = collectConsoleProblems(page);
@@ -259,6 +258,25 @@ test('places: step by step to a village, then a name not recognised added as its
   await dialog.getByRole('button', { name: 'Add spelling' }).click();
   await expect(dialog).toBeHidden();
   await expect(unknown).toContainText('Contacts are linked in the background.');
+
+  // FE-CON-20, AC-FE-CON-9: a new contact placed step by step shows the place.
+  await page
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'Contacts' })
+    .first()
+    .click();
+  await page.getByRole('link', { name: 'New contact' }).click();
+  await page.getByRole('textbox', { name: 'Phone' }).fill('+15550100093');
+  const place = page.getByRole('group', { name: 'Place' });
+  await place.getByRole('combobox', { name: 'District' }).click();
+  await page.getByRole('option', { name: 'Kutch / કચ્છ' }).click();
+  await place.getByRole('combobox', { name: 'Taluka' }).click();
+  await page.getByRole('option', { name: 'Rapar / રાપર' }).click();
+  await place.getByRole('combobox', { name: 'Village' }).click();
+  await page.getByRole('option', { name: 'Adesar / આડેસર' }).click();
+  await page.getByRole('button', { name: 'Create contact' }).click();
+  await page.getByRole('link', { name: 'Open contact' }).click();
+  await expect(page.getByRole('region', { name: 'Details' })).toContainText('Adesar, Rapar, Kutch');
 
   expect(problems).toEqual([]);
   await expectNoSensitiveData();

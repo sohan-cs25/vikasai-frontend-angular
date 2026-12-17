@@ -20,7 +20,15 @@ import { UNSAVED_RESTORED_NOTICE, UnsavedInputService } from '../../core/unsaved
 import { ErrorSummaryComponent } from '../../ui/error-summary.component';
 import { PhoneComponent } from '../../ui/phone.component';
 import { AttributeRowsComponent } from './attribute-rows.component';
-import { DISPLAY_NAME_MAX, attributeRow, attributeRows, toAttributes } from './contact.form';
+import type { PickedPlace } from '../../ui/place-picker.component';
+import {
+  DISPLAY_NAME_MAX,
+  attributeRow,
+  attributeRows,
+  placeAndAttributes,
+  placeDetail,
+} from './contact.form';
+import { ContactPlaceFieldComponent } from './place-field.component';
 import { ContactsData } from './contacts.data';
 
 /** FE-CON-3: `409 already_exists`. */
@@ -47,6 +55,7 @@ export const PHONE_HELP = 'Enter the number with country code, for example +91â€
     MatInputModule,
     MatSelectModule,
     AttributeRowsComponent,
+    ContactPlaceFieldComponent,
     ErrorSummaryComponent,
     PhoneComponent,
   ],
@@ -108,6 +117,7 @@ export const PHONE_HELP = 'Enter the number with country code, for example +91â€
             <mat-hint>There are no tags yet.</mat-hint>
           }
         </mat-form-field>
+        <app-contact-place-field [control]="details.controls.place" [problem]="placeProblem()" />
         <app-attribute-rows [rows]="details.controls.attributes" [showProblems]="submitted()" />
 
         <app-error-summary [messages]="summary()" />
@@ -172,6 +182,7 @@ export class NewContactComponent {
   readonly details = this.#fb.group({
     display_name: ['', Validators.maxLength(DISPLAY_NAME_MAX)],
     tags: this.#fb.control<string[]>([]),
+    place: this.#fb.control<PickedPlace | null>(null),
     attributes: attributeRows(this.#fb),
   });
   readonly restored = inject(UnsavedInputService).register(
@@ -192,6 +203,7 @@ export class NewContactComponent {
   readonly submitting = signal(false);
   readonly submitted = signal(false);
   readonly summary = signal<readonly string[]>([]);
+  readonly placeProblem = signal<string | null>(null);
   readonly created = signal<ContactResponse | null>(null);
 
   constructor() {
@@ -215,13 +227,17 @@ export class NewContactComponent {
     const v = this.details.getRawValue();
     this.submitting.set(true);
     this.summary.set([]);
+    this.placeProblem.set(null);
     try {
       const contact = await firstValueFrom(
         this.#data.create({
           phone: this.phone.value.trim(),
           display_name: v.display_name.trim() || null,
           tags: v.tags,
-          attributes: toAttributes(v.attributes),
+          ...placeAndAttributes(
+            v.attributes,
+            v.place ? { kind: 'choose', id: v.place.id } : { kind: 'keep', fields: {} },
+          ),
         }),
       );
       // FE-CON-3: the typed number is not kept; FE-CON-18: show the contact as returned.
@@ -241,6 +257,7 @@ export class NewContactComponent {
     this.submitted.set(false);
     this.details.reset();
     this.details.setControl('attributes', attributeRows(this.#fb));
+    this.placeProblem.set(null);
     this.phone.reset('');
   }
 
@@ -263,6 +280,12 @@ export class NewContactComponent {
       } else if (d.field === 'display_name') {
         this.details.controls.display_name.setErrors({ server: text });
         this.details.controls.display_name.markAsTouched();
+      } else if (
+        placeDetail(d.field, text, this.details.controls.attributes, (t) =>
+          this.placeProblem.set(t),
+        )
+      ) {
+        // shown at the place field or the attribute (FE-CON-20)
       } else {
         unplaced.push(d.field ? `${d.field}: ${text}` : text);
       }

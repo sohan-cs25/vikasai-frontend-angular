@@ -9,6 +9,7 @@ import {
 import type { AudienceFilter } from '../../api/generated/models/audience-filter';
 import type { ConsentPurpose } from '../../api/generated/models/consent-purpose';
 import type { ConsentState } from '../../api/generated/models/consent-state';
+import type { VerificationStatus } from '../../api/generated/models/verification-status';
 import { codePointLength } from '../../core/whatsapp-format';
 import { ATTRIBUTE_KEY_MAX, ATTRIBUTE_VALUE_MAX } from './contact.form';
 
@@ -23,6 +24,19 @@ export type AttributeScalar = string | number | boolean;
 
 /** At most this many values in one attribute condition (CON-14, `too_many_values`). */
 export const ATTRIBUTE_VALUES_MAX = 50;
+/** At most this many places in "In places" (FE-CON-25; the contract's default limit). */
+export const AUDIENCE_PLACES_MAX = 50;
+
+/** "SEWA member" (FE-CON-25): any contact, verified members, or everyone else. */
+export type MemberChoice = '' | 'yes' | 'no';
+
+/** "In places": up to 50, each once (the backend checks the same, FE-CON-25). */
+function placeListRules(control: AbstractControl): ValidationErrors | null {
+  const ids = control.value as readonly string[];
+  if (ids.length > AUDIENCE_PLACES_MAX) return { tooManyPlaces: true };
+  if (new Set(ids).size !== ids.length) return { duplicatePlace: true };
+  return null;
+}
 
 /** The same value: equal and of the same type (`12` and `"12"` differ). */
 export function sameValue(a: AttributeScalar, b: AttributeScalar): boolean {
@@ -61,8 +75,8 @@ export type ConditionRowGroup = ReturnType<typeof conditionRow>;
 
 /**
  * The filter audience's form (FE-CON-14): name, description, tags any/all, one consent
- * condition, attribute conditions with one or more values each (FE-CON-15), and search
- * text. Call in an injection context with a builder.
+ * condition, attribute conditions with one or more values each (FE-CON-15), SEWA member,
+ * verification and places (FE-CON-25), and search text. Call in an injection context with a builder.
  */
 export function audienceForm(fb: NonNullableFormBuilder) {
   return fb.group({
@@ -74,6 +88,9 @@ export function audienceForm(fb: NonNullableFormBuilder) {
     consentPurpose: fb.control<ConsentPurpose>('marketing'),
     consentState: fb.control<ConsentState>('opted_in'),
     attributes: fb.array<ConditionRowGroup>([], conditionListRules),
+    member: fb.control<MemberChoice>(''),
+    verification: fb.control<VerificationStatus | ''>(''),
+    places: fb.control<string[]>([], placeListRules),
     q: ['', Validators.maxLength(AUDIENCE_SEARCH_MAX)],
   });
 }
@@ -97,6 +114,9 @@ export function filterValues(filter: AudienceFilter | null | undefined): {
       consentOn: !!filter?.consent,
       consentPurpose: filter?.consent?.purpose ?? 'marketing',
       consentState: filter?.consent?.state ?? 'opted_in',
+      member: filter?.is_sewa_member == null ? '' : filter.is_sewa_member ? 'yes' : 'no',
+      verification: filter?.verification_status ?? '',
+      places: [...(filter?.location_ids ?? [])],
       q: filter?.q ?? '',
     },
     rows,
@@ -122,6 +142,10 @@ export function toFilter(v: AudienceFormValue): AudienceFilter {
     attributes[key] = row.values.length === 1 ? row.values[0]! : [...row.values];
   }
   if (Object.keys(attributes).length > 0) filter.attributes = attributes;
+  // FE-CON-25: SEWA member, verification (one value, as the contract takes) and places.
+  if (v.member) filter.is_sewa_member = v.member === 'yes';
+  if (v.verification) filter.verification_status = v.verification;
+  if (v.places.length > 0) filter.location_ids = [...v.places];
   if (v.q.trim()) filter.q = v.q.trim();
   return filter;
 }

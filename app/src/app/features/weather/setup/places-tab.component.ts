@@ -31,6 +31,7 @@ import { DialogsService } from '../../../ui/dialogs/dialogs.service';
 import { ScreenStateComponent, type ScreenStatus } from '../../../ui/screen-state.component';
 import { ExposureDialogComponent } from './exposure.dialog';
 import { PlaceDialogComponent } from './place.dialog';
+import { RecognisedPlaceComponent } from './recognised-place.component';
 import { WeatherData } from '../weather.data';
 
 export const NOT_EXPOSED = 'Not exposed to any hazard yet';
@@ -57,6 +58,7 @@ export function exposureText(hazards: readonly Hazard[]): string {
   selector: 'app-weather-places-tab',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    RecognisedPlaceComponent,
     ReactiveFormsModule,
     MatButtonModule,
     MatFormFieldModule,
@@ -100,6 +102,9 @@ export function exposureText(hazards: readonly Hazard[]): string {
         >
           <ng-template appCell="place" let-row>
             <span class="app-text-wrap">{{ name(row) }}</span>
+          </ng-template>
+          <ng-template appCell="recognised" let-row>
+            <app-recognised-place [place]="row.place" />
           </ng-template>
           <ng-template appCell="exposure" let-row>
             <span class="app-text-wrap">{{ exposure(row) }}</span>
@@ -164,6 +169,7 @@ export class WeatherPlacesTabComponent {
   readonly show = new FormControl('', { nonNullable: true });
   readonly columns = computed<readonly DataColumn<LocationResponse>[]>(() => [
     { id: 'place', header: 'Place' },
+    { id: 'recognised', header: 'Recognised as' },
     { id: 'coordinates', header: 'Coordinates', value: (l) => `${l.latitude}, ${l.longitude}` },
     { id: 'imd', header: 'IMD code', value: (l) => l.imd_district_code ?? '—' },
     { id: 'exposure', header: 'Exposure' },

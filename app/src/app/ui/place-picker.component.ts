@@ -80,7 +80,7 @@ interface Step {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ReactiveFormsModule, MatButtonModule, MatFormFieldModule, MatSelectModule],
   template: `
-    <div class="steps" role="group" [attr.aria-label]="'Choose the ' + targetName()">
+    <div class="steps" role="group" [attr.aria-label]="label() ?? 'Choose the ' + targetName()">
       @for (s of shown(); track s.level) {
         <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>{{ s.label }}</mat-label>
@@ -94,7 +94,13 @@ interface Step {
           </mat-select>
         </mat-form-field>
       }
+      @if (chosen() && !disabled()) {
+        <button mat-button type="button" class="clear" (click)="clear()">Clear</button>
+      }
     </div>
+    @if (problem(); as text) {
+      <p class="problem" role="alert">{{ text }}</p>
+    }
     @if (hint(); as text) {
       <p class="hint">{{ text }}</p>
     }
@@ -114,6 +120,9 @@ interface Step {
     .steps mat-form-field {
       flex: 1 1 180px;
     }
+    .clear {
+      align-self: center;
+    }
     .hint {
       color: var(--app-color-text-muted);
       margin: var(--app-space-1) 0 0;
@@ -130,6 +139,11 @@ export class PlacePickerComponent implements OnInit {
 
   /** The level of the place to choose. */
   readonly level = input<LocationLevel>('village');
+  /** Any level: the deepest place chosen (a district, a taluka or a village). */
+  readonly anyLevel = input(false);
+  /** The backend's refusal of the chosen place, shown under the steps. */
+  readonly problem = input<string | null>(null);
+  readonly label = input<string | null>(null);
   readonly hint = input<string | null>(null);
   readonly disabled = input(false);
   /** A place above to start from; the picker then waits for the rest. */
@@ -143,14 +157,25 @@ export class PlacePickerComponent implements OnInit {
     control: new FormControl('', { nonNullable: true }),
     options: signal<readonly PlaceResponse[] | null>(null),
   }));
-  readonly #depth = computed(() => STEPS.indexOf(this.level()));
+  readonly #depth = computed(() => (this.anyLevel() ? 2 : STEPS.indexOf(this.level())));
   readonly shown = computed(() => this.steps.slice(0, this.#depth() + 1));
-  readonly targetName = computed(() => LABELS[this.level()].toLowerCase());
+  readonly targetName = computed(() =>
+    this.anyLevel() ? 'place' : LABELS[this.level()].toLowerCase(),
+  );
+  readonly chosen = signal(false);
   readonly #loads: (Subscription | null)[] = [null, null, null];
+  #ready = false;
 
   constructor() {
     this.steps.forEach((step, i) => {
       step.control.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => this.#chosen(i));
+    });
+    // A place set from outside (a restored form, a reset after saving) moves the steps.
+    effect(() => {
+      const place = this.picked();
+      untracked(() => {
+        if (this.#ready && !this.#shows(place)) this.#seed(place);
+      });
     });
     // A change of level (the add form's Level) keeps the steps above and drops the rest.
     effect(() => {
@@ -168,19 +193,47 @@ export class PlacePickerComponent implements OnInit {
   }
 
   ngOnInit(): void {
-    const start = this.picked() ?? this.within();
-    if (start) {
-      const chain = [...start.parents.map((p) => p.id), start.id];
-      chain.slice(0, this.#depth() + 1).forEach((id, i) => {
-        this.steps[i]!.control.setValue(id, { emitEvent: false });
-      });
-    }
+    this.#seed(this.picked() ?? this.within());
+    this.#ready = true;
+  }
+
+  /** Sets the steps to a place and the places above it, then loads their lists. */
+  #seed(start: PickedPlace | null): void {
+    const chain = start ? [...start.parents.map((p) => p.id), start.id] : [];
+    this.steps.forEach((step, i) => {
+      const id = i <= this.#depth() ? (chain[i] ?? '') : '';
+      if (step.control.value !== id) {
+        step.control.setValue(id, { emitEvent: false });
+        if (i > 0) {
+          step.options.set(null);
+          this.#loads[i]?.unsubscribe();
+          this.#loads[i] = null;
+        }
+      }
+    });
     this.#enable(this.disabled());
+    this.chosen.set(!!this.steps[0]!.control.value);
     this.#loadFrom(0);
+  }
+
+  /** Whether the steps show this place (or no place) already. */
+  #shows(place: PickedPlace | null): boolean {
+    const depth = this.#depth();
+    if (!place) {
+      return this.anyLevel() ? !this.steps[0]!.control.value : !this.steps[depth]!.control.value;
+    }
+    let at = depth;
+    while (at > 0 && !this.steps[at]!.control.value) at--;
+    return this.steps[at]!.control.value === place.id;
   }
 
   optionText(p: PlaceResponse): string {
     return p.name_local ? `${p.name} / ${p.name_local}` : p.name;
+  }
+
+  /** Clears every step: no place chosen. */
+  clear(): void {
+    this.steps[0]!.control.setValue('');
   }
 
   retry(): void {
@@ -242,10 +295,16 @@ export class PlacePickerComponent implements OnInit {
     });
   }
 
-  /** The chosen place at the asked level, or nothing yet. */
+  /** The chosen place at the asked level (or the deepest chosen, any level), or nothing yet. */
   #publish(): void {
-    const step = this.steps[this.#depth()]!;
+    const depth = this.#depth();
+    let at = depth;
+    if (this.anyLevel()) {
+      while (at > 0 && !this.steps[at]!.control.value) at--;
+    }
+    const step = this.steps[at]!;
     const id = step.control.value;
+    this.chosen.set(!!this.steps[0]!.control.value);
     if (!id) {
       if (this.picked() !== null) this.picked.set(null);
       return;

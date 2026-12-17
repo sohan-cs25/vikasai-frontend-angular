@@ -20,6 +20,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { catchError, firstValueFrom, map, of, startWith, switchMap } from 'rxjs';
 
 import type { ContactResponse } from '../../api/generated/models/contact-response';
+import type { LinkedPlace } from '../../api/generated/models/linked-place';
 import { asApiError, isApiError, type ApiError } from '../../core/api-error';
 import { detailMessage, messageFor } from '../../core/error-messages';
 import type { HasUnsavedChanges } from '../../core/leave-guard';
@@ -30,8 +31,10 @@ import { DialogsService } from '../../ui/dialogs/dialogs.service';
 import { ErrorSummaryComponent } from '../../ui/error-summary.component';
 import { PageHeadingService } from '../../ui/page-heading.service';
 import { PhoneComponent } from '../../ui/phone.component';
+import { placePath, type PickedPlace } from '../../ui/place-picker.component';
 import { ScreenStateComponent, type ScreenStatus } from '../../ui/screen-state.component';
 import { AttributeRowsComponent } from './attribute-rows.component';
+import { ContactPlaceFieldComponent } from './place-field.component';
 import { MembershipPanelComponent } from '../members/membership-panel.component';
 import { ConsentPanelComponent } from './consent-panel.component';
 import {
@@ -39,7 +42,9 @@ import {
   DISPLAY_NAME_MAX,
   attributeRow,
   attributeRows,
-  toAttributes,
+  placeAndAttributes,
+  placeDetail,
+  placeFieldsOf,
 } from './contact.form';
 import { ContactsData } from './contacts.data';
 
@@ -50,6 +55,11 @@ export const ARCHIVE_WARNING =
 export const ERASE_WARNING =
   'This permanently removes the number, name and attributes. Message history keeps only anonymous records.';
 /** The contact changed elsewhere (for example it was archived): the page refreshed. */
+/** FE-CON-20: a place recognised only down to `location`. */
+export const PLACE_PARTIAL = 'Only part of the place was recognised';
+/** FE-CON-20: no part of the typed place was recognised. */
+export const PLACE_UNRECOGNISED = 'The place names were not recognised';
+
 export const CONTACT_CHANGED = 'This contact changed since you opened it. It has been refreshed.';
 
 type PageState =
@@ -87,6 +97,7 @@ export function orderedAttributes(
     MatSelectModule,
     AttributeRowsComponent,
     ConsentPanelComponent,
+    ContactPlaceFieldComponent,
     MembershipPanelComponent,
     ErrorSummaryComponent,
     PhoneComponent,
@@ -162,6 +173,12 @@ export function orderedAttributes(
                 }
               </mat-select>
             </mat-form-field>
+            <app-contact-place-field
+              [control]="form.controls.place"
+              [remove]="form.controls.removePlace"
+              [current]="currentPlace(c)"
+              [problem]="placeProblem()"
+            />
             <app-attribute-rows [rows]="form.controls.attributes" [showProblems]="submitted()" />
             <app-error-summary [messages]="summary()" />
             <div class="buttons">
@@ -179,6 +196,38 @@ export function orderedAttributes(
               <dd class="app-text-wrap">{{ c.display_name || '—' }}</dd>
               <dt>Tags</dt>
               <dd>{{ c.tags.length > 0 ? c.tags.join(' · ') : '—' }}</dd>
+              <dt>Place</dt>
+              <dd>
+                @if (c.location; as place) {
+                  <span class="app-text-wrap">{{ placeText(place) }}</span>
+                  @if (place.name_local) {
+                    <span class="local app-text-wrap" lang="gu">{{ place.name_local }}</span>
+                  }
+                } @else {
+                  —
+                }
+                @switch (c.location_status) {
+                  @case ('partial') {
+                    <p class="place-note">{{ partialNote }}</p>
+                  }
+                  @case ('unrecognised') {
+                    <p class="place-note">
+                      {{ unrecognisedNote }}
+                      @if (canSeePlaces()) {
+                        <a routerLink="/contacts/places/not-recognised">Names not recognised</a>
+                      }
+                    </p>
+                  }
+                }
+                <!-- Ask for a place from the list (owner, 2026-12-18). -->
+                @if (canWrite() && c.status === 'active' && c.location_status !== 'recognised') {
+                  <div>
+                    <button mat-stroked-button type="button" (click)="choosePlace()">
+                      Choose the place
+                    </button>
+                  </div>
+                }
+              </dd>
               <dt>Attributes</dt>
               <dd>
                 @if (attributes().length === 0) {
@@ -248,6 +297,14 @@ export function orderedAttributes(
       margin: var(--app-space-3) 0 var(--app-space-2);
     }
     .details,
+    .local {
+      display: block;
+      color: var(--app-color-text-muted);
+    }
+    .place-note {
+      margin: 0;
+      color: var(--app-color-text-muted);
+    }
     .attributes {
       display: grid;
       grid-template-columns: max-content 1fr;
@@ -290,6 +347,7 @@ export class ContactPageComponent implements HasUnsavedChanges {
   readonly #route = inject(ActivatedRoute);
   readonly #dialogs = inject(DialogsService);
   readonly #permissions = inject(PermissionService);
+  readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly #fb = inject(NonNullableFormBuilder);
   readonly #setHeading = inject(PageHeadingService).use();
   readonly #injector = inject(Injector);
@@ -302,10 +360,17 @@ export class ContactPageComponent implements HasUnsavedChanges {
 
   readonly nameMax = DISPLAY_NAME_MAX;
   readonly restoredNotice = UNSAVED_RESTORED_NOTICE;
+  readonly partialNote = PLACE_PARTIAL;
+  readonly unrecognisedNote = PLACE_UNRECOGNISED;
+  readonly placeProblem = signal<string | null>(null);
+  /** FE-CON-20: the link to names not recognised needs contacts.read. */
+  readonly canSeePlaces = computed(() => this.#permissions.can('contacts.read'));
 
   readonly form = this.#fb.group({
     display_name: ['', Validators.maxLength(DISPLAY_NAME_MAX)],
     tags: this.#fb.control<string[]>([]),
+    place: this.#fb.control<PickedPlace | null>(null),
+    removePlace: false,
     attributes: attributeRows(this.#fb),
   });
   readonly restored = inject(UnsavedInputService).register(
@@ -411,6 +476,19 @@ export class ContactPageComponent implements HasUnsavedChanges {
     });
   }
 
+  placeText(place: LinkedPlace): string {
+    return placePath(place);
+  }
+
+  /** The place now (edit): the recognised place, or the names as typed. */
+  currentPlace(c: ContactResponse): string | null {
+    if (c.location && c.location_status === 'recognised') return placePath(c.location);
+    const typed = Object.values(placeFieldsOf(c.attributes ?? {}));
+    const text = [...typed].reverse().join(', ');
+    if (c.location) return `${placePath(c.location)} (typed: ${text})`;
+    return text ? `${text} (not recognised)` : null;
+  }
+
   statusText(contact: ContactResponse): string {
     return contact.is_erased ? 'Erased' : labelFor('contact_status', contact.status);
   }
@@ -422,12 +500,31 @@ export class ContactPageComponent implements HasUnsavedChanges {
       'attributes',
       attributeRows(this.#fb, (c.attributes as Record<string, unknown>) ?? {}),
     );
-    this.form.patchValue({ display_name: c.display_name ?? '', tags: [...c.tags] });
+    this.form.patchValue({
+      display_name: c.display_name ?? '',
+      tags: [...c.tags],
+      place: null,
+      removePlace: false,
+    });
+    this.placeProblem.set(null);
     this.form.markAsPristine();
     this.submitted.set(false);
     this.summary.set([]);
     this.notice.set(null);
     this.editing.set(true);
+  }
+
+  /** [Choose the place] (FE-CON-20): Edit, with the place's first step focused. */
+  choosePlace(): void {
+    this.startEdit();
+    if (this.#destroyed) return;
+    afterNextRender(
+      () =>
+        this.#host.nativeElement
+          .querySelector<HTMLElement>('app-contact-place-field [role="combobox"]')
+          ?.focus(),
+      { injector: this.#injector },
+    );
   }
 
   cancelEdit(): void {
@@ -447,12 +544,20 @@ export class ContactPageComponent implements HasUnsavedChanges {
     const v = this.form.getRawValue();
     this.busy.set(true);
     this.summary.set([]);
+    this.placeProblem.set(null);
     try {
       const updated = await firstValueFrom(
         this.#data.update(c.id, {
           display_name: v.display_name.trim() || null,
           tags: v.tags,
-          attributes: toAttributes(v.attributes),
+          ...placeAndAttributes(
+            v.attributes,
+            v.place
+              ? { kind: 'choose', id: v.place.id }
+              : v.removePlace
+                ? { kind: 'remove' }
+                : { kind: 'keep', fields: placeFieldsOf(c.attributes ?? {}) },
+          ),
         }),
       );
       this.form.markAsPristine();
@@ -552,6 +657,10 @@ export class ContactPageComponent implements HasUnsavedChanges {
       if (d.field === 'display_name') {
         this.form.controls.display_name.setErrors({ server: text });
         this.form.controls.display_name.markAsTouched();
+      } else if (
+        placeDetail(d.field, text, this.form.controls.attributes, (t) => this.placeProblem.set(t))
+      ) {
+        // shown at the place field or the attribute (FE-CON-20)
       } else {
         lines.push(d.field ? `${d.field}: ${text}` : text);
       }

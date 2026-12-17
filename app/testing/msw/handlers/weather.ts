@@ -37,10 +37,23 @@ import type { LocationListResponse } from '../../../src/app/api/generated/models
 import type { LocationResponse } from '../../../src/app/api/generated/models/location-response';
 import type { WeatherSettingsResponse } from '../../../src/app/api/generated/models/weather-settings-response';
 import { apiPath } from '../api';
+import type { LinkedPlace } from '../../../src/app/api/generated/models/linked-place';
 import { errorResponse } from '../errors';
+import { FAKE_PLACE_IDS, defaultPlaceResponse } from './places';
 import { storedTemplates } from './templates';
 
-/** Fake covered places: a district-level place and two talukas (07-weather). */
+/** The recognised place of a weather location (FE-WTH-31), from the places mock. */
+function linkedPlace(id: string): LinkedPlace | null {
+  const p = defaultPlaceResponse(id);
+  return p
+    ? { id: p.id, level: p.level, name: p.name, name_local: p.name_local, parents: p.parents }
+    : null;
+}
+
+/**
+ * Fake covered places: a district-level place and two talukas (07-weather); Kutch and
+ * Rapar are recognised places (FE-WTH-31), Sami is not in the place list.
+ */
 export function fakeLocations(): LocationResponse[] {
   const base = {
     active: true,
@@ -53,13 +66,20 @@ export function fakeLocations(): LocationResponse[] {
     updated_at: '2026-11-01T09:00:00Z',
   };
   return [
-    { ...base, id: '00000000-0000-4000-8000-00000000b101', district: 'Kutch', taluka: null },
+    {
+      ...base,
+      id: '00000000-0000-4000-8000-00000000b101',
+      district: 'Kutch',
+      taluka: null,
+      place: linkedPlace(FAKE_PLACE_IDS.kutch),
+    },
     {
       ...base,
       id: '00000000-0000-4000-8000-00000000b102',
       district: 'Kutch',
       taluka: 'Rapar',
       hazards: ['heatwave', 'cold_wave'],
+      place: linkedPlace(FAKE_PLACE_IDS.rapar),
     },
     {
       ...base,

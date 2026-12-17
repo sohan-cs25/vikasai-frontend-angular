@@ -122,7 +122,7 @@ describe('Contact page (FE-CON-4..8)', () => {
     const keys = within(d)
       .getAllByRole('term')
       .map((t) => t.textContent?.trim())
-      .filter((k) => !['Name', 'Tags', 'Attributes'].includes(k ?? ''));
+      .filter((k) => !['Name', 'Tags', 'Place', 'Attributes'].includes(k ?? ''));
     expect(keys).toEqual(['district', 'taluka', 'village', 'occupation']);
   });
 
@@ -136,7 +136,7 @@ describe('Contact page (FE-CON-4..8)', () => {
 
   describe('edit (FE-CON-5)', () => {
     // covers: AC-FE-CON-2
-    it('saves the name, tags and attributes; "District " becomes district, empty rows are left out', async () => {
+    it('saves the name, tags and attributes; "Trade " becomes trade; place fields are kept and never typed', async () => {
       const bodies: UpdateContactRequest[] = [];
       server.use(
         http.patch(apiPath('/contacts/:id'), async ({ request }) => {
@@ -150,27 +150,36 @@ describe('Contact page (FE-CON-4..8)', () => {
       expect(await screen.findByText('The phone number cannot be changed.')).toBeTruthy();
       expect(screen.queryByRole('textbox', { name: 'Phone' })).toBeNull();
       type(screen.getByRole('textbox', { name: 'Name' }), 'Test Member 01');
-      // Clear taluka and village; add a field typed with a capital and a space.
-      type(screen.getByRole('textbox', { name: 'Value, row 2' }), '');
-      type(screen.getByRole('textbox', { name: 'Value, row 3' }), '');
+      // FE-CON-20: only occupation is a row; the place fields are kept as they are.
+      expect(screen.queryByRole('textbox', { name: 'Value, row 2' })).toBeNull();
+      // A field typed with a capital and a space; a place field cannot be typed.
       fireEvent.click(screen.getByRole('button', { name: '+ Add field' }));
-      const field = screen.getByRole('textbox', { name: 'Field, row 5' });
+      const field = screen.getByRole('textbox', { name: 'Field, row 2' });
       type(field, 'District ');
       fireEvent.blur(field);
-      type(screen.getByRole('textbox', { name: 'Value, row 5' }), 'Patan');
+      type(screen.getByRole('textbox', { name: 'Value, row 2' }), 'Patan');
       fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-      // The new row is "district" too: each field once.
-      expect(await screen.findByText('Each field can be used once.')).toBeTruthy();
-      fireEvent.click(screen.getByRole('button', { name: 'Remove field, row 1' }));
+      expect(
+        await screen.findByText('Choose the place above for district, taluka and village.'),
+      ).toBeTruthy();
+      type(field, 'Trade ');
+      fireEvent.blur(field);
+      type(screen.getByRole('textbox', { name: 'Value, row 2' }), 'salt');
       fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
       expect(await screen.findByText(/Saved\./, {}, WAIT)).toBeTruthy();
       expect(bodies[0]).toEqual({
         display_name: 'Test Member 01',
         tags: ['farmer', 'shg'],
-        attributes: { occupation: 'farmer', district: 'Patan' },
+        attributes: {
+          district: 'Kutch',
+          taluka: 'Bhuj',
+          village: 'Dhordo',
+          occupation: 'farmer',
+          trade: 'salt',
+        },
       });
-      expect((await details()).textContent).toContain('Patan');
+      expect((await details()).textContent).toContain('salt');
     });
 
     it('asks before leaving with unsaved edits', async () => {

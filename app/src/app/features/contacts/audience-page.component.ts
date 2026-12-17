@@ -415,8 +415,17 @@ export class AudiencePageComponent implements HasUnsavedChanges {
     this.summary.set(lines);
   }
 
-  /** FE-CON-15: a problem with `filter.attributes.<key>` shows next to that condition. */
+  /**
+   * FE-CON-15: a problem with `filter.attributes.<key>` shows next to that condition;
+   * FE-CON-25: one with `filter.location_ids` at the places condition.
+   */
   #showOnCondition(field: string | null | undefined, text: string): boolean {
+    if (field === 'filter.location_ids' || field?.startsWith('filter.location_ids[')) {
+      const places = this.form.controls.places;
+      places.setErrors({ ...(places.errors ?? {}), server: text });
+      places.markAsTouched();
+      return true;
+    }
     const prefix = 'filter.attributes.';
     if (!field?.startsWith(prefix)) return false;
     const rest = field.slice(prefix.length);

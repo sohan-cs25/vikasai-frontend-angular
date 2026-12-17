@@ -271,13 +271,14 @@ describe('Contacts (FE-CON-1..3)', () => {
       type(screen.getByRole('textbox', { name: 'Name' }), 'મીનાબેન');
       await chooseOption(screen.getByRole('combobox', { name: 'Tags' }), 'farmer');
       fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
-      type(screen.getByRole('textbox', { name: 'Value, row 1' }), 'Kutch');
+      // FE-CON-20: no district, taluka or village rows; the place is chosen from the list.
+      expect(screen.queryByRole('textbox', { name: 'Value, row 1' })).toBeNull();
       fireEvent.click(screen.getByRole('button', { name: '+ Add field' }));
-      const field = screen.getByRole('textbox', { name: 'Field, row 4' });
+      const field = screen.getByRole('textbox', { name: 'Field, row 1' });
       type(field, 'Occupation ');
       fireEvent.blur(field);
       expect((field as HTMLInputElement).value).toBe('occupation');
-      type(screen.getByRole('textbox', { name: 'Value, row 4' }), 'farmer');
+      type(screen.getByRole('textbox', { name: 'Value, row 1' }), 'farmer');
       fireEvent.click(screen.getByRole('button', { name: 'Create contact' }));
 
       const created = await screen.findByRole('region', { name: 'Contact created' }, WAIT);
@@ -285,7 +286,7 @@ describe('Contacts (FE-CON-1..3)', () => {
         phone: '+15550100071',
         display_name: 'મીનાબેન',
         tags: ['farmer'],
-        attributes: { district: 'Kutch', occupation: 'farmer' },
+        attributes: { occupation: 'farmer' },
       });
       expect(created.textContent).toContain('+1••••••0071');
       expect(document.body.textContent).not.toContain('+15550100071');
@@ -309,13 +310,21 @@ describe('Contacts (FE-CON-1..3)', () => {
       expect(await screen.findByText(CONTACT_EXISTS, {}, WAIT)).toBeTruthy();
     });
 
-    it('a field value without a name is refused before sending', async () => {
+    it('a field value without a name, or a typed place field, is refused before sending', async () => {
       await open('/contacts/new');
       type(await screen.findByRole('textbox', { name: 'Phone' }, WAIT), '+15550100073');
       fireEvent.click(screen.getByRole('button', { name: '+ Add field' }));
-      type(screen.getByRole('textbox', { name: 'Value, row 4' }), 'farmer');
+      type(screen.getByRole('textbox', { name: 'Value, row 1' }), 'farmer');
       fireEvent.click(screen.getByRole('button', { name: 'Create contact' }));
       expect(await screen.findByText('Enter the field name.')).toBeTruthy();
+      // FE-CON-20: the place fields are never typed.
+      const field = screen.getByRole('textbox', { name: 'Field, row 1' });
+      type(field, 'Village');
+      fireEvent.blur(field);
+      fireEvent.click(screen.getByRole('button', { name: 'Create contact' }));
+      expect(
+        await screen.findByText('Choose the place above for district, taluka and village.'),
+      ).toBeTruthy();
       expect(requestsTo('POST', LIST)).toHaveLength(0);
     });
 
@@ -334,7 +343,9 @@ describe('Contacts (FE-CON-1..3)', () => {
       await open('/contacts/new');
       type(await screen.findByRole('textbox', { name: 'Phone' }, WAIT), '+15550100074');
       type(screen.getByRole('textbox', { name: 'Name' }), 'Test Member 74');
-      type(screen.getByRole('textbox', { name: 'Value, row 1' }), 'Kutch');
+      fireEvent.click(screen.getByRole('button', { name: '+ Add field' }));
+      type(screen.getByRole('textbox', { name: 'Field, row 1' }), 'occupation');
+      type(screen.getByRole('textbox', { name: 'Value, row 1' }), 'farmer');
 
       server.resetHandlers(); // refresh now answers 401: the session ends during use
       TestBed.inject(SessionService)
@@ -351,7 +362,7 @@ describe('Contacts (FE-CON-1..3)', () => {
       );
       expect(
         (screen.getByRole('textbox', { name: 'Value, row 1' }) as HTMLInputElement).value,
-      ).toBe('Kutch');
+      ).toBe('farmer');
       expect((screen.getByRole('textbox', { name: 'Phone' }) as HTMLInputElement).value).toBe('');
     }, 15_000);
   });

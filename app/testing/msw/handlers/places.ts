@@ -114,6 +114,21 @@ function respond(place: StoredPlace): PlaceResponse {
   };
 }
 
+/** A default place as the API returns it, whatever the store holds now. */
+export function defaultPlaceResponse(id: string): PlaceResponse | undefined {
+  const all = defaultPlaces();
+  const place = all.find((p) => p.id === id);
+  if (!place) return undefined;
+  const parents: PlaceRef[] = [];
+  let up = all.find((p) => p.id === place.parent_id);
+  while (up) {
+    parents.unshift(ref(up));
+    const next = up.parent_id;
+    up = all.find((p) => p.id === next);
+  }
+  return { ...respond(place), parents };
+}
+
 export function findPlace(id: string): PlaceResponse | undefined {
   const p = places.find((x) => x.id === id);
   return p ? respond(p) : undefined;

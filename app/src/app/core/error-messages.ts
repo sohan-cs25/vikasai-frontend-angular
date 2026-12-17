@@ -79,6 +79,10 @@ const DETAILS: Readonly<Record<string, Readonly<Record<string, string | null>>>>
     out_of_range: 'The value is outside the allowed range.',
     not_a_forecast_hazard: 'Thresholds can only be set for heatwave, cold wave and heavy rainfall.',
     location_not_exposed: 'This place is not exposed to this hazard.',
+    // FE-CON-20, FE-CON-25 (component 12 places).
+    unknown_location: 'This place is not in the place list. Choose it again.',
+    inactive_location: 'This place is switched off. Choose another place.',
+    invalid_character: 'This value has a character that is not allowed.',
     location_inactive: 'This place is switched off.',
     must_be_empty: 'A general advisory has no target values.',
     unknown_occupation: 'This occupation is not in the occupation mapping.',

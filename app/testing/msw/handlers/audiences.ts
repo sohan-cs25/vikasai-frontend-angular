@@ -12,6 +12,7 @@ import type { UpdateAudienceRequest } from '../../../src/app/api/generated/model
 import { FAKE_AUDIENCE_ID, fakeAudience } from '../../fixtures/recipients';
 import { apiPath } from '../api';
 import { errorResponse } from '../errors';
+import { findPlace } from './places';
 import { storedContacts } from './contacts';
 import { fakeAudiences } from './recipients';
 
@@ -69,6 +70,12 @@ function countOf(a: AudienceResponse): number {
       Object.entries(f.attributes ?? {}).every(([k, v]) =>
         Array.isArray(v) ? v.includes(attrs[k] as never) : attrs[k] === v,
       ) &&
+      (f.is_sewa_member == null || c.is_sewa_member === f.is_sewa_member) &&
+      (!f.verification_status || c.verification_status === f.verification_status) &&
+      (!f.location_ids ||
+        f.location_ids.some(
+          (id) => c.location?.id === id || !!c.location?.parents.some((p) => p.id === id),
+        )) &&
       (!f.q ||
         `${c.display_name ?? ''} ${c.phone_e164 ?? ''}`.toLowerCase().includes(f.q.toLowerCase()))
     );
@@ -86,6 +93,19 @@ function attributeProblems(filter: UpdateAudienceRequest['filter']) {
       details.push({ field, code: 'too_many_values', message: 'Too many values.' });
     } else if (new Set(value.map((v) => `${typeof v}:${String(v)}`)).size !== value.length) {
       details.push({ field, code: 'duplicate_value', message: 'Duplicate value.' });
+    }
+  }
+  // "In places" (FE-CON-25): known places, 1 to 50, each once.
+  const ids = filter?.location_ids;
+  if (ids) {
+    const field = 'filter.location_ids';
+    if (ids.length === 0) details.push({ field, code: 'empty_list', message: 'Empty list.' });
+    else if (ids.length > 50) {
+      details.push({ field, code: 'too_many_values', message: 'Too many values.' });
+    } else if (new Set(ids).size !== ids.length) {
+      details.push({ field, code: 'duplicate_value', message: 'Duplicate value.' });
+    } else if (ids.some((id) => !findPlace(id))) {
+      details.push({ field, code: 'unknown_location', message: 'There is no such place.' });
     }
   }
   return details;
@@ -111,6 +131,10 @@ export const audiencesHandlers = [
     apiPath('/audiences'),
     async ({ request }) => {
       const body = await request.json();
+      const problems = body.kind === 'filter' ? attributeProblems(body.filter) : [];
+      if (problems.length > 0) {
+        return errorResponse(400, 'validation_error', 'Check the filter.', { details: problems });
+      }
       if (nameTaken(body.name)) {
         return errorResponse(409, 'already_exists', 'An audience with this name already exists.');
       }

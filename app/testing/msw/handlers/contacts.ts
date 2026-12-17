@@ -24,6 +24,7 @@ import type { TagListResponse } from '../../../src/app/api/generated/models/tag-
 import type { TagResponse } from '../../../src/app/api/generated/models/tag-response';
 import { apiPath } from '../api';
 import { errorResponse } from '../errors';
+import { findPlace } from './places';
 import { findMember, setMemberContact } from './members';
 
 /**
@@ -261,6 +262,53 @@ function linkConflict(code: string, message: string) {
   });
 }
 
+/**
+ * A chosen place (FE-CON-20): its official names replace the district, taluka and
+ * village attributes; an unknown or switched-off place is refused at `location_id`.
+ */
+function withPlace(
+  contact: ContactResponse,
+  locationId: string | null | undefined,
+): ContactResponse | PlaceRefusal {
+  if (!locationId) return contact;
+  const place = findPlace(locationId);
+  if (!place) return { refused: 'unknown_location', text: 'There is no such place.' };
+  if (!place.active) return { refused: 'inactive_location', text: 'This place is switched off.' };
+  const names: Record<string, string> = {};
+  for (const p of [...place.parents, place]) names[p.level] = p.name;
+  const attributes = { ...(contact.attributes as Record<string, unknown>) };
+  delete attributes['district'];
+  delete attributes['taluka'];
+  delete attributes['village'];
+  return {
+    ...contact,
+    attributes: { ...attributes, ...names },
+    location: {
+      id: place.id,
+      level: place.level,
+      name: place.name,
+      name_local: place.name_local,
+      parents: place.parents,
+    },
+    location_status: 'recognised',
+  };
+}
+
+interface PlaceRefusal {
+  readonly refused: string;
+  readonly text: string;
+}
+
+function isRefusal(x: ContactResponse | PlaceRefusal): x is PlaceRefusal {
+  return 'refused' in x;
+}
+
+function refusal(x: PlaceRefusal) {
+  return errorResponse(400, 'validation_error', 'The request is not valid.', {
+    details: [{ field: 'location_id', code: x.refused, message: x.text }],
+  });
+}
+
 export const contactsHandlers = [
   // Link to a SEWA member (FE-MBR-8): she becomes a verified member.
   http.post<{ id: string }, LinkMemberRequest, ContactResponse | ErrorEnvelope>(
@@ -364,14 +412,16 @@ export const contactsHandlers = [
       if (createdPhones.has(phone)) {
         return errorResponse(409, 'already_exists', 'A contact with this number already exists.');
       }
-      createdPhones.add(phone);
-      const contact = fakeContact(store.length + 50, {
+      const base = fakeContact(store.length + 50, {
         id: `00000000-0000-4000-8000-0000000c${String(store.length + 1).padStart(4, '0')}`,
         display_name: body.display_name ?? null,
         phone_e164: `+${phone.replace('+', '').slice(0, 1)}••••••${phone.slice(-4)}`,
         tags: body.tags ?? [],
         attributes: body.attributes ?? {},
       });
+      const contact = withPlace(base, body.location_id);
+      if (isRefusal(contact)) return refusal(contact);
+      createdPhones.add(phone);
       store = [...store, { contact, consent: { marketing: 'unknown', utility: 'unknown' } }];
       return HttpResponse.json<ContactResponse>(contact, { status: 201 });
     },
@@ -393,13 +443,24 @@ export const contactsHandlers = [
       if (!s) return errorResponse(404, 'not_found', 'Contact not found.');
       if (s.contact.status !== 'active') return notActive(s);
       const body = await request.json();
-      const contact: ContactResponse = {
+      const edited: ContactResponse = {
         ...s.contact,
         ...(body.display_name !== undefined ? { display_name: body.display_name || null } : {}),
         ...(body.tags ? { tags: body.tags } : {}),
         ...(body.attributes ? { attributes: body.attributes } : {}),
         updated_at: '2026-11-27T09:00:00Z',
       };
+      // Without a chosen place, cleared place attributes remove the place (FE-CON-20).
+      const attrs = edited.attributes as Record<string, unknown>;
+      const cleared =
+        body.attributes && !['district', 'taluka', 'village'].some((k) => attrs[k] != null);
+      const contact = withPlace(
+        cleared && !body.location_id
+          ? { ...edited, location: null, location_status: 'none' }
+          : edited,
+        body.location_id,
+      );
+      if (isRefusal(contact)) return refusal(contact);
       return HttpResponse.json<ContactResponse>(replace({ ...s, contact }).contact);
     },
   ),

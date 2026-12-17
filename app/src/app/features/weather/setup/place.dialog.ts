@@ -14,6 +14,7 @@ import { asApiError, type ApiError } from '../../../core/api-error';
 import { applyServerErrors } from '../../../core/form-errors';
 import { ErrorBannerComponent } from '../../../ui/error-banner.component';
 import { WeatherData } from '../weather.data';
+import { RecognisedPlaceComponent } from './recognised-place.component';
 
 export const PLACE_EXISTS = 'This district and taluka already exist.';
 const NAME_MAX = 100;
@@ -22,7 +23,8 @@ const IMD_MAX = 20;
 /**
  * Add place and Edit place (FE-WTH-20, `weather.manage`): district (1–100), optional
  * taluka, latitude −90…90, longitude −180…180, optional IMD district code, active. Edit
- * sends only changed fields. Closes with the saved place.
+ * sends only changed fields. Closes with the saved place. Edit also shows, read-only, the
+ * place of the place list the names were recognised as (FE-WTH-31).
  */
 @Component({
   selector: 'app-place-dialog',
@@ -35,6 +37,7 @@ const IMD_MAX = 20;
     MatFormFieldModule,
     MatInputModule,
     ErrorBannerComponent,
+    RecognisedPlaceComponent,
   ],
   template: `
     <h2 mat-dialog-title>{{ place ? 'Edit place' : 'Add place' }}</h2>
@@ -83,6 +86,12 @@ const IMD_MAX = 20;
             <mat-error>At most {{ imdMax }} characters.</mat-error>
           }
         </mat-form-field>
+        @if (place) {
+          <p class="recognised">
+            <span class="label">Recognised as</span>
+            <app-recognised-place [place]="place.place" />
+          </p>
+        }
         <mat-checkbox formControlName="active"
           >Active (checked and offered for alerts)</mat-checkbox
         >
@@ -103,6 +112,13 @@ const IMD_MAX = 20;
       display: flex;
       flex-direction: column;
       gap: var(--app-space-2);
+    }
+    .recognised {
+      margin: 0;
+    }
+    .recognised .label {
+      display: block;
+      font-weight: 500;
     }
     .line {
       display: flex;

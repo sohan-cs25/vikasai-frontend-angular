@@ -16,8 +16,8 @@ import {
 } from './contact.form';
 
 /**
- * Attributes as field/value rows (FE-CON-3, FE-CON-5): `district`, `taluka`, `village`
- * pre-listed, [+ Add field], field names trimmed and lower-cased when the field is left,
+ * Attributes as field/value rows (FE-CON-3, FE-CON-5): every field but the place fields
+ * (chosen from the place list, FE-CON-20), [+ Add field], field names trimmed and lower-cased when the field is left,
  * the limits shown, and empty rows not sent.
  */
 @Component({
@@ -146,8 +146,10 @@ export class AttributeRowsComponent {
     if (!this.showProblems() && !row.touched) return null;
     const e = row.errors ?? {};
     if (e['keyRequired']) return 'Enter the field name.';
+    if (e['placeField']) return 'Choose the place above for district, taluka and village.';
     if (e['keyTooLong']) return `Field names can have at most ${ATTRIBUTE_KEY_MAX} characters.`;
     if (e['valueTooLong']) return `Values can have at most ${this.valueMax} characters.`;
+    if (typeof e['server'] === 'string') return e['server'];
     return null;
   }
 
