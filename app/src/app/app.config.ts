@@ -16,6 +16,7 @@ import { isPortalPage } from './api/interceptors/auth-urls';
 import { routes } from './app.routes';
 import { PrivacyErrorHandler } from './core/privacy-error-handler';
 import { SessionService } from './core/session.service';
+import { CasesBadgeService } from './features/cases/cases-badge.service';
 import { HeldAlertsService } from './features/weather/held-alerts.service';
 
 export const appConfig: ApplicationConfig = {
@@ -30,10 +31,11 @@ export const appConfig: ApplicationConfig = {
     provideAppInitializer(() =>
       isPortalPage(inject(DOCUMENT).location.pathname) ? undefined : inject(SessionService).start(),
     ),
-    // The held weather alerts badge and banner on every page (FE-WTH-2, FE-WTH-3); they
-    // poll only for users with the weather codes (FE-WTH-4).
+    // The held weather alerts badge and banner on every page (FE-WTH-2, FE-WTH-3), and the
+    // Cases badge (FE-AGW-12); each reads only for users with its code (FE-WTH-4).
     provideAppInitializer(() => {
       inject(HeldAlertsService);
+      inject(CasesBadgeService);
     }),
   ],
 };

@@ -264,6 +264,39 @@ const LABELS = {
     ambiguous: { label: 'In several talukas (fix the contact)', tone: 'neutral' },
     missing_district: { label: 'No district typed (fix the contact)', tone: 'neutral' },
   },
+  // 12-places-aagewans-cases (FE-AGW-10, FE-AGW-11)
+  case_status: {
+    open: { label: 'Waiting to be taken', tone: 'warning' },
+    in_progress: { label: 'Being handled', tone: 'info' },
+    resolved: { label: 'Solved', tone: 'success' },
+    cancelled: { label: 'Cancelled', tone: 'neutral' },
+  },
+  case_reason: {
+    member_request: { label: 'Asked for a person' },
+    low_confidence: { label: 'Assistant not sure' },
+    not_helpful: { label: 'Answer not helpful' },
+    identity_verification: { label: 'Identity check' },
+    ai_unavailable: { label: 'Assistant unavailable' },
+    eligibility: { label: 'Eligibility question' },
+    content_escalation: { label: 'Content needs a person' },
+    grievance: { label: 'Complaint' },
+  },
+  case_severity: {
+    sev1: { label: 'Urgent', tone: 'error' },
+    sev2: { label: 'High', tone: 'warning' },
+    sev3: { label: 'Normal', tone: 'neutral' },
+    sev4: { label: 'Low', tone: 'neutral' },
+  },
+  routed_via: {
+    village: { label: 'Village Aagewan' },
+    incharge: { label: 'District Incharge' },
+    pool: { label: 'No Aagewan (pool)' },
+    staff: { label: 'Staff' },
+  },
+  breach_kind: {
+    ack: { label: 'Not taken in time', tone: 'error' },
+    resolve: { label: 'Not solved in time', tone: 'error' },
+  },
   // 04-contacts-and-audiences FE-CON-10
   import_status: {
     pending: { label: 'Waiting', tone: 'info' },

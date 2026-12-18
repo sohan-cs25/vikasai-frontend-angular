@@ -2,6 +2,7 @@ import { aagewansHandlers } from './aagewans';
 import { accountsAdminHandlers, adminHandlers, apiClientsHandlers, opsHandlers } from './admin';
 import { audiencesHandlers } from './audiences';
 import { campaignsHandlers } from './campaigns';
+import { casesHandlers } from './cases';
 import { attributeValuesHandlers, contactsHandlers, importsHandlers } from './contacts';
 import { deliveriesHandlers } from './deliveries';
 import { executionsHandlers } from './executions';
@@ -42,6 +43,7 @@ export const handlers = [
   ...membersHandlers,
   ...placesHandlers,
   ...aagewansHandlers,
+  ...casesHandlers,
   ...adminHandlers,
   ...apiClientsHandlers,
   ...opsHandlers,

@@ -65,6 +65,10 @@ export const routes: Routes = [
         loadChildren: () =>
           import('./features/templates/templates.routes').then((m) => m.templatesRoutes),
       }),
+      ...withPermission('escalations.read', {
+        path: 'cases',
+        loadChildren: () => import('./features/cases/cases.routes').then((m) => m.casesRoutes),
+      }),
       ...withPermission('aagewans.manage', {
         path: 'aagewans',
         loadChildren: () =>

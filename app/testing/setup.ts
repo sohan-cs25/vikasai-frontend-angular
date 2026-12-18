@@ -15,6 +15,7 @@ import { executionPayloadVisible, resetExecutionStore } from './msw/handlers/exe
 import { seedMembers } from './msw/handlers/members';
 import { seedPlaces } from './msw/handlers/places';
 import { seedAagewans } from './msw/handlers/aagewans';
+import { overrideCaseSummary, seedCases } from './msw/handlers/cases';
 import { resetSyncStore } from './msw/handlers/templates';
 import { seedWeather } from './msw/handlers/weather';
 import { findSensitive } from './privacy';
@@ -36,6 +37,8 @@ afterEach(() => {
   seedMembers();
   seedPlaces();
   seedAagewans();
+  seedCases();
+  overrideCaseSummary(null);
   seedUsers();
   seedAccounts();
   seedApiClients();

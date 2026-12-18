@@ -223,6 +223,8 @@ describe('Membership on the contact page (FE-MBR-6..10)', () => {
     );
     await open(`/contacts/${C2}`);
     const p = await panel();
+    // Her identity case is read after the panel (FE-MBR-10); the snapshot includes it.
+    await within(p).findByText(/Identity case:/, {}, WAIT);
     const before = text(p);
     fireEvent.click(within(p).getByRole('button', { name: 'Link to member' }));
     const dialog = await screen.findByRole('dialog');

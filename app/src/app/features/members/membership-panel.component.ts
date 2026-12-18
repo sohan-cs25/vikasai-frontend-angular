@@ -11,14 +11,17 @@ import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { RouterLink } from '@angular/router';
-import { EMPTY, catchError, firstValueFrom, map, of, switchMap } from 'rxjs';
+import { EMPTY, catchError, distinctUntilChanged, firstValueFrom, map, of, switchMap } from 'rxjs';
 
 import type { ContactResponse } from '../../api/generated/models/contact-response';
 import type { SewaMemberResponse } from '../../api/generated/models/sewa-member-response';
+import type { StaffCaseItem } from '../../api/generated/models/staff-case-item';
 import { CanDirective } from '../../core/can.directive';
 import { formatDateTime } from '../../core/formatters';
 import { labelFor } from '../../core/labels';
+import { PermissionService } from '../../core/permission.service';
 import { StatusBadgeComponent } from '../../ui/status-badge.component';
+import { CasesData } from '../cases/cases.data';
 import { CorrectMembershipDialogComponent } from './correct-membership.dialog';
 import {
   LinkMemberDialogComponent,
@@ -74,6 +77,12 @@ type LinkedMember =
           <app-status-badge kind="verification_status" [value]="c.verification_status" />
           @if (c.verification_status === 'pending_review' && c.review_reason) {
             <span class="meta reason">· {{ label('review_reason', c.review_reason) }}</span>
+          }
+          <!-- FE-MBR-10: her identity case (a link comes with the case page, T-1105). -->
+          @if (identityCase(); as k) {
+            <span class="identity-case">
+              Identity case: {{ label('case_status', k.status) }}, opened {{ when(k.opened_at) }}
+            </span>
           }
         </dd>
         <dt>Member status</dt>
@@ -150,6 +159,9 @@ type LinkedMember =
     .reason {
       margin-left: var(--app-space-1);
     }
+    .identity-case {
+      display: block;
+    }
     .problem {
       color: var(--app-color-error);
     }
@@ -158,6 +170,8 @@ type LinkedMember =
 export class MembershipPanelComponent {
   readonly #data = inject(MembersData);
   readonly #dialog = inject(MatDialog);
+  readonly #cases = inject(CasesData);
+  readonly #permissions = inject(PermissionService);
 
   readonly contact = input.required<ContactResponse>();
   /** `members.manage` decides the buttons; this says whether the contact can change. */
@@ -169,6 +183,8 @@ export class MembershipPanelComponent {
 
   readonly notice = signal<{ text: string; failed: boolean } | null>(null);
   readonly linked = signal<LinkedMember>({ kind: 'none' });
+  /** FE-MBR-10: her identity case while she waits for a check (`escalations.read`). */
+  readonly identityCase = signal<StaffCaseItem | null>(null);
   readonly linkedMember = computed(() => {
     const l = this.linked();
     return l.kind === 'ready' ? l.member : null;
@@ -192,6 +208,22 @@ export class MembershipPanelComponent {
         takeUntilDestroyed(),
       )
       .subscribe((state) => this.linked.set(state));
+
+    toObservable(
+      computed(() => {
+        const c = this.contact();
+        const waiting = c.verification_status === 'pending_review';
+        return waiting && this.#permissions.can('escalations.read') ? c.id : null;
+      }),
+    )
+      .pipe(
+        distinctUntilChanged(),
+        switchMap((id) =>
+          id ? this.#cases.identityCase(id).pipe(catchError(() => of(null))) : of(null),
+        ),
+        takeUntilDestroyed(),
+      )
+      .subscribe((k) => this.identityCase.set(k));
   }
 
   label(
@@ -200,7 +232,8 @@ export class MembershipPanelComponent {
       | 'member_status'
       | 'interaction_mode'
       | 'onboarding_status'
-      | 'contact_origin',
+      | 'contact_origin'
+      | 'case_status',
     value: string,
   ): string {
     return labelFor(kind, value);
