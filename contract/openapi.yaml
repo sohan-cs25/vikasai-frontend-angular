@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: vikasai-fastapi
   description: WhatsApp bulk messaging and notification service (Phase 1)
-  version: 0.20.0
+  version: 0.21.0
 paths:
   /health/live:
     get:
@@ -3048,6 +3048,35 @@ paths:
           description: How the contact was created (T-1313)
           title: Created Via
         description: How the contact was created (T-1313)
+      - name: location_status
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: array
+            items:
+              $ref: '#/components/schemas/LocationStatus'
+          - type: 'null'
+          description: 'Place status as shown on each contact (LOC-6); repeat the
+            parameter for several: a contact matches any of them (LOC-11)'
+          title: Location Status
+        description: 'Place status as shown on each contact (LOC-6); repeat the parameter
+          for several: a contact matches any of them (LOC-11)'
+      - name: audience_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          description: Only the audience's current eligible contacts, as its count.
+            Needs `audiences.read` as well (`403`); an unknown audience is a `400`
+            on `audience_id`
+          title: Audience Id
+        description: Only the audience's current eligible contacts, as its count.
+          Needs `audiences.read` as well (`403`); an unknown audience is a `400` on
+          `audience_id`
       responses:
         '200':
           description: CSV file
@@ -3083,7 +3112,8 @@ paths:
       tags:
       - Contacts
       summary: List contacts
-      description: 'Covers: CON-7, MBR-1 (member filters)
+      description: 'Covers: CON-7, MBR-1 (member filters), LOC-11 (place status and
+        audience)
 
 
         **Required permission:** `contacts.read`'
@@ -3232,6 +3262,35 @@ paths:
           description: How the contact was created (T-1313)
           title: Created Via
         description: How the contact was created (T-1313)
+      - name: location_status
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: array
+            items:
+              $ref: '#/components/schemas/LocationStatus'
+          - type: 'null'
+          description: 'Place status as shown on each contact (LOC-6); repeat the
+            parameter for several: a contact matches any of them (LOC-11)'
+          title: Location Status
+        description: 'Place status as shown on each contact (LOC-6); repeat the parameter
+          for several: a contact matches any of them (LOC-11)'
+      - name: audience_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          description: Only the audience's current eligible contacts, as its count.
+            Needs `audiences.read` as well (`403`); an unknown audience is a `400`
+            on `audience_id`
+          title: Audience Id
+        description: Only the audience's current eligible contacts, as its count.
+          Needs `audiences.read` as well (`403`); an unknown audience is a `400` on
+          `audience_id`
       - name: page
         in: query
         required: false
@@ -4613,7 +4672,10 @@ paths:
       tags:
       - Audiences
       summary: Count an audience's current eligible contacts
-      description: 'No side effects. Covers: CON-16
+      description: '`count`: the audience''s current eligible contacts. `without_place`:
+        how many of them have a `location_status` other than `recognised` (LOC-12);
+        they stay in `count` and are never left out of a send. List them with `GET
+        /contacts?audience_id=…` and `location_status`.
 
 
         **Required permission:** `audiences.read`'
@@ -8457,9 +8519,12 @@ paths:
       tags:
       - Operations
       summary: List failed or stuck background work
-      description: 'Dead-lettered and stuck work (JOB-4): failed or stuck outbox rows,
-        orphaned or failed inbound provider events; delivery and expansion failures
-        are added by later tasks. Newest first; no payload contents.
+      description: 'Dead-lettered and stuck work (JOB-4). Sources: `outbox` (background
+        tasks), `inbound_event` (WhatsApp status updates), `inbound_message` (members''
+        messages), `delivery` (message deliveries), `campaign_expansion` (campaign
+        recipients), `campaign_schedule` (scheduled campaigns), `schedule_occurrence`
+        (scheduled rule runs), `weather_check`, `weather_check_run` and `weather_dispatch`
+        (weather alerts). Newest first; no payload contents.
 
 
         **Required permission:** `ops.read`'
@@ -8475,9 +8540,9 @@ paths:
           anyOf:
           - type: string
           - type: 'null'
-          description: Only items from this source
+          description: Only items from this source (see above)
           title: Source
-        description: Only items from this source
+        description: Only items from this source (see above)
       - name: page
         in: query
         required: false
@@ -17405,9 +17470,16 @@ components:
           type: integer
           title: Count
           description: Current eligible contacts (archived/erased excluded)
+        without_place:
+          type: integer
+          title: Without Place
+          description: 'How many of them have no fully recognised place: `location_status`
+            `none`, `partial` or `unrecognised` (LOC-12). They are counted in `count`
+            too'
       type: object
       required:
       - count
+      - without_place
       title: AudienceCountResponse
     AudienceFilter:
       properties:
@@ -19312,6 +19384,11 @@ components:
         counts:
           $ref: '#/components/schemas/ImportCounts'
           description: Derived from row results
+        places_not_recognised:
+          type: integer
+          title: Places Not Recognised
+          description: Rows with `warning_code` `place_not_recognised`, from row results
+            (LOC-10)
         error_code:
           anyOf:
           - type: string
@@ -19357,6 +19434,7 @@ components:
       - total_rows
       - processed_rows
       - counts
+      - places_not_recognised
       - error_code
       - created_at
       - started_at
@@ -19408,6 +19486,7 @@ components:
           file_size: 48213
           finished_at: '2026-11-17T04:31:10Z'
           id: 0b6f3c1e-8d2a-4c55-9a4e-2f1d7c9b3e10
+          places_not_recognised: 6
           processed_rows: 400
           started_at: '2026-11-17T04:30:02Z'
           status: failed
@@ -19435,6 +19514,11 @@ components:
         counts:
           $ref: '#/components/schemas/ImportCounts'
           description: Derived from row results
+        places_not_recognised:
+          type: integer
+          title: Places Not Recognised
+          description: Rows with `warning_code` `place_not_recognised`, from row results
+            (LOC-10)
         error_code:
           anyOf:
           - type: string
@@ -19466,6 +19550,7 @@ components:
       - total_rows
       - processed_rows
       - counts
+      - places_not_recognised
       - error_code
       - created_at
       - started_at
@@ -19508,6 +19593,14 @@ components:
           - type: string
           - type: 'null'
           title: Error Code
+        warning_code:
+          anyOf:
+          - $ref: '#/components/schemas/ImportRowWarning'
+          - type: 'null'
+          description: '`place_not_recognised`: the row was saved, but the place in
+            its own `district`, `taluka` or `village` cells is not (fully) in the
+            place list (LOC-10). Only on `created` and `updated` rows; fix the spelling
+            on the unrecognised names list'
         contact_id:
           anyOf:
           - type: string
@@ -19520,6 +19613,7 @@ components:
       - row_number
       - outcome
       - error_code
+      - warning_code
       - contact_id
       title: ContactImportRowResponse
     ContactListResponse:
@@ -22103,7 +22197,9 @@ components:
         source:
           type: string
           title: Source
-          description: 'outbox | inbound_event (later: delivery, expansion)'
+          description: 'Where the item comes from: `outbox`, `inbound_event`, `inbound_message`,
+            `delivery`, `campaign_expansion`, `campaign_schedule`, `schedule_occurrence`,
+            `weather_check`, `weather_check_run` or `weather_dispatch` (JOB-4)'
         id:
           type: string
           title: Id
@@ -22382,6 +22478,12 @@ components:
       - skipped
       - error
       title: ImportRowOutcome
+    ImportRowWarning:
+      type: string
+      enum:
+      - place_not_recognised
+      title: ImportRowWarning
+      description: A saved row that staff should look at (LOC-10).
     ImportStatus:
       type: string
       enum:
