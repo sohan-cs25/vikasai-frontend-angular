@@ -1,9 +1,12 @@
 import type { Guide } from '../guide.model';
+import { AAGEWAN_GUIDES } from './aagewans';
 import { ADMIN_GUIDES } from './admin';
 import { CAMPAIGN_GUIDES } from './campaigns';
+import { CASE_GUIDES } from './cases';
 import { CONTACT_GUIDES } from './contacts';
 import { MEMBER_GUIDES } from './members';
 import { NOTIFICATION_GUIDES } from './notifications';
+import { PLACE_GUIDES } from './places';
 import { TEMPLATE_GUIDES } from './templates';
 import { WEATHER_GUIDES } from './weather';
 
@@ -15,9 +18,12 @@ export const GUIDES: readonly Guide[] = [
   ...CAMPAIGN_GUIDES,
   ...NOTIFICATION_GUIDES,
   ...CONTACT_GUIDES,
+  ...PLACE_GUIDES,
   ...MEMBER_GUIDES,
   ...TEMPLATE_GUIDES,
   ...WEATHER_GUIDES,
+  ...CASE_GUIDES,
+  ...AAGEWAN_GUIDES,
   ...ADMIN_GUIDES,
 ];
 

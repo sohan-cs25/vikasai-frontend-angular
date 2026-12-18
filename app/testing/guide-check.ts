@@ -30,6 +30,9 @@ export function checkGuides(
     if (!permissionCodes.includes(g.permission)) {
       problems.push(`${where}: unknown permission "${g.permission}"`);
     }
+    for (const code of g.alsoNeeds ?? []) {
+      if (!permissionCodes.includes(code)) problems.push(`${where}: unknown permission "${code}"`);
+    }
     for (const id of [...(g.before ?? []), ...(g.next ?? [])]) {
       if (!ids.has(id)) problems.push(`${where}: links to a guide that does not exist, "${id}"`);
     }

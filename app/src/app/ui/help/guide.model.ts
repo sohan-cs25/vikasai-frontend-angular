@@ -21,9 +21,12 @@ export const GUIDE_AREAS = [
   'Notifications',
   'Contacts',
   'Audiences',
+  'Places',
   'Members',
   'Templates',
   'Weather',
+  'Cases',
+  'Aagewans',
   'Admin',
 ] as const;
 export type GuideArea = (typeof GUIDE_AREAS)[number];
@@ -40,6 +43,8 @@ export interface Guide {
   readonly audience: GuideAudience;
   /** The permission needed to do what the guide describes; without it the guide is hidden (FD-6). */
   readonly permission: PermissionCode;
+  /** More codes its screens need as well (all of them); without one the guide is hidden. */
+  readonly alsoNeeds?: readonly PermissionCode[];
   readonly summary: string;
   /** Guides to follow first, in order ("Before you start"). */
   readonly before?: readonly string[];

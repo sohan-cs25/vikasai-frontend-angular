@@ -3,6 +3,7 @@ import { routes } from '../../app.routes';
 import { PERMISSION_CODES } from '../../core/permission-codes';
 import { checkGuides, routePatternsOf } from '../../../../testing/guide-check';
 import type { Guide } from './guide.model';
+import { canSeeGuide } from './guide-visibility';
 import { GUIDES } from './guides';
 
 /** A guide that passes the check, to break one thing at a time. */
@@ -47,6 +48,21 @@ describe('in-app help content check (FE-HLP-8)', () => {
 
   it('a screen may name the tab it is about', () => {
     expect(check([{ ...GOOD, screens: ['/weather/checks?tab=list'] }])).toEqual([]);
+  });
+
+  // covers: FE-HLP-8 (the codes a guide also needs are known codes)
+  it('a guide that also needs an unknown code fails', () => {
+    expect(check([{ ...GOOD, alsoNeeds: ['no.such' as never] }]).join(' ')).toMatch(
+      /unknown permission "no.such"/,
+    );
+  });
+
+  // covers: FE-HLP-3 (a guide is hidden without a code its screens also need)
+  it('a guide is shown only with its code and every code it also needs', () => {
+    const settings = GUIDES.find((g) => g.id === 'set-up-aagewan-messages')!;
+    const sewaAdministrator = (c: string) => ['aagewans.manage', 'contacts.read'].includes(c);
+    expect(canSeeGuide(settings, sewaAdministrator)).toBe(false);
+    expect(canSeeGuide(settings, () => true)).toBe(true);
   });
 
   // covers: AC-FE-HLP-5 (fails for a broken guide)

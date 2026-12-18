@@ -120,6 +120,20 @@ describe('Aagewan activity (FE-AGW-21)', () => {
     }, WAIT);
   });
 
+  // covers: FE-AGW-21 (a date typed while the report loads is kept)
+  it('keeps a date typed before the report arrives', async () => {
+    const path = await open('/cases/activity');
+    setDay('From', '2026-11-01');
+    setDay('To', '2026-11-30');
+    await screen.findByRole('table', { name: 'Aagewan activity' }, WAIT);
+    expect(field('From').value).toBe('2026-11-01');
+    fireEvent.click(screen.getByRole('button', { name: 'Show' }));
+    await vi.waitFor(
+      () => expect(path()).toBe('/cases/activity?from=2026-11-01&to=2026-11-30'),
+      WAIT,
+    );
+  });
+
   // covers: AC-FE-AGW-9 (period_too_long at the period fields)
   it('a period over 366 days shows the backend’s message at the period fields', async () => {
     await open('/cases/activity?from=2025-01-01&to=2026-12-18');

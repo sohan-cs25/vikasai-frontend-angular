@@ -269,8 +269,11 @@ export class ActivityPageComponent {
       const r = this.response();
       const from = f['from'] ?? r?.first_day ?? '';
       const to = f['to'] ?? r?.last_day ?? '';
-      if (this.from.value !== from) this.from.setValue(from, { emitEvent: false });
-      if (this.to.value !== to) this.to.setValue(to, { emitEvent: false });
+      // A date the user is changing is kept until Show (the report may arrive meanwhile).
+      if (!this.from.dirty && this.from.value !== from) {
+        this.from.setValue(from, { emitEvent: false });
+      }
+      if (!this.to.dirty && this.to.value !== to) this.to.setValue(to, { emitEvent: false });
     });
   }
 
@@ -300,6 +303,8 @@ export class ActivityPageComponent {
       return;
     }
     this.periodProblem.set(null);
+    this.from.markAsPristine();
+    this.to.markAsPristine();
     this.query.setFilters({ from: from || null, to: to || null });
   }
 
