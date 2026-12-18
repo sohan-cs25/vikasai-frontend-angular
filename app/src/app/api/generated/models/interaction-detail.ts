@@ -33,6 +33,11 @@ export interface InteractionDetail {
    */
   feedback_source: (string | null);
   id: string;
+
+  /**
+   * How many text messages were queued for her in this turn, counted from the deliveries: a long answer is two (D-66), a note after it one more; a voice note is not counted
+   */
+  message_count: number;
   message_ids: Array<string>;
   model: string;
   outcome: InteractionOutcome;

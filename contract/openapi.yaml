@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: vikasai-fastapi
   description: WhatsApp bulk messaging and notification service (Phase 1)
-  version: 0.21.0
+  version: 0.22.0
 paths:
   /health/live:
     get:
@@ -22624,6 +22624,12 @@ components:
             $ref: '#/components/schemas/InteractionCitation'
           type: array
           title: Citations
+        message_count:
+          type: integer
+          title: Message Count
+          description: 'How many text messages were queued for her in this turn, counted
+            from the deliveries: a long answer is two (D-66), a note after it one
+            more; a voice note is not counted'
         feedback:
           anyOf:
           - $ref: '#/components/schemas/Feedback'
@@ -22689,6 +22695,7 @@ components:
       - outcome
       - answer_text
       - citations
+      - message_count
       - feedback
       - feedback_reason
       - created_at
@@ -22731,6 +22738,12 @@ components:
             $ref: '#/components/schemas/InteractionCitation'
           type: array
           title: Citations
+        message_count:
+          type: integer
+          title: Message Count
+          description: 'How many text messages were queued for her in this turn, counted
+            from the deliveries: a long answer is two (D-66), a note after it one
+            more; a voice note is not counted'
         feedback:
           anyOf:
           - $ref: '#/components/schemas/Feedback'
@@ -22756,6 +22769,7 @@ components:
       - outcome
       - answer_text
       - citations
+      - message_count
       - feedback
       - feedback_reason
       - created_at
