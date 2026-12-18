@@ -75,6 +75,9 @@ describe('Contacts (FE-CON-1..3)', () => {
         first_inbound_to: null,
         onboarded_from: null,
         onboarded_to: null,
+        // B-9 (T-1108): no place status and no audience unless chosen.
+        location_status: null,
+        audience_id: null,
       });
       expect(contactFilters({ status: 'all' }).status).toBeNull();
       expect(contactFilters({ status: 'archived', consent_purpose: 'utility' })).toMatchObject({
