@@ -17,6 +17,7 @@ import { catchError, firstValueFrom, map, of, startWith, switchMap } from 'rxjs'
 import type { AudienceResponse } from '../../api/generated/models/audience-response';
 import { asApiError, isApiError, type ApiError } from '../../core/api-error';
 import { detailMessage, messageFor } from '../../core/error-messages';
+import { CanDirective } from '../../core/can.directive';
 import { formatCount } from '../../core/formatters';
 import type { HasUnsavedChanges } from '../../core/leave-guard';
 import { PermissionService } from '../../core/permission.service';
@@ -44,6 +45,13 @@ import { StaticMembersComponent } from './static-members.component';
 export const DELETE_AUDIENCE_WARNING =
   'Campaigns that already used this audience keep their recipients. Schedule rules using it will stop sending until changed.';
 
+/** FE-CON-25 (B-9): the first sentence of the warning about contacts without a place. */
+export function withoutPlaceText(n: number): string {
+  const who =
+    n === 1 ? '1 contact in this audience has' : `${formatCount(n)} contacts in this audience have`;
+  return `${who} no listed place. They still receive campaigns; link them to a place to keep places accurate.`;
+}
+
 export function missingTagsText(n: number): string {
   return n === 1
     ? '1 tag in this audience was deleted and no longer matches.'
@@ -55,7 +63,8 @@ type PageState =
   | { readonly kind: 'ready'; readonly audience: AudienceResponse }
   | { readonly kind: 'error'; readonly error: ApiError };
 
-type CountState = { kind: 'loading' } | { kind: 'ready'; count: number } | { kind: 'error' };
+type CountState =
+  { kind: 'loading' } | { kind: 'ready'; count: number; withoutPlace: number } | { kind: 'error' };
 
 /**
  * Audience page (`/audiences/:id`): name and description; for a filter audience the
@@ -77,6 +86,7 @@ type CountState = { kind: 'loading' } | { kind: 'ready'; count: number } | { kin
     FilterBuilderComponent,
     ScreenStateComponent,
     StaticMembersComponent,
+    CanDirective,
   ],
   template: `
     <a class="back" routerLink="/audiences"><span aria-hidden="true">←</span> Audiences</a>
@@ -118,6 +128,17 @@ type CountState = { kind: 'loading' } | { kind: 'ready'; count: number } | { kin
         </div>
         @if (a.missing_tags > 0) {
           <p class="warning" role="alert">⚠ {{ missingTags(a.missing_tags) }}</p>
+        }
+        @if (withoutPlace() > 0) {
+          <p class="warning">
+            <span aria-hidden="true">⚠</span> {{ withoutPlaceText(withoutPlace()) }}
+            <a
+              *appCan="'contacts.read'"
+              routerLink="/contacts"
+              [queryParams]="{ audience_id: a.id, place: 'not_linked_or_partial' }"
+              >Show them</a
+            >
+          </p>
         }
         @if (notice(); as text) {
           <p class="notice" role="status">✓ {{ text }}</p>
@@ -269,6 +290,12 @@ export class AudiencePageComponent implements HasUnsavedChanges {
     return s.error.status === 403 ? 'forbidden' : 'error';
   });
   readonly canManage = computed(() => this.#permissions.can('audiences.manage'));
+  readonly withoutPlaceText = withoutPlaceText;
+  /** FE-CON-25 (B-9): eligible contacts with no fully recognised place. */
+  readonly withoutPlace = computed(() => {
+    const c = this.count();
+    return c.kind === 'ready' ? c.withoutPlace : 0;
+  });
   readonly countText = computed(() => {
     const c = this.count();
     if (c.kind === 'loading') return 'Counting…';
@@ -322,7 +349,7 @@ export class AudiencePageComponent implements HasUnsavedChanges {
     if (!a || a.kind !== 'filter') return;
     this.count.set({ kind: 'loading' });
     this.#data.count(a.id).subscribe({
-      next: (count) => this.count.set({ kind: 'ready', count }),
+      next: (c) => this.count.set({ kind: 'ready', ...c }),
       error: () => this.count.set({ kind: 'error' }),
     });
   }

@@ -35,7 +35,14 @@ import { pollWhile } from '../../core/polling';
 import { CellDirective, DataTableComponent, type DataColumn } from '../../ui/data-table.component';
 import { PageHeadingService } from '../../ui/page-heading.service';
 import { ScreenStateComponent, type ScreenStatus } from '../../ui/screen-state.component';
-import { ContactImportsData, ROW_OUTCOMES, importRowError, isImportLive } from './contact-imports';
+import { StatusBadgeComponent } from '../../ui/status-badge.component';
+import {
+  ContactImportsData,
+  ROW_OUTCOMES,
+  importRowError,
+  isImportLive,
+  placesWarning,
+} from './contact-imports';
 
 const POLL_MS = 5000;
 
@@ -66,6 +73,7 @@ type RowsState =
     CellDirective,
     DataTableComponent,
     ScreenStateComponent,
+    StatusBadgeComponent,
   ],
   template: `
     <a class="back" routerLink="/contacts"><span aria-hidden="true">←</span> Contacts</a>
@@ -98,6 +106,14 @@ type RowsState =
             <li>{{ count(i.counts.skipped) }} skipped</li>
             <li>{{ count(i.counts.error) }} {{ i.counts.error === 1 ? 'error' : 'errors' }}</li>
           </ul>
+          @if (i.places_not_recognised > 0) {
+            <p class="warn">
+              <span aria-hidden="true">⚠</span> {{ placesWarning(i.places_not_recognised) }}
+              <a routerLink="/contacts/places/not-recognised"
+                >Fix them on Places › Not recognised</a
+              >
+            </p>
+          }
         </section>
 
         <h2>Rows</h2>
@@ -134,7 +150,12 @@ type RowsState =
                   <ng-template appCell="outcome" let-row>{{
                     outcomeLabel(row.outcome)
                   }}</ng-template>
-                  <ng-template appCell="reason" let-row>{{ reason(row) }}</ng-template>
+                  <ng-template appCell="reason" let-row>
+                    {{ reason(row) }}
+                    @if (row.warning_code) {
+                      <app-status-badge kind="import_row_warning" [value]="row.warning_code" />
+                    }
+                  </ng-template>
                   <ng-template appCell="contact" let-row>
                     @if (row.contact_id) {
                       <a [routerLink]="['/contacts', row.contact_id]">Open contact</a>
@@ -174,6 +195,9 @@ type RowsState =
     .problem {
       color: var(--app-color-error);
     }
+    .warn {
+      margin-top: var(--app-space-2);
+    }
   `,
 })
 export class ImportResultComponent {
@@ -182,6 +206,7 @@ export class ImportResultComponent {
   readonly #destroyRef = inject(DestroyRef);
   readonly #setHeading = inject(PageHeadingService).use();
 
+  readonly placesWarning = placesWarning;
   readonly query = new ListQuery({ filters: ['outcome'] });
   readonly outcomes = ROW_OUTCOMES;
   readonly outcome = new FormControl('', { nonNullable: true });

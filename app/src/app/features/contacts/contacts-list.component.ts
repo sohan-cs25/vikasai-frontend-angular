@@ -48,6 +48,7 @@ import {
   type AddToAudienceData,
   type AddToAudienceResult,
 } from './add-to-audience.dialog';
+import { AudiencesData } from './audiences.data';
 import { ContactSelection, SELECTION_MAX } from './contact-selection.service';
 import {
   CONSENT_PURPOSES,
@@ -58,6 +59,7 @@ import {
   ContactsData,
   MEMBER_STATUSES,
   ONBOARDING_STATUSES,
+  PLACE_FILTERS,
   VERIFICATION_STATUSES,
   contactFilters,
   exportFileName,
@@ -132,6 +134,17 @@ type ListState =
         Waiting for a check
       </button>
     </div>
+    <!-- FE-CON-19 (B-9): the audience from FE-CON-25's [Show them]. -->
+    @if (audienceId()) {
+      <div class="audience" role="group" aria-label="Audience filter">
+        <span
+          >In audience: <strong>{{ audienceName() ?? 'an audience' }}</strong></span
+        >
+        <button mat-stroked-button type="button" (click)="clearAudience()">
+          Remove<span class="visually-hidden"> the audience filter</span>
+        </button>
+      </div>
+    }
     <app-filter-bar label="Filter contacts" [active]="filtered()" (clear)="clearFilters()">
       <mat-form-field appearance="outline" subscriptSizing="dynamic" class="search">
         <mat-label>Search</mat-label>
@@ -184,6 +197,16 @@ type ListState =
           <mat-option value="">Any</mat-option>
           <mat-option value="true">Yes</mat-option>
           <mat-option value="false">No</mat-option>
+        </mat-select>
+      </mat-form-field>
+      <!-- FE-CON-19 (B-9): place status; the third value is what [Show them] opens. -->
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>Place</mat-label>
+        <mat-select [formControl]="placeStatus">
+          <mat-option value="">Any</mat-option>
+          @for (p of placeFilters; track p.value) {
+            <mat-option [value]="p.value">{{ p.label }}</mat-option>
+          }
         </mat-select>
       </mat-form-field>
       @for (f of memberSelects; track f.key) {
@@ -315,6 +338,21 @@ type ListState =
     .problem {
       color: var(--app-color-error);
     }
+    .audience {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--app-space-2);
+      margin: var(--app-space-2) 0;
+    }
+    .visually-hidden {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      white-space: nowrap;
+    }
     .days {
       display: flex;
       flex-wrap: wrap;
@@ -359,6 +397,12 @@ export class ContactsListComponent {
   readonly purpose = new FormControl('marketing', { nonNullable: true });
   readonly consent = new FormControl('', { nonNullable: true });
   readonly member = new FormControl('', { nonNullable: true });
+  readonly placeStatus = new FormControl('', { nonNullable: true });
+  readonly placeFilters = PLACE_FILTERS;
+  readonly #audiences = inject(AudiencesData);
+  /** FE-CON-19 (B-9): the audience whose contacts the list shows, from the URL. */
+  readonly audienceId = computed(() => this.query.filters()['audience_id'] ?? '');
+  readonly audienceName = signal<string | null>(null);
   readonly memberSelects = [
     {
       key: 'verification_status',
@@ -455,6 +499,22 @@ export class ContactsListComponent {
         takeUntilDestroyed(),
       )
       .subscribe((state) => this.#state.set(state));
+    // The chip's name; the list itself refuses an audience the user cannot read (403).
+    toObservable(this.audienceId)
+      .pipe(
+        distinctUntilChanged(),
+        switchMap((id) =>
+          id
+            ? this.#audiences.audience(id).pipe(
+                map((a) => a.name),
+                catchError(() => of(null)),
+                startWith(null),
+              )
+            : of(null),
+        ),
+        takeUntilDestroyed(),
+      )
+      .subscribe((name) => this.audienceName.set(name));
     this.#data
       .tagNames()
       .pipe(
@@ -492,6 +552,11 @@ export class ContactsListComponent {
 
   showWaitingForCheck(): void {
     this.query.setFilter('verification_status', 'pending_review');
+  }
+
+  /** FE-CON-19 (B-9): back to every contact. */
+  clearAudience(): void {
+    this.query.setFilter('audience_id', '');
   }
 
   clearFilters(): void {
@@ -574,6 +639,7 @@ export class ContactsListComponent {
       set(this.purpose, 'consent_purpose', 'marketing');
       set(this.consent, 'consent_state');
       set(this.member, 'is_sewa_member');
+      set(this.placeStatus, 'place');
       for (const f of this.memberSelects) set(f.control, f.key);
       const backwards: Record<string, boolean> = {};
       for (const r of this.dateRanges) {
@@ -598,6 +664,7 @@ export class ContactsListComponent {
     send(this.purpose, 'consent_purpose', 'marketing');
     send(this.consent, 'consent_state');
     send(this.member, 'is_sewa_member');
+    send(this.placeStatus, 'place');
     for (const f of this.memberSelects) send(f.control, f.key);
     for (const r of this.dateRanges) {
       // A range applies only when its end is not before its start (FE-CON-19).

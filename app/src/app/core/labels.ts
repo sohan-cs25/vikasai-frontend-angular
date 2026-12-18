@@ -355,6 +355,10 @@ const LABELS = {
     skipped: { label: 'Skipped', tone: 'neutral' },
     error: { label: 'Error', tone: 'error' },
   },
+  // FE-CON-10 (B-9): a saved import row whose place is not (fully) in the place list.
+  import_row_warning: {
+    place_not_recognised: { label: 'place not recognised', tone: 'warning' },
+  },
   consent_source: {
     manual: { label: 'Staff', tone: 'neutral' },
     import: { label: 'Import', tone: 'neutral' },

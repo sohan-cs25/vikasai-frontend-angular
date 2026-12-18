@@ -14,6 +14,11 @@ import { MAX_PAGE_SIZE, allPages } from '../../core/all-pages';
 export const AUDIENCE_MEMBERS_MAX = 10_000;
 
 /** Data access for audiences (FE-CON-13..17), through the generated client only. */
+export interface AudienceCount {
+  readonly count: number;
+  readonly withoutPlace: number;
+}
+
 @Injectable({ providedIn: 'root' })
 export class AudiencesData {
   readonly #audiences = inject(AudiencesService);
@@ -50,11 +55,14 @@ export class AudiencesData {
       .pipe(map(() => undefined));
   }
 
-  /** "N eligible now" (FE-CON-14): active, non-erased contacts the audience matches. */
-  count(audienceId: string): Observable<number> {
+  /**
+   * "N eligible now" (FE-CON-14): active, non-erased contacts the audience matches, and
+   * how many of them have no fully recognised place (FE-CON-25, B-9; counted in both).
+   */
+  count(audienceId: string): Observable<AudienceCount> {
     return this.#audiences
       .countAudienceApiV1AudiencesAudienceIdCountGet({ audience_id: audienceId })
-      .pipe(map((r) => r.count));
+      .pipe(map((r) => ({ count: r.count, withoutPlace: r.without_place })));
   }
 
   members(

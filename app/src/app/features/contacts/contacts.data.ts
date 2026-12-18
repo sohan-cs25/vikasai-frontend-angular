@@ -8,6 +8,7 @@ import type { ContactListResponse } from '../../api/generated/models/contact-lis
 import type { ContactResponse } from '../../api/generated/models/contact-response';
 import type { ContactOrigin } from '../../api/generated/models/contact-origin';
 import type { ContactStatus } from '../../api/generated/models/contact-status';
+import type { LocationStatus } from '../../api/generated/models/location-status';
 import type { MemberStatus } from '../../api/generated/models/member-status';
 import type { OnboardingStatus } from '../../api/generated/models/onboarding-status';
 import type { VerificationStatus } from '../../api/generated/models/verification-status';
@@ -40,6 +41,9 @@ export const CONTACT_LIST_FILTERS = [
   'first_inbound_to',
   'onboarded_from',
   'onboarded_to',
+  // FE-CON-19 (B-9): the Place filter and the audience from FE-CON-25's [Show them].
+  'place',
+  'audience_id',
 ] as const;
 export const CONTACT_PRIVATE_FILTERS = ['q'] as const;
 
@@ -113,10 +117,36 @@ export interface ContactFilters {
   first_inbound_to: string | null;
   onboarded_from: string | null;
   onboarded_to: string | null;
+  location_status: LocationStatus[] | null;
+  audience_id: string | null;
 }
+
+/**
+ * FE-CON-19 (B-9): the Place filter's choices, as the URL value `place`, and the
+ * `location_status` values each sends (owner, 2026-12-18). The third is what FE-CON-25's
+ * [Show them] opens.
+ */
+export const PLACE_FILTERS: readonly {
+  readonly value: string;
+  readonly label: string;
+  readonly statuses: readonly LocationStatus[];
+}[] = [
+  { value: 'not_linked', label: 'Not linked', statuses: ['none', 'unrecognised'] },
+  { value: 'partial', label: 'Only part recognised', statuses: ['partial'] },
+  {
+    value: 'not_linked_or_partial',
+    label: 'Not linked or only part recognised',
+    statuses: ['none', 'unrecognised', 'partial'],
+  },
+];
 
 function oneOf<T extends string>(values: readonly T[], value: string | null): T | null {
   return values.includes(value as T) ? (value as T) : null;
+}
+
+function placeStatuses(value: string | null): LocationStatus[] | null {
+  const choice = PLACE_FILTERS.find((p) => p.value === value);
+  return choice ? [...choice.statuses] : null;
 }
 
 /** The list's state as the API's filters: status Active unless the user chose otherwise. */
@@ -144,6 +174,8 @@ export function contactFilters(params: Readonly<Record<string, string | number>>
     created_via: oneOf(CONTACT_ORIGINS, text('created_via')),
     ...dayRange(text, 'first_inbound'),
     ...dayRange(text, 'onboarded'),
+    location_status: placeStatuses(text('place')),
+    audience_id: text('audience_id'),
   };
 }
 

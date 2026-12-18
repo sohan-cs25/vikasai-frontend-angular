@@ -24,6 +24,7 @@ import type { TagListResponse } from '../../../src/app/api/generated/models/tag-
 import type { TagResponse } from '../../../src/app/api/generated/models/tag-response';
 import { apiPath } from '../api';
 import { errorResponse } from '../errors';
+import { eligibleContactIds } from './audiences';
 import { findPlace } from './places';
 import { findMember, setMemberContact } from './members';
 
@@ -197,6 +198,7 @@ function matches(s: StoredContact, url: URL): boolean {
   const purpose = url.searchParams.get('consent_purpose') ?? 'marketing';
   const c = s.contact;
   const p = (key: string) => url.searchParams.get(key);
+  const places = url.searchParams.getAll('location_status');
   // Member filters (FE-CON-19): "to" times are inclusive, as in the backend.
   const within = (value: string | null, from: string | null, to: string | null) =>
     (!from && !to) ||
@@ -214,8 +216,21 @@ function matches(s: StoredContact, url: URL): boolean {
     (!p('onboarding_status') || c.onboarding_status === p('onboarding_status')) &&
     (!p('created_via') || c.created_via === p('created_via')) &&
     within(c.first_inbound_at, p('first_inbound_from'), p('first_inbound_to')) &&
-    within(c.whatsapp_onboarded_at, p('onboarded_from'), p('onboarded_to'))
+    within(c.whatsapp_onboarded_at, p('onboarded_from'), p('onboarded_to')) &&
+    // B-9: any of the place statuses, and the audience's eligible contacts.
+    (places.length === 0 || places.includes(c.location_status)) &&
+    (!p('audience_id') || !!eligibleContactIds(p('audience_id')!)?.has(c.id))
   );
+}
+
+/** B-9: an unknown `audience_id` is a `400` on that field, as in the backend. */
+function unknownAudience(url: URL) {
+  const id = url.searchParams.get('audience_id');
+  return id && !eligibleContactIds(id)
+    ? errorResponse(400, 'validation_error', 'Request validation failed', {
+        details: [{ field: 'audience_id', code: 'not_found', message: 'Audience not found' }],
+      })
+    : null;
 }
 
 const PHONE = /^\+?\d{8,15}$/;
@@ -376,21 +391,28 @@ export const contactsHandlers = [
       return HttpResponse.json<ContactResponse>(replace({ ...s, contact }).contact);
     },
   ),
-  http.get<PathParams, never, ContactListResponse>(apiPath('/contacts'), ({ request }) => {
-    const url = new URL(request.url);
-    const page = Number(url.searchParams.get('page') ?? 1) || 1;
-    const pageSize = Number(url.searchParams.get('page_size') ?? 50) || 50;
-    const rows = store.filter((s) => matches(s, url)).map((s) => s.contact);
-    return HttpResponse.json<ContactListResponse>({
-      count: rows.length,
-      page,
-      page_size: pageSize,
-      results: rows.slice((page - 1) * pageSize, page * pageSize),
-    });
-  }),
+  http.get<PathParams, never, ContactListResponse | ErrorEnvelope>(
+    apiPath('/contacts'),
+    ({ request }) => {
+      const url = new URL(request.url);
+      const refused = unknownAudience(url);
+      if (refused) return refused;
+      const page = Number(url.searchParams.get('page') ?? 1) || 1;
+      const pageSize = Number(url.searchParams.get('page_size') ?? 50) || 50;
+      const rows = store.filter((s) => matches(s, url)).map((s) => s.contact);
+      return HttpResponse.json<ContactListResponse>({
+        count: rows.length,
+        page,
+        page_size: pageSize,
+        results: rows.slice((page - 1) * pageSize, page * pageSize),
+      });
+    },
+  ),
   // Export (FE-CON-2): CSV of the filtered contacts, as the backend sends it.
   http.get(apiPath('/contacts/export'), ({ request }) => {
     const url = new URL(request.url);
+    const refused = unknownAudience(url);
+    if (refused) return refused;
     const rows = store.filter((s) => matches(s, url)).map((s) => s.contact);
     const csv = [
       'phone,name,status',

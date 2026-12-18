@@ -97,6 +97,15 @@ export function importCountsText(item: ContactImportResponse): string {
   return `${formatCount(item.total_rows)} rows: ${parts.join(' · ')}`;
 }
 
+/**
+ * FE-CON-10 (B-9): "⚠ 2 contacts have a place that is not in the list. They were saved."
+ * The rows give no typed text: the place is fixed on Places › Not recognised.
+ */
+export function placesWarning(n: number): string {
+  const who = n === 1 ? '1 contact has' : `${formatCount(n)} contacts have`;
+  return `${who} a place that is not in the list. They were saved.`;
+}
+
 export const ROW_OUTCOMES: readonly ImportRowOutcome[] = ['created', 'updated', 'skipped', 'error'];
 
 /** Data access for contact imports, through the generated client only. */

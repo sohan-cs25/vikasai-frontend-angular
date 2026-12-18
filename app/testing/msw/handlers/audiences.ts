@@ -54,10 +54,29 @@ function find(id: unknown): AudienceResponse | undefined {
 
 function countOf(a: AudienceResponse): number {
   if (a.id === FAKE_AUDIENCE_ID) return 1020;
+  return eligibleOf(a).length;
+}
+
+/** FE-CON-25 (B-9): eligible contacts whose place is not fully recognised. */
+function withoutPlaceOf(a: AudienceResponse): number {
+  if (a.id === FAKE_AUDIENCE_ID) return 0;
+  return eligibleOf(a).filter((c) => c.location_status !== 'recognised').length;
+}
+
+/**
+ * The ids of an audience's eligible contacts, for `GET /contacts?audience_id=` (B-9);
+ * null for an audience that does not exist.
+ */
+export function eligibleContactIds(audienceId: string): ReadonlySet<string> | null {
+  const a = find(audienceId);
+  return a ? new Set(eligibleOf(a).map((c) => c.id)) : null;
+}
+
+function eligibleOf(a: AudienceResponse) {
   const active = storedContacts().filter((c) => c.status === 'active' && !c.is_erased);
   if (a.kind === 'static') {
     const ids = new Set(storedMembers(a.id));
-    return active.filter((c) => ids.has(c.id)).length;
+    return active.filter((c) => ids.has(c.id));
   }
   const f = a.filter ?? {};
   return active.filter((c) => {
@@ -79,7 +98,7 @@ function countOf(a: AudienceResponse): number {
       (!f.q ||
         `${c.display_name ?? ''} ${c.phone_e164 ?? ''}`.toLowerCase().includes(f.q.toLowerCase()))
     );
-  }).length;
+  });
 }
 
 /** The backend's checks on attribute lists (CON-14): `filter.attributes.<key>` details. */
@@ -193,9 +212,11 @@ export const audiencesHandlers = [
     apiPath('/audiences/:id/count'),
     ({ params }) => {
       const a = find(params.id);
-      // The mock knows no place status: nobody is counted without a place (B-9).
       return a
-        ? HttpResponse.json<AudienceCountResponse>({ count: countOf(a), without_place: 0 })
+        ? HttpResponse.json<AudienceCountResponse>({
+            count: countOf(a),
+            without_place: withoutPlaceOf(a),
+          })
         : errorResponse(404, 'not_found', 'Audience not found.');
     },
   ),

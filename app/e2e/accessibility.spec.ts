@@ -112,6 +112,8 @@ test.describe('every screen passes axe and the keyboard rules (constitution §4.
       '/notifications/executions',
       `/notifications/executions/${EXECUTION}`,
       '/contacts',
+      // The Place filter (FE-CON-19, B-9) with its third value.
+      '/contacts?place=not_linked_or_partial',
       '/contacts/new',
       `/contacts/${CONTACT}`,
       '/contacts/imports',
