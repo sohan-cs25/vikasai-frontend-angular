@@ -14,6 +14,7 @@ import type { OnboardingStatus } from '../../api/generated/models/onboarding-sta
 import type { VerificationStatus } from '../../api/generated/models/verification-status';
 import type { ContactConsentResponse } from '../../api/generated/models/contact-consent-response';
 import type { CreateContactRequest } from '../../api/generated/models/create-contact-request';
+import type { ForgetConversationsResponse } from '../../api/generated/models/forget-conversations-response';
 import type { TagListResponse } from '../../api/generated/models/tag-list-response';
 import type { TagResponse } from '../../api/generated/models/tag-response';
 import type { UpdateContactRequest } from '../../api/generated/models/update-contact-request';
@@ -282,6 +283,14 @@ export class ContactsData {
   }
 
   /** Erase (FE-CON-8, `contacts.export`) with `confirm: true` (AC-FE-CON-7). */
+  /** FE-GOV-13: delete her conversations early; safe to repeat. Counts only come back. */
+  forgetConversations(contactId: string): Observable<ForgetConversationsResponse> {
+    return this.#contacts.forgetContactConversationsApiV1ContactsContactIdForgetConversationsPost({
+      contact_id: contactId,
+      body: { confirm: true },
+    });
+  }
+
   erase(contactId: string): Observable<ContactResponse> {
     return this.#contacts.eraseContactApiV1ContactsContactIdErasePost({
       contact_id: contactId,

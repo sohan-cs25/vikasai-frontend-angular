@@ -20,6 +20,7 @@ import type { ContactListResponse } from '../../../src/app/api/generated/models/
 import type { ContactResponse } from '../../../src/app/api/generated/models/contact-response';
 import type { CreateContactRequest } from '../../../src/app/api/generated/models/create-contact-request';
 import type { ErrorEnvelope } from '../../../src/app/api/generated/models/error-envelope';
+import type { ForgetConversationsResponse } from '../../../src/app/api/generated/models/forget-conversations-response';
 import type { TagListResponse } from '../../../src/app/api/generated/models/tag-list-response';
 import type { TagResponse } from '../../../src/app/api/generated/models/tag-response';
 import { apiPath } from '../api';
@@ -110,6 +111,8 @@ function tagNameProblem(name: string, exceptId?: string) {
 }
 
 let store: StoredContact[] = [];
+/** Contacts whose conversations were already deleted early (FE-GOV-13). */
+let forgotten = new Set<string>();
 /** Full numbers typed into create, to answer `already_exists` (never returned). */
 let createdPhones = new Set<string>();
 
@@ -118,6 +121,7 @@ export function seedContacts(
   consent: Readonly<Record<string, Readonly<Record<string, string>>>> = {},
 ): void {
   tags = defaultTags();
+  forgotten = new Set();
   store = contacts.map((contact) => ({
     contact,
     consent: consent[contact.id] ?? { marketing: 'opted_in', utility: 'unknown' },
@@ -494,6 +498,26 @@ export const contactsHandlers = [
       if (s.contact.status !== 'active') return notActive(s);
       const contact: ContactResponse = { ...s.contact, status: 'archived' };
       return HttpResponse.json<ContactResponse>(replace({ ...s, contact }).contact);
+    },
+  ),
+  // Delete conversations early (FE-GOV-13): `confirm: true` required; counts only. The
+  // first time gives sample counts, a repeat nothing (the backend is safe to repeat).
+  http.post<{ id: string }, { confirm?: boolean }, ForgetConversationsResponse | ErrorEnvelope>(
+    apiPath('/contacts/:id/forget-conversations'),
+    async ({ params, request }) => {
+      const s = find(params.id);
+      if (!s) return errorResponse(404, 'not_found', 'Contact not found.');
+      const body = await request.json();
+      if (body.confirm !== true) {
+        return errorResponse(400, 'validation_error', 'confirm must be true.');
+      }
+      const first = !forgotten.has(s.contact.id);
+      forgotten.add(s.contact.id);
+      return HttpResponse.json<ForgetConversationsResponse>(
+        first
+          ? { messages: 12, media_files: 3, answers: 4, replies: 5, provider_records: 2 }
+          : { messages: 0, media_files: 0, answers: 0, replies: 0, provider_records: 0 },
+      );
     },
   ),
   // Erase (FE-CON-8): `confirm: true` required; the record keeps no number or name.

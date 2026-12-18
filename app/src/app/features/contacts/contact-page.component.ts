@@ -20,9 +20,11 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { catchError, firstValueFrom, map, of, startWith, switchMap } from 'rxjs';
 
 import type { ContactResponse } from '../../api/generated/models/contact-response';
+import type { ForgetConversationsResponse } from '../../api/generated/models/forget-conversations-response';
 import type { LinkedPlace } from '../../api/generated/models/linked-place';
 import { asApiError, isApiError, type ApiError } from '../../core/api-error';
 import { detailMessage, messageFor } from '../../core/error-messages';
+import { formatCount } from '../../core/formatters';
 import type { HasUnsavedChanges } from '../../core/leave-guard';
 import { labelFor } from '../../core/labels';
 import { PermissionService } from '../../core/permission.service';
@@ -53,7 +55,23 @@ export const ARCHIVE_WARNING =
   'Archived contacts receive no messages and cannot be edited. This cannot be undone.';
 /** FE-CON-8: what Erase means. */
 export const ERASE_WARNING =
-  'This permanently removes the number, name and attributes. Message history keeps only anonymous records.';
+  "This permanently removes the number, name and attributes. Message history keeps only anonymous records. Her messages, voice notes, pictures and the assistant's answers to her are deleted too.";
+/** FE-GOV-13: what Delete conversations removes and what it keeps. */
+export const FORGET_WARNING =
+  "Deleted now: message text and transcripts, voice notes and pictures, the assistant's questions and answers with their traces, replies to her. Kept: her contact, her consent and her cases.";
+/** FE-GOV-13: the result (owner, 2026-12-19). */
+export function forgottenText(r: ForgetConversationsResponse): string {
+  const parts: [number, string, string][] = [
+    [r.messages, 'message', 'messages'],
+    [r.media_files, 'file', 'files'],
+    [r.answers, 'answer', 'answers'],
+    [r.replies, 'reply', 'replies'],
+    [r.provider_records, 'WhatsApp record', 'WhatsApp records'],
+  ];
+  if (parts.every(([n]) => n === 0)) return 'There was nothing left to delete.';
+  const list = parts.map(([n, one, many]) => `${formatCount(n)} ${n === 1 ? one : many}`);
+  return `Her conversations were deleted: ${list.join(', ')}.`;
+}
 /** The contact changed elsewhere (for example it was archived): the page refreshed. */
 /** FE-CON-20: a place recognised only down to `location`. */
 export const PLACE_PARTIAL = 'Only part of the place was recognised';
@@ -130,6 +148,15 @@ export function orderedAttributes(
                 </button>
               }
               @if (canErase()) {
+                <!-- FE-GOV-13, FE-CON-23: next to Erase, for contacts.export. -->
+                <button
+                  mat-stroked-button
+                  type="button"
+                  [disabled]="busy()"
+                  (click)="forgetConversations()"
+                >
+                  Delete conversations
+                </button>
                 <button mat-stroked-button type="button" [disabled]="busy()" (click)="erase()">
                   Erase
                 </button>
@@ -599,6 +626,32 @@ export class ContactPageComponent implements HasUnsavedChanges {
         this.#focusNotice();
       } else if (outcome && outcome !== true && 'stopped' in outcome) {
         this.#stale();
+      }
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  /** FE-GOV-13, AC-FE-GOV-7: typed `DELETE`, then `confirm: true`; the counts as a notice. */
+  async forgetConversations(): Promise<void> {
+    const c = this.contact();
+    if (!c || this.busy()) return;
+    this.busy.set(true);
+    this.actionError.set(null);
+    this.notice.set(null);
+    try {
+      const name = c.display_name || c.phone_e164 || 'this contact';
+      const outcome = await this.#dialogs.typedConfirm({
+        title: `Delete ${name}'s conversations?`,
+        message: FORGET_WARNING,
+        expectedText: 'DELETE',
+        confirmLabel: 'Delete conversations',
+        item: 'conversations',
+        action: () => this.#data.forgetConversations(c.id),
+      });
+      if (outcome && outcome !== true && 'result' in outcome) {
+        this.notice.set(forgottenText(outcome.result));
+        this.#focusNotice();
       }
     } finally {
       this.busy.set(false);
