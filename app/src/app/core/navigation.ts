@@ -74,11 +74,14 @@ export const APP_NAVIGATION: readonly NavSection[] = [
         ],
       },
       {
-        // Cases (component 12, FE-AGW-10, T-1104), with the badge (FE-AGW-12). Aagewan
-        // activity joins the group when its screen is built.
+        // Cases (component 12, FE-AGW-10, T-1104), with the badge (FE-AGW-12), and the
+        // Aagewan activity report (FE-AGW-21, T-1106).
         label: 'Cases',
         link: '/cases',
-        children: [{ label: 'Cases', link: '/cases', permission: 'escalations.read' }],
+        children: [
+          { label: 'Cases', link: '/cases', permission: 'escalations.read' },
+          { label: 'Aagewan activity', link: '/cases/activity', permission: 'escalations.read' },
+        ],
       },
       {
         // Aagewans (component 12, FE-AGW-5..9; T-1103). Aagewan settings also needs the

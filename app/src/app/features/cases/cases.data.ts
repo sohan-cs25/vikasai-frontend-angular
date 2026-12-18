@@ -4,6 +4,7 @@ import { type Observable, map } from 'rxjs';
 import type { CaseReason } from '../../api/generated/models/case-reason';
 import type { CaseStatus } from '../../api/generated/models/case-status';
 import type { CaseSummaryResponse } from '../../api/generated/models/case-summary-response';
+import type { ActivityResponse } from '../../api/generated/models/activity-response';
 import type { CaseSeverity } from '../../api/generated/models/case-severity';
 import type { CreateCaseRequest } from '../../api/generated/models/create-case-request';
 import type { ReassignCaseRequest } from '../../api/generated/models/reassign-case-request';
@@ -146,6 +147,23 @@ export class CasesData {
 
   create(body: CreateCaseRequest): Observable<StaffCaseDetail> {
     return this.#api.createCaseApiV1CasesPost({ body });
+  }
+
+  /** FE-AGW-21: one page of the activity report; every read is audited. */
+  activity(
+    from: string | null,
+    to: string | null,
+    page: number,
+    pageSize: number,
+  ): Observable<ActivityResponse> {
+    return this.#api.listActivityApiV1AagewansActivityGet({ from, to, page, page_size: pageSize });
+  }
+
+  /** FE-AGW-21: the CSV of the same period, as text. */
+  activityCsv(from: string | null, to: string | null): Observable<string> {
+    return this.#api
+      .exportActivityApiV1AagewansActivityExportGet({ from, to })
+      .pipe(map((text: unknown) => String(text ?? '')));
   }
 
   /** The counts (never audited, FE-AGW-12). */

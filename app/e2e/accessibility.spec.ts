@@ -124,6 +124,7 @@ test.describe('every screen passes axe and the keyboard rules (constitution §4.
       '/audiences',
       `/audiences/${AUDIENCE}`,
       '/cases',
+      '/cases/activity',
       // A sample case of the mocked API (testing/msw/handlers/cases.ts): an identity check.
       '/cases/00000000-0000-4000-8000-0000000ca002',
       '/aagewans',

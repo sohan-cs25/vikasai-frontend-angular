@@ -1,5 +1,7 @@
 import { http, HttpResponse, type PathParams } from 'msw';
 
+import type { ActivityResponse } from '../../../src/app/api/generated/models/activity-response';
+import type { ActivityRow } from '../../../src/app/api/generated/models/activity-row';
 import type { CancelCaseRequest } from '../../../src/app/api/generated/models/cancel-case-request';
 import type { CaseSummaryResponse } from '../../../src/app/api/generated/models/case-summary-response';
 import type { CreateCaseRequest } from '../../../src/app/api/generated/models/create-case-request';
@@ -265,7 +267,93 @@ function order(a: StaffCaseItem, b: StaffCaseItem): number {
   return sev(a) - sev(b) || a.opened_at.localeCompare(b.opened_at);
 }
 
+/** The activity report's rows (FE-AGW-21): fake numbers. */
+export function activityRows(): ActivityRow[] {
+  const row = (n: number, overrides: Partial<ActivityRow> = {}): ActivityRow => ({
+    aagewan: { id: `00000000-0000-4000-8000-0000000ae00${n}`, display_name: `Test Aagewan 0${n}` },
+    active: true,
+    received: 12,
+    accepted: 10,
+    solved: 8,
+    waiting: 1,
+    in_progress: 2,
+    average_hours_to_accept: 2.5,
+    average_hours_to_solve: 30.25,
+    not_accepted_in_time: 1,
+    not_solved_in_time: 0,
+    ...overrides,
+  });
+  return [
+    row(1),
+    row(2, { received: 4, accepted: 4, solved: 4, waiting: 0, in_progress: 0 }),
+    row(3, {
+      active: false,
+      received: 0,
+      accepted: 0,
+      solved: 0,
+      waiting: 0,
+      in_progress: 0,
+      average_hours_to_accept: null,
+      average_hours_to_solve: null,
+      not_accepted_in_time: 0,
+    }),
+  ];
+}
+
+const DEFAULT_FIRST_DAY = '2026-12-01';
+const DEFAULT_LAST_DAY = '2026-12-18';
+
+/** The period asked for, or the backend's refusal of one over 366 days (AC-FE-AGW-9). */
+function period(url: URL) {
+  const from = url.searchParams.get('from') ?? DEFAULT_FIRST_DAY;
+  const to = url.searchParams.get('to') ?? DEFAULT_LAST_DAY;
+  const days = (Date.parse(to) - Date.parse(from)) / 86_400_000 + 1;
+  if (days > 366) {
+    return {
+      refused: errorResponse(400, 'validation_error', 'The request is not valid.', {
+        details: [
+          { field: 'to', code: 'period_too_long', message: 'The period can be at most 366 days.' },
+        ],
+      }),
+    };
+  }
+  return { from, to };
+}
+
 export const casesHandlers = [
+  http.get<PathParams, never, ActivityResponse | ErrorEnvelope>(
+    apiPath('/aagewans/activity'),
+    ({ request }) => {
+      const url = new URL(request.url);
+      const p = period(url);
+      if ('refused' in p) return p.refused!;
+      const rows = activityRows();
+      return HttpResponse.json<ActivityResponse>({
+        count: rows.length,
+        page: 1,
+        page_size: 50,
+        first_day: p.from,
+        last_day: p.to,
+        results: rows,
+      });
+    },
+  ),
+  http.get<PathParams, never, string | ErrorEnvelope>(
+    apiPath('/aagewans/activity/export'),
+    ({ request }) => {
+      const p = period(new URL(request.url));
+      if ('refused' in p) return p.refused!;
+      const lines = [
+        'aagewan,active,received,accepted,solved',
+        ...activityRows().map((r) =>
+          [r.aagewan.display_name, r.active, r.received, r.accepted, r.solved].join(','),
+        ),
+      ];
+      return new HttpResponse(`${lines.join('\r\n')}\r\n`, {
+        headers: { 'Content-Type': 'text/csv' },
+      });
+    },
+  ),
   // Numbers only, never audited (FE-AGW-12). Before `/cases/:id`.
   http.get<PathParams, never, CaseSummaryResponse>(apiPath('/cases/summary'), () =>
     HttpResponse.json<CaseSummaryResponse>(summaryOverride ?? summaryOf()),
