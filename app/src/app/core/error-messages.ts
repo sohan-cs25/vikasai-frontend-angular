@@ -95,6 +95,8 @@ const DETAILS: Readonly<Record<string, Readonly<Record<string, string | null>>>>
     // FE-GOV-3: a new version of a bot text.
     placeholder_mismatch: 'Keep every placeholder of the text, for example {name}.',
     button_mismatch: 'Keep the same buttons.',
+    // FE-GOV-6: a term list with a line of only signs or digits.
+    no_letters: 'Every line needs letters.',
   },
   permission_denied: {
     destination_not_allowed: "This number is not on the server's test list. Ask an administrator.",

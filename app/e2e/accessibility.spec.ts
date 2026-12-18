@@ -135,6 +135,7 @@ test.describe('every screen passes axe and the keyboard rules (constitution §4.
       // The bot's texts (testing/msw/handlers/texts.ts): one with buttons and placeholders.
       '/assistant/texts',
       '/assistant/texts/match_one',
+      '/assistant/term-lists',
     ]);
     expect(problems).toEqual([]);
   });

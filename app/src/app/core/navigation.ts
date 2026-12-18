@@ -104,11 +104,15 @@ export const APP_NAVIGATION: readonly NavSection[] = [
         ],
       },
       {
-        // Assistant (component 14): Bot texts (FE-GOV-1, T-1201). Answers and Term lists
-        // come with their own tasks; Answers will be the group's main entry (FE-FND-23).
+        // Assistant (component 14): Bot texts (FE-GOV-1, T-1201), Term lists (FE-GOV-5,
+        // T-1202). Answers comes with its own task and will be the group's main entry
+        // (FE-FND-23).
         label: 'Assistant',
         link: '/assistant/texts',
-        children: [{ label: 'Bot texts', link: '/assistant/texts', permission: 'content.read' }],
+        children: [
+          { label: 'Bot texts', link: '/assistant/texts', permission: 'content.read' },
+          { label: 'Term lists', link: '/assistant/term-lists', permission: 'content.read' },
+        ],
       },
     ],
   },
