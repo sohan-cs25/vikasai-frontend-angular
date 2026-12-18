@@ -297,6 +297,51 @@ const LABELS = {
     ack: { label: 'Not taken in time', tone: 'error' },
     resolve: { label: 'Not solved in time', tone: 'error' },
   },
+  // 12-places-aagewans-cases (FE-AGW-11, FE-AGW-16, FE-AGW-17)
+  diagnostic_reason: {
+    no_information: { label: 'Information missing' },
+    wrong_information: { label: 'Information wrong' },
+    outdated_information: { label: 'Information outdated' },
+    question_misunderstood: { label: 'Question misunderstood' },
+    hard_to_understand: { label: 'Answer hard to understand' },
+    needs_personal_help: { label: 'Needed personal help' },
+    other: { label: 'Other' },
+  },
+  identity_decision: {
+    confirm: { label: 'She is this member' },
+    reject: { label: 'She is not a member' },
+  },
+  case_event: {
+    opened: { label: 'Opened' },
+    appended: { label: 'Message added' },
+    notified: { label: 'Aagewan told' },
+    not_notified: { label: 'Aagewan could not be told' },
+    incharge_told: { label: 'Incharge told' },
+    incharge_not_told: { label: 'Incharge could not be told' },
+    overdue: { label: 'Overdue' },
+    staff_alerted: { label: 'Staff alerted' },
+    acknowledged: { label: 'Taken' },
+    note: { label: 'Note' },
+    reassign_requested: { label: 'Asked to give it to someone else' },
+    reassigned: { label: 'Given to someone else' },
+    severity_set: { label: 'Severity set' },
+    resolved: { label: 'Solved' },
+    cancelled: { label: 'Cancelled' },
+  },
+  case_actor: {
+    system: { label: 'The system' },
+    user: { label: 'Staff' },
+    aagewan: { label: 'Aagewan' },
+  },
+  candidate_source: {
+    phone: { label: 'Same phone' },
+    membership_number: { label: 'Membership number she gave' },
+    name_village: { label: 'Name and village' },
+  },
+  answer_feedback: {
+    helpful: { label: 'Helpful', tone: 'success' },
+    not_helpful: { label: 'Not helpful', tone: 'warning' },
+  },
   // 04-contacts-and-audiences FE-CON-10
   import_status: {
     pending: { label: 'Waiting', tone: 'info' },

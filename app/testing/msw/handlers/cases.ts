@@ -1,10 +1,18 @@
 import { http, HttpResponse, type PathParams } from 'msw';
 
+import type { CancelCaseRequest } from '../../../src/app/api/generated/models/cancel-case-request';
 import type { CaseSummaryResponse } from '../../../src/app/api/generated/models/case-summary-response';
+import type { CreateCaseRequest } from '../../../src/app/api/generated/models/create-case-request';
+import type { ErrorEnvelope } from '../../../src/app/api/generated/models/error-envelope';
+import type { ReassignCaseRequest } from '../../../src/app/api/generated/models/reassign-case-request';
+import type { ResolveCaseRequest } from '../../../src/app/api/generated/models/resolve-case-request';
+import type { StaffCaseDetail } from '../../../src/app/api/generated/models/staff-case-detail';
+import type { UpdateCaseRequest } from '../../../src/app/api/generated/models/update-case-request';
 import type { StaffCaseItem } from '../../../src/app/api/generated/models/staff-case-item';
 import type { StaffCaseListResponse } from '../../../src/app/api/generated/models/staff-case-list-response';
 import { apiPath } from '../api';
-import { FAKE_AAGEWAN_IDS } from './aagewans';
+import { errorResponse } from '../errors';
+import { FAKE_AAGEWAN_IDS, defaultAagewans } from './aagewans';
 
 /**
  * Cases for staff (component 12) as the backend answers: open cases first, complaints by
@@ -92,11 +100,137 @@ export function defaultCases(): StaffCaseItem[] {
   ];
 }
 
+/** What only the case page shows (FE-AGW-11), per case. */
+type Extra = Omit<StaffCaseDetail, keyof StaffCaseItem>;
+
+function extraFor(c: StaffCaseItem): Extra {
+  const base: Extra = {
+    messages: [
+      {
+        id: `${c.id}-m1`,
+        type: 'text',
+        text: 'મારે મદદ જોઈએ છે. A long message that wraps across the line when it is shown on the case page.',
+        reply_title: null,
+        sent_at: c.opened_at,
+      },
+    ],
+    answers: [],
+    events: [
+      {
+        kind: 'opened',
+        actor: 'system',
+        occurred_at: c.opened_at,
+        from_status: null,
+        to_status: 'open',
+        note: null,
+        undelivered_at: null,
+      },
+    ],
+    candidates: [],
+    details: null,
+    previous_case_id: null,
+    resolution_notes: c.status === 'resolved' ? 'Explained the scheme on the phone.' : null,
+    diagnostic_reason: c.status === 'resolved' ? 'needs_personal_help' : null,
+    corrected_answer: null,
+  };
+  if (c.reason === 'identity_verification') {
+    base.details = { name: 'Test Member 02', village: 'Navli', membership_number: 'KU-1043' };
+    base.candidates = [
+      {
+        member_id: '00000000-0000-4000-8000-0000000b1043',
+        membership_number: 'KU-1043',
+        name: 'Test Member 43',
+        name_local: 'ટેસ્ટ સભ્ય ૪૩',
+        village: 'Navli',
+        taluka: 'Rapar',
+        district: 'Kutch',
+        source: 'membership_number',
+        score: 0.92,
+        linked: false,
+      },
+      {
+        member_id: '00000000-0000-4000-8000-0000000b1042',
+        membership_number: 'KU-1042',
+        name: 'Test Member 42',
+        name_local: null,
+        village: 'Adesar',
+        taluka: 'Rapar',
+        district: 'Kutch',
+        source: 'name_village',
+        score: 0.61,
+        linked: true,
+      },
+    ];
+    base.events.push({
+      kind: 'notified',
+      actor: 'system',
+      occurred_at: '2026-12-13T09:13:00Z',
+      from_status: null,
+      to_status: null,
+      note: '131026',
+      undelivered_at: '2026-12-13T09:15:00Z',
+    });
+  }
+  if (c.reason === 'low_confidence') {
+    base.answers = [
+      {
+        interaction_id: `${c.id}-a1`,
+        question: 'How do I join the pension scheme?',
+        answer_text: 'I am not sure. A person from SEWA will help you.',
+        answered_at: c.opened_at,
+        feedback: 'not_helpful',
+        feedback_reason: 'unclear',
+      },
+    ];
+    base.previous_case_id = FAKE_CASE_IDS.solved;
+  }
+  return base;
+}
+
 let cases: StaffCaseItem[] = defaultCases();
+let extras = new Map<string, Extra>(cases.map((c) => [c.id, extraFor(c)]));
 
 /** Resets the cases (`testing/setup.ts`), optionally with others. */
 export function seedCases(list: StaffCaseItem[] = defaultCases()): void {
   cases = list.map((c) => ({ ...c }));
+  extras = new Map(cases.map((c) => [c.id, extraFor(c)]));
+}
+
+export function storedCase(id: string): StaffCaseDetail | undefined {
+  const c = cases.find((x) => x.id === id);
+  return c ? { ...c, ...extras.get(id)! } : undefined;
+}
+
+const NOW = '2026-12-18T10:00:00Z';
+
+function update(id: string, change: Partial<StaffCaseItem>, event?: Partial<Extra['events'][0]>) {
+  const before = cases.find((c) => c.id === id)!;
+  const after = { ...before, ...change };
+  cases = cases.map((c) => (c.id === id ? after : c));
+  if (event) {
+    extras.get(id)!.events.push({
+      actor: 'user',
+      occurred_at: NOW,
+      from_status: before.status !== after.status ? before.status : null,
+      to_status: before.status !== after.status ? after.status : null,
+      note: null,
+      undelivered_at: null,
+      kind: 'note',
+      ...event,
+    });
+  }
+  return storedCase(id)!;
+}
+
+function stale(c: StaffCaseItem) {
+  return errorResponse(
+    409,
+    'invalid_state_transition',
+    `The case is ${c.status.replace('_', ' ')}`,
+    {
+      details: [{ field: 'status', code: 'current_state', message: c.status }],
+    },
+  );
 }
 
 const isOpen = (c: StaffCaseItem) => c.status === 'open' || c.status === 'in_progress';
@@ -135,6 +269,141 @@ export const casesHandlers = [
   // Numbers only, never audited (FE-AGW-12). Before `/cases/:id`.
   http.get<PathParams, never, CaseSummaryResponse>(apiPath('/cases/summary'), () =>
     HttpResponse.json<CaseSummaryResponse>(summaryOverride ?? summaryOf()),
+  ),
+  http.get<{ id: string }, never, StaffCaseDetail | ErrorEnvelope>(
+    apiPath('/cases/:id'),
+    ({ params }) => {
+      const c = storedCase(params.id);
+      return c
+        ? HttpResponse.json<StaffCaseDetail>(c)
+        : errorResponse(404, 'not_found', 'Case not found');
+    },
+  ),
+  // Take (FE-AGW-13): pool cases only.
+  http.post<{ id: string }, never, StaffCaseDetail | ErrorEnvelope>(
+    apiPath('/cases/:id/acknowledge'),
+    ({ params }) => {
+      const c = cases.find((x) => x.id === params.id);
+      if (!c) return errorResponse(404, 'not_found', 'Case not found');
+      if (!isOpen(c)) return stale(c);
+      if (c.assigned_aagewan) {
+        return errorResponse(409, 'conflict', 'The case is with an Aagewan', {
+          details: [
+            { field: 'assigned_aagewan', code: 'has_aagewan', message: 'Reassign it first' },
+          ],
+        });
+      }
+      return HttpResponse.json<StaffCaseDetail>(
+        update(
+          c.id,
+          {
+            status: 'in_progress',
+            acknowledged_at: NOW,
+            routed_via: 'staff',
+            sla_breach_kind: c.sla_breach_kind === 'ack' ? null : c.sla_breach_kind,
+          },
+          { kind: 'acknowledged' },
+        ),
+      );
+    },
+  ),
+  http.post<{ id: string }, ReassignCaseRequest, StaffCaseDetail | ErrorEnvelope>(
+    apiPath('/cases/:id/reassign'),
+    async ({ params, request }) => {
+      const c = cases.find((x) => x.id === params.id);
+      if (!c) return errorResponse(404, 'not_found', 'Case not found');
+      if (!isOpen(c)) return stale(c);
+      const body = await request.json();
+      const a = defaultAagewans().find((x) => x.id === body.aagewan_id);
+      return HttpResponse.json<StaffCaseDetail>(
+        update(
+          c.id,
+          {
+            status: 'open',
+            acknowledged_at: null,
+            assigned_aagewan: a ? { id: a.id, display_name: a.display_name } : null,
+            routed_via: a ? 'village' : 'pool',
+            reassign_requested: false,
+          },
+          { kind: 'reassigned', note: body.note ?? null },
+        ),
+      );
+    },
+  ),
+  http.post<{ id: string }, CancelCaseRequest, StaffCaseDetail | ErrorEnvelope>(
+    apiPath('/cases/:id/cancel'),
+    async ({ params, request }) => {
+      const c = cases.find((x) => x.id === params.id);
+      if (!c) return errorResponse(404, 'not_found', 'Case not found');
+      if (!isOpen(c)) return stale(c);
+      const body = await request.json();
+      return HttpResponse.json<StaffCaseDetail>(
+        update(c.id, { status: 'cancelled' }, { kind: 'cancelled', note: body.note ?? null }),
+      );
+    },
+  ),
+  http.post<{ id: string }, ResolveCaseRequest, StaffCaseDetail | ErrorEnvelope>(
+    apiPath('/cases/:id/resolve'),
+    async ({ params, request }) => {
+      const c = cases.find((x) => x.id === params.id);
+      if (!c) return errorResponse(404, 'not_found', 'Case not found');
+      if (!isOpen(c)) return stale(c);
+      const body = await request.json();
+      if (!body.resolution_notes?.trim()) {
+        return errorResponse(400, 'validation_error', 'The request is not valid.', {
+          details: [{ field: 'resolution_notes', code: 'required', message: 'Required' }],
+        });
+      }
+      const detail = update(
+        c.id,
+        { status: 'resolved', resolved_at: NOW },
+        { kind: 'resolved', note: body.resolution_notes },
+      );
+      const extra = extras.get(c.id)!;
+      extra.resolution_notes = body.resolution_notes;
+      extra.diagnostic_reason = body.diagnostic_reason ?? null;
+      extra.corrected_answer = body.corrected_answer ?? null;
+      return HttpResponse.json<StaffCaseDetail>({ ...detail, ...extra });
+    },
+  ),
+  http.patch<{ id: string }, UpdateCaseRequest, StaffCaseDetail | ErrorEnvelope>(
+    apiPath('/cases/:id'),
+    async ({ params, request }) => {
+      const c = cases.find((x) => x.id === params.id);
+      if (!c) return errorResponse(404, 'not_found', 'Case not found');
+      const body = await request.json();
+      return HttpResponse.json<StaffCaseDetail>(
+        update(c.id, { severity: body.severity }, { kind: 'severity_set' }),
+      );
+    },
+  ),
+  // Open a complaint or a request (FE-AGW-19): to the pool.
+  http.post<PathParams, CreateCaseRequest, StaffCaseDetail | ErrorEnvelope>(
+    apiPath('/cases'),
+    async ({ request }) => {
+      const body = await request.json();
+      const created = fakeCase(cases.length + 10, {
+        contact_id: body.contact_id,
+        reason: body.reason,
+        severity: body.reason === 'grievance' ? 'sev3' : null,
+        assigned_aagewan: null,
+        routed_via: 'pool',
+        opened_at: NOW,
+        notified_at: null,
+      });
+      cases = [...cases, created];
+      extras.set(created.id, { ...extraFor(created), messages: [] });
+      extras.get(created.id)!.events.push({
+        kind: 'note',
+        actor: 'user',
+        occurred_at: NOW,
+        from_status: null,
+        to_status: null,
+        note: body.note,
+        undelivered_at: null,
+      });
+      return HttpResponse.json<StaffCaseDetail>(storedCase(created.id)!, { status: 201 });
+    },
   ),
   http.get<PathParams, never, StaffCaseListResponse>(apiPath('/cases'), ({ request }) => {
     const url = new URL(request.url);

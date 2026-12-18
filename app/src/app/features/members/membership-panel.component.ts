@@ -78,11 +78,11 @@ type LinkedMember =
           @if (c.verification_status === 'pending_review' && c.review_reason) {
             <span class="meta reason">· {{ label('review_reason', c.review_reason) }}</span>
           }
-          <!-- FE-MBR-10: her identity case (a link comes with the case page, T-1105). -->
+          <!-- FE-MBR-10: the link to her identity case. -->
           @if (identityCase(); as k) {
-            <span class="identity-case">
+            <a class="identity-case" [routerLink]="['/cases', k.id]">
               Identity case: {{ label('case_status', k.status) }}, opened {{ when(k.opened_at) }}
-            </span>
+            </a>
           }
         </dd>
         <dt>Member status</dt>

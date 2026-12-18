@@ -12,8 +12,11 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSelectModule } from '@angular/material/select';
+import { MatDialog } from '@angular/material/dialog';
+import { Router, RouterLink } from '@angular/router';
 import { catchError, distinctUntilChanged, map, merge, of, startWith, switchMap } from 'rxjs';
 
+import type { StaffCaseDetail } from '../../api/generated/models/staff-case-detail';
 import type { CaseSummaryResponse } from '../../api/generated/models/case-summary-response';
 import type { StaffCaseItem } from '../../api/generated/models/staff-case-item';
 import type { StaffCaseListResponse } from '../../api/generated/models/staff-case-list-response';
@@ -28,6 +31,7 @@ import { PhoneComponent } from '../../ui/phone.component';
 import { RecordedReadNoteComponent } from '../../ui/recorded-read-note.component';
 import { ScreenStateComponent, type ScreenStatus } from '../../ui/screen-state.component';
 import { AagewansData } from '../aagewans/aagewans.data';
+import { OpenComplaintDialogComponent } from './open-complaint.dialog';
 import { CASE_FILTERS, CASE_REASONS, CASE_STATUSES, CasesData, QUICK_FILTERS } from './cases.data';
 
 type ListState =
@@ -49,13 +53,15 @@ export function caseMarks(c: StaffCaseItem): string[] {
  * "Not reached", "Pool" and "All open", each with its count from `GET /cases/summary`;
  * filters reason, status, Aagewan (the Aagewan filter needs `aagewans.manage`, whose list
  * it reads) and reassign requested, all in the page URL (codes and ids, no personal data);
- * the backend's order. Each read of the list is recorded. The case page comes with T-1105.
+ * the backend's order; each row opens its case. Each read of the list is recorded.
+ * [Open a complaint] (FE-AGW-19) with `escalations.manage` and `contacts.read`.
  */
 @Component({
   selector: 'app-cases-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     ReactiveFormsModule,
+    RouterLink,
     MatButtonModule,
     MatCheckboxModule,
     MatFormFieldModule,
@@ -68,7 +74,13 @@ export function caseMarks(c: StaffCaseItem): string[] {
     ScreenStateComponent,
   ],
   template: `
-    <app-recorded-read-note />
+    <div class="toolbar">
+      <app-recorded-read-note />
+      <span class="spacer"></span>
+      @if (canOpen()) {
+        <button mat-flat-button type="button" (click)="openComplaint()">Open a complaint</button>
+      }
+    </div>
     <div class="quick" role="group" aria-label="Quick filters">
       @for (q of quick; track q.id) {
         <button
@@ -135,6 +147,9 @@ export function caseMarks(c: StaffCaseItem): string[] {
           [count]="page.count"
           [query]="query"
         >
+          <ng-template appCell="reason" let-row>
+            <a [routerLink]="['/cases', row.id]">{{ label('case_reason', row.reason) }}</a>
+          </ng-template>
           <ng-template appCell="member" let-row>
             <span class="app-text-wrap">
               {{ row.contact.display_name || 'No name' }}
@@ -157,6 +172,14 @@ export function caseMarks(c: StaffCaseItem): string[] {
     </app-screen-state>
   `,
   styles: `
+    .toolbar {
+      display: flex;
+      align-items: center;
+      gap: var(--app-space-3);
+    }
+    .spacer {
+      flex: 1;
+    }
     .quick {
       display: flex;
       flex-wrap: wrap;
@@ -180,6 +203,8 @@ export class CasesPageComponent {
   readonly #data = inject(CasesData);
   readonly #aagewans = inject(AagewansData);
   readonly #permissions = inject(PermissionService);
+  readonly #dialog = inject(MatDialog);
+  readonly #router = inject(Router);
 
   readonly query = new ListQuery({ filters: CASE_FILTERS });
   readonly quick = QUICK_FILTERS;
@@ -191,7 +216,7 @@ export class CasesPageComponent {
   readonly reassign = new FormControl(false, { nonNullable: true });
 
   readonly columns: readonly DataColumn<StaffCaseItem>[] = [
-    { id: 'reason', header: 'Reason', value: (c) => labelFor('case_reason', c.reason) },
+    { id: 'reason', header: 'Reason' },
     {
       id: 'severity',
       header: 'Severity',
@@ -212,6 +237,10 @@ export class CasesPageComponent {
     const f = this.query.filters();
     return !!(f['reason'] || f['status'] || f['aagewan'] || f['reassign']);
   });
+  /** FE-AGW-19: `escalations.manage`, and `contacts.read` to find the member. */
+  readonly canOpen = computed(
+    () => this.#permissions.can('escalations.manage') && this.#permissions.can('contacts.read'),
+  );
   /** The Aagewan filter reads the Aagewans, which needs `aagewans.manage`. */
   readonly canSeeAagewans = computed(() => this.#permissions.can('aagewans.manage'));
   readonly aagewans = toSignal(
@@ -288,6 +317,18 @@ export class CasesPageComponent {
     )
       .pipe(distinctUntilChanged(), takeUntilDestroyed())
       .subscribe(([key, value]) => this.query.setFilter(key, value));
+  }
+
+  openComplaint(): void {
+    this.#dialog
+      .open<OpenComplaintDialogComponent, undefined, StaffCaseDetail | undefined>(
+        OpenComplaintDialogComponent,
+        { autoFocus: 'first-tabbable', width: '560px' },
+      )
+      .afterClosed()
+      .subscribe((created) => {
+        if (created) void this.#router.navigate(['/cases', created.id]);
+      });
   }
 
   setView(id: string): void {

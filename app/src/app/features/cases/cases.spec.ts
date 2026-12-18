@@ -9,6 +9,7 @@ import { ALL_PERMISSION_CODES, type PermissionCode } from '../../../../testing/f
 import { apiPath } from '../../../../testing/msw/api';
 import { FAKE_AAGEWAN_IDS } from '../../../../testing/msw/handlers/aagewans';
 import {
+  FAKE_CASE_IDS,
   FAKE_IDENTITY_CONTACT_ID,
   overrideCaseSummary,
 } from '../../../../testing/msw/handlers/cases';
@@ -118,8 +119,10 @@ describe('Cases (FE-AGW-10, FE-AGW-12)', () => {
       expect(r[3]!.textContent).toContain('No Aagewan (pool)');
       expect(r[3]!.textContent).toContain('No name');
       expect(r[4]!.textContent).toContain('Solved');
-      // T-1105 adds the case page: no links yet (owner, 2026-12-18).
-      expect(within(t).queryAllByRole('link')).toEqual([]);
+      // Each row opens its case (T-1105).
+      expect(within(r[0]!).getByRole('link', { name: 'Complaint' }).getAttribute('href')).toBe(
+        `/cases/${FAKE_CASE_IDS.complaint}`,
+      );
     });
 
     // covers: FE-AGW-10 (quick filters in the URL)
@@ -261,12 +264,15 @@ describe('Cases (FE-AGW-10, FE-AGW-12)', () => {
     }
 
     // covers: FE-MBR-10
-    it('a contact waiting for a check shows her identity case', async () => {
+    it('a contact waiting for a check links her identity case', async () => {
       waiting();
       await open(`/contacts/${FAKE_IDENTITY_CONTACT_ID}`);
-      expect(
-        await screen.findByText(/Identity case: Waiting to be taken, opened/, {}, WAIT),
-      ).toBeTruthy();
+      const link = await screen.findByRole(
+        'link',
+        { name: /Identity case: Waiting to be taken, opened/ },
+        WAIT,
+      );
+      expect(link.getAttribute('href')).toBe(`/cases/${FAKE_CASE_IDS.identity}`);
       const lookup = requestsTo('GET', '/api/v1/cases').at(-1)!.search;
       expect(lookup).toContain(`contact_id=${FAKE_IDENTITY_CONTACT_ID}`);
       expect(lookup).toContain('reason=identity_verification');

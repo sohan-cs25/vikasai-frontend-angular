@@ -4,9 +4,15 @@ import { type Observable, map } from 'rxjs';
 import type { CaseReason } from '../../api/generated/models/case-reason';
 import type { CaseStatus } from '../../api/generated/models/case-status';
 import type { CaseSummaryResponse } from '../../api/generated/models/case-summary-response';
+import type { CaseSeverity } from '../../api/generated/models/case-severity';
+import type { CreateCaseRequest } from '../../api/generated/models/create-case-request';
+import type { ReassignCaseRequest } from '../../api/generated/models/reassign-case-request';
+import type { ResolveCaseRequest } from '../../api/generated/models/resolve-case-request';
+import type { StaffCaseDetail } from '../../api/generated/models/staff-case-detail';
 import type { StaffCaseItem } from '../../api/generated/models/staff-case-item';
 import type { StaffCaseListResponse } from '../../api/generated/models/staff-case-list-response';
 import { AagewansAndCasesService } from '../../api/generated/services/aagewans-and-cases.service';
+import type { ApiError } from '../../core/api-error';
 
 export const CASE_STATUSES: readonly CaseStatus[] = [
   'open',
@@ -38,6 +44,53 @@ export const QUICK_FILTERS: readonly {
   { id: '', label: 'All open', count: 'open' },
 ];
 
+export const CASE_SEVERITIES: readonly CaseSeverity[] = ['sev1', 'sev2', 'sev3', 'sev4'];
+
+/** FE-AGW-20: a case action met a case that changed meanwhile. */
+export const CASE_CHANGED = 'This case changed. It has been reloaded.';
+/** FE-AGW-13: `409 has_aagewan`. */
+export const HAS_AAGEWAN = 'An Aagewan has this case. Reassign it first.';
+/** FE-AGW-11. */
+export const CASE_READ_NOTE = 'Opening a case is recorded.';
+/** FE-AGW-14. */
+export const REASSIGN_NOTE = 'The new Aagewan is told; the case waits until she takes it.';
+/** FE-AGW-15. */
+export const CANCEL_NOTE = 'The member is not told.';
+/** FE-AGW-16. */
+export const RESOLVE_NOTE =
+  'She gets a short message if she wrote in the last 24 hours; otherwise the closing template is used if one is set.';
+/** FE-AGW-19. */
+export const APPEND_NOTE =
+  'If she already has an open case for the same reason, the note is added to it.';
+
+/** Reasons about the assistant's answer: a diagnosis is required (the contract). */
+export const DIAGNOSIS_REQUIRED: readonly CaseReason[] = [
+  'member_request',
+  'low_confidence',
+  'not_helpful',
+];
+/** Reasons where a corrected answer helps the content team (FE-AGW-16). */
+export const ANSWER_REASONS: readonly CaseReason[] = [
+  'member_request',
+  'low_confidence',
+  'not_helpful',
+  'content_escalation',
+];
+
+/**
+ * A case action's refusal: `has_aagewan` (FE-AGW-13) has its own sentence; any other
+ * `409 conflict` or `invalid_state_transition` means the case changed (FE-AGW-20).
+ */
+export function caseActionFailure(error: ApiError): 'has_aagewan' | 'stale' | null {
+  if (error.status !== 409) return null;
+  if (error.details.some((d) => d.code === 'has_aagewan')) return 'has_aagewan';
+  return error.code === 'invalid_state_transition' || error.code === 'conflict' ? 'stale' : null;
+}
+
+/** What a case dialog closes with: the case after the action, or that it changed. */
+export type CaseDialogResult =
+  { readonly kind: 'done'; readonly detail: StaffCaseDetail } | { readonly kind: 'stale' };
+
 /** The case list's filters in the page URL: codes and ids only, no personal data. */
 export const CASE_FILTERS = ['view', 'reason', 'status', 'aagewan', 'reassign'] as const;
 
@@ -64,6 +117,35 @@ export class CasesData {
       page: Number(params['page']) || 1,
       page_size: Number(params['page_size']) || 50,
     });
+  }
+
+  /** One case (FE-AGW-11); every read is audited. */
+  case(id: string): Observable<StaffCaseDetail> {
+    return this.#api.getCaseApiV1CasesCaseIdGet({ case_id: id });
+  }
+
+  take(id: string): Observable<StaffCaseDetail> {
+    return this.#api.acknowledgeCaseApiV1CasesCaseIdAcknowledgePost({ case_id: id });
+  }
+
+  reassign(id: string, body: ReassignCaseRequest): Observable<StaffCaseDetail> {
+    return this.#api.reassignCaseApiV1CasesCaseIdReassignPost({ case_id: id, body });
+  }
+
+  cancel(id: string, note: string | null): Observable<StaffCaseDetail> {
+    return this.#api.cancelCaseApiV1CasesCaseIdCancelPost({ case_id: id, body: { note } });
+  }
+
+  resolve(id: string, body: ResolveCaseRequest): Observable<StaffCaseDetail> {
+    return this.#api.resolveCaseApiV1CasesCaseIdResolvePost({ case_id: id, body });
+  }
+
+  setSeverity(id: string, severity: CaseSeverity): Observable<StaffCaseDetail> {
+    return this.#api.updateCaseApiV1CasesCaseIdPatch({ case_id: id, body: { severity } });
+  }
+
+  create(body: CreateCaseRequest): Observable<StaffCaseDetail> {
+    return this.#api.createCaseApiV1CasesPost({ body });
   }
 
   /** The counts (never audited, FE-AGW-12). */

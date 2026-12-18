@@ -50,7 +50,7 @@ function labelOf(contact: ContactResponse): string {
         <mat-form-field appearance="outline" class="wide">
           <mat-label>{{ label() }}</mat-label>
           <input matInput [formControl]="query" [matAutocomplete]="list" autocomplete="off" />
-          <mat-hint>Search by name or phone. Optional.</mat-hint>
+          <mat-hint>{{ hint() }}</mat-hint>
           <mat-autocomplete #list="matAutocomplete" (optionSelected)="choose($event.option.value)">
             @for (c of results(); track c.id) {
               <mat-option [value]="c">{{ text(c) }}</mat-option>
@@ -80,6 +80,7 @@ export class ContactSearchComponent {
   readonly #permissions = inject(PermissionService);
 
   readonly label = input('Contact');
+  readonly hint = input('Search by name or phone. Optional.');
   readonly picked = model<PickedContact | null>(null);
 
   readonly query = new FormControl<string | ContactResponse>('', { nonNullable: true });
