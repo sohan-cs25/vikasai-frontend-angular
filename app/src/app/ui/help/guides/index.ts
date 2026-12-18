@@ -1,6 +1,7 @@
 import type { Guide } from '../guide.model';
 import { AAGEWAN_GUIDES } from './aagewans';
 import { ADMIN_GUIDES } from './admin';
+import { ASSISTANT_GUIDES } from './assistant';
 import { CAMPAIGN_GUIDES } from './campaigns';
 import { CASE_GUIDES } from './cases';
 import { CONTACT_GUIDES } from './contacts';
@@ -24,6 +25,7 @@ export const GUIDES: readonly Guide[] = [
   ...WEATHER_GUIDES,
   ...CASE_GUIDES,
   ...AAGEWAN_GUIDES,
+  ...ASSISTANT_GUIDES,
   ...ADMIN_GUIDES,
 ];
 

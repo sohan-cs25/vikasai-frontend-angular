@@ -201,4 +201,116 @@ export const ADMIN_GUIDES: readonly Guide[] = [
     ],
     screens: ['/admin/failed-work'],
   },
+  // Phase 3 (components/08-help.md "Phase 3 guides", FE-HLP-11; screens of component 14).
+  {
+    id: 'run-access-review',
+    title: 'How to run the quarterly access review',
+    area: 'Admin',
+    audience: 'Everyday tasks',
+    permission: 'audit.read',
+    summary:
+      "Every quarter, check who read which member's data, and whether each person still " +
+      'needs the access they have.',
+    steps: [
+      {
+        text:
+          'Open Access review in the Admin menu. "Who read what" shows this month: one row per ' +
+          'reader, kind of data and member, with how many reads and the first and last.',
+        link: { kind: 'screen', label: 'Admin → Access review', url: '/admin/access-review' },
+      },
+      {
+        text: 'Set From and To to the quarter (days in India, at most 366 days) and press Show.',
+      },
+      {
+        text:
+          'To look at one reader, press their name; to look at one member, press "Only this ' +
+          'member". Remove the choice with its Remove button.',
+      },
+      {
+        text:
+          'Press "Download CSV" to keep the review: the file has the same period and choices ' +
+          'as the table.',
+      },
+      {
+        text:
+          'Open "Who has access" to see every active user with their role, last sign-in and any ' +
+          'temporary permission in force, with its reason. Change or withdraw what is no ' +
+          "longer needed on the user's page.",
+      },
+    ],
+    notes: [
+      'Opening this review is recorded, and so is every download.',
+      'A file has at most 20,000 rows: choose a shorter period if the download is refused.',
+      'Names in "given by" need "View users and roles"; otherwise they say "a staff member".',
+    ],
+    next: ['give-temporary-permission'],
+    screens: ['/admin/access-review'],
+  },
+  {
+    id: 'give-temporary-permission',
+    title: 'How to give a temporary permission',
+    area: 'Admin',
+    audience: 'Everyday tasks',
+    permission: 'users.manage',
+    alsoNeeds: ['users.read'],
+    summary:
+      'Let somebody read conversations, answers, members or cases for a short time, for ' +
+      'example to look into one complaint. It stops by itself at the end.',
+    steps: [
+      {
+        text: "Open Users in the Admin menu and press the person's name.",
+        link: { kind: 'screen', label: 'Admin → Users', url: '/admin/users' },
+      },
+      {
+        text:
+          'Under "Temporary permissions", press "Give a temporary permission". Choose the ' +
+          'permission, the last day and the time it ends (at most 30 days ahead), and write why.',
+      },
+      { text: 'Press "Give permission". It works from now.' },
+      {
+        text: 'To stop it early, press Withdraw on its row and confirm. It stops at once.',
+      },
+    ],
+    notes: [
+      "Only reading permissions can be given, and not one the person's role already has.",
+      'The list keeps every permission given, ended or withdrawn, with who gave and withdrew it.',
+      'In the Users list, "+1 temporary" marks somebody with a permission in force.',
+    ],
+    screens: ['/admin/users', '/admin/users/:id'],
+  },
+  {
+    id: 'delete-conversations',
+    title: "How to delete a member's conversations on request",
+    area: 'Admin',
+    audience: 'Everyday tasks',
+    permission: 'contacts.export',
+    alsoNeeds: ['contacts.read'],
+    summary:
+      'When a member asks, through her Aagewan or a complaint, for her conversations to be ' +
+      'deleted before the usual time, delete them from her contact page.',
+    steps: [
+      {
+        text: 'Open Contacts → Contacts, find her and open her contact.',
+        link: { kind: 'screen', label: 'Contacts → Contacts', url: '/contacts' },
+      },
+      {
+        text:
+          'Press "Delete conversations". Read what is deleted and what is kept, type DELETE ' +
+          'and press "Delete conversations".',
+      },
+      {
+        text:
+          'The page says how many messages, files, answers, replies and WhatsApp records were ' +
+          'deleted.',
+      },
+    ],
+    notes: [
+      'Deleted: the text of her messages and their transcripts, her voice notes and pictures, ' +
+        "the assistant's questions and answers, and the replies to her. Kept: her contact, her " +
+        'consent and her cases.',
+      'It cannot be undone. Doing it again is safe: it then says there was nothing left.',
+      'Erase removes her number and name as well; use it only when she leaves entirely.',
+    ],
+    screens: ['/contacts/:id'],
+  },
 ];

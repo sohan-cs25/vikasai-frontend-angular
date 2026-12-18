@@ -27,6 +27,7 @@ export const GUIDE_AREAS = [
   'Weather',
   'Cases',
   'Aagewans',
+  'Assistant',
   'Admin',
 ] as const;
 export type GuideArea = (typeof GUIDE_AREAS)[number];

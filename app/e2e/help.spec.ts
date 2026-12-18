@@ -319,6 +319,8 @@ test('the panel on the contact and audience screens shows their guides', async (
     'How to erase a contact',
     'How to find a member and link her contact',
     "How to correct a contact's membership",
+    // T-1206: early deletion, on the contact page.
+    "How to delete a member's conversations on request",
   ]);
 
   await nav.getByRole('link', { name: 'Imports', exact: true }).click();
@@ -424,10 +426,17 @@ test('the panel on the Admin screens shows their guides', async ({ page }) => {
     ['API clients', 'How to add an API client'],
     ['Audit log', 'How to read the audit log'],
     ['Failed work', 'How to check failed work'],
+    // T-1206 (FE-HLP-11): the access review.
+    ['Access review', 'How to run the quarterly access review'],
   ];
   await nav.getByRole('link', { name: 'Users' }).click();
   await helpButton(page).click();
-  for (const [link, guide] of screens) {
+  // Users has two guides since T-1206: the panel lists them.
+  await expect(region.getByRole('button', { name: /^How/ })).toHaveText([
+    'How to add a user and choose a role',
+    'How to give a temporary permission',
+  ]);
+  for (const [link, guide] of screens.slice(1)) {
     await nav.getByRole('link', { name: link, exact: true }).click();
     await expect(region.getByRole('heading', { level: 2, name: guide })).toBeVisible();
   }

@@ -70,6 +70,7 @@ describe('In-app help: Help page and guide pages (T-901)', () => {
       'Weather',
       'Cases',
       'Aagewans',
+      'Assistant',
       'Admin',
       'Setting up',
       'Notifications',
@@ -78,6 +79,7 @@ describe('In-app help: Help page and guide pages (T-901)', () => {
       'Templates',
       'Weather',
       'Aagewans',
+      'Assistant',
       'Admin',
     ]);
     expect(guideTitles()).toEqual([
@@ -113,8 +115,13 @@ describe('In-app help: Help page and guide pages (T-901)', () => {
       'How to open a complaint',
       'How to read the Aagewan activity report',
       'How to give an Aagewan a sign-in code',
+      'How to change a text of the bot',
+      'How to approve a text of the bot',
       'How to read the audit log',
       'How to check failed work',
+      'How to run the quarterly access review',
+      'How to give a temporary permission',
+      "How to delete a member's conversations on request",
       'How to create a scheduled notification rule',
       'How to create an event notification rule',
       'How to set up places',
@@ -132,6 +139,7 @@ describe('In-app help: Help page and guide pages (T-901)', () => {
       'How to add an Aagewan and her villages',
       'How to choose District Incharges',
       'How to set up Aagewan messages',
+      'How to change the emergency and eligibility words',
       'How to add a user and choose a role',
       'How to set up a WhatsApp account',
       'How to change business settings',
@@ -231,6 +239,8 @@ describe('In-app help: Help page and guide pages (T-901)', () => {
       'How to read the Aagewan activity report',
       'How to read the audit log',
       'How to check failed work',
+      // audit.read is a reading code (T-1206).
+      'How to run the quarterly access review',
     ]);
     expect(screen.queryByRole('link', { name: 'How to add places' })).toBeNull();
   });
