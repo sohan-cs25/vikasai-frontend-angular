@@ -14,6 +14,7 @@ import {
   FAKE_PASSWORD,
   fakeMe,
   fakeUser,
+  type PermissionCode,
 } from '../../fixtures/foundation';
 import { apiPath } from '../api';
 import { errorResponse } from '../errors';
@@ -58,6 +59,23 @@ const SIGN_INS = [
   },
 ];
 let signedIn = fakeUser();
+
+/** The id of the staff member signed in to the mock (the writer or approver of a text). */
+export function signedInUserId(): string {
+  return signedIn.id;
+}
+
+/** Back to Test User 01 (the global test setup calls this after every test). */
+export function resetSignedIn(): void {
+  signedIn = fakeUser();
+}
+
+/** `/auth/me` with only these codes, for whoever signed in (role variants, e2e). */
+export function permissionsHandler(codes: readonly PermissionCode[]) {
+  return http.get(apiPath('/auth/me'), () =>
+    HttpResponse.json<UserMeResponse>(fakeMe(codes, signedIn)),
+  );
+}
 
 export const foundationHandlers = [
   http.post<PathParams, LoginRequest, LoginResponse | ErrorEnvelope>(

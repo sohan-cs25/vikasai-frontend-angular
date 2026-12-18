@@ -4,8 +4,8 @@ import { collectConsoleProblems } from './support/console';
 import { MSW_COOKIE_STORE_KEY } from './support/mock-session';
 import { trackPrivacy } from './support/privacy';
 
-// Journeys 3, 5, 6, 8, 9, 11, 12 and 13 of specs/test-strategy.md §4 and the privacy tests of
-// §5 (T-701; journey 12 with FM10, 13 with FM11). Journeys 1, 2 and 4 are in journeys.spec.ts; 7 is contacts.spec.ts ("import"),
+// Journeys 3, 5, 6, 8, 9, 11, 12, 13 and 14 of specs/test-strategy.md §4 and the privacy tests of
+// §5 (T-701; journey 12 with FM10, 13 with FM11, 14 with FM12). Journeys 1, 2 and 4 are in journeys.spec.ts; 7 is contacts.spec.ts ("import"),
 // 10 is weather.spec.ts ("events and checks"). Fake values from testing/fixtures.
 const EMAIL = 'test.user01@example.test';
 const PASSWORD = 'fake-password-01';
@@ -43,6 +43,8 @@ const SEWA_ADMINISTRATOR = [
   'members.manage',
   'members.read',
 ] as const;
+/** The backend's content lead (D-55): reads, writes and approves the bot's texts. */
+const CONTENT_LEAD = ['content.read', 'content.manage', 'content.approve'] as const;
 /** The backend's viewer role. */
 const VIEWER = [
   'business_settings.read',
@@ -470,6 +472,62 @@ test('journey 13: a case nobody took; take and resolve it, the badge goes down; 
   await expect(page.getByText('This case changed. It has been reloaded.')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Solved' })).toBeVisible();
   await expect(head.getByRole('button', { name: 'Reassign' })).toHaveCount(0);
+
+  expect(problems).toEqual([]);
+  await expectNoSensitiveData();
+});
+
+// covers: journey 14; AC-FE-GOV-1 (the not-ready warning goes when every text is approved),
+// AC-FE-GOV-3 (the writer sees no Approve; a second content lead approves), FE-GOV-3,
+// FE-FND-23 (a content lead lands on Bot texts until Content exists)
+test('journey 14: a content lead writes a bot text; a second content lead approves it', async ({
+  page,
+}) => {
+  const problems = collectConsoleProblems(page);
+  const expectNoSensitiveData = trackPrivacy(page);
+  await signIn(page, { permissions: CONTENT_LEAD, landing: /\/assistant\/texts$/ });
+  const warning = page.getByText(/1 text is not approved yet\./);
+  await expect(warning).toBeVisible();
+
+  // The text without an approved version: write a new version, keeping its placeholders.
+  const table = page.getByRole('table', { name: "The bot's texts" });
+  await table.getByRole('link', { name: 'match_one', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'match_one' })).toBeVisible();
+  await page.getByRole('button', { name: 'Write a new version' }).click();
+  const dialog = page.getByRole('dialog');
+  const body = dialog.getByRole('textbox', { name: 'Text (Gujarati)' });
+  await body.fill('ગામ: {village}');
+  await dialog.getByRole('button', { name: 'Save draft' }).click();
+  await expect(dialog.getByText('Keep {name} in the text.')).toBeVisible();
+  await body.fill('તમારું નામ {name} છે, ગામ {village}. શું આ તમે છો?');
+  await dialog.getByRole('button', { name: 'Save draft' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText('Draft v2 saved.')).toBeVisible();
+  // Her own draft: no Approve.
+  await expect(page.getByRole('button', { name: 'Approve this draft' })).toHaveCount(0);
+  await expect(
+    page.getByText('You wrote this draft; another person must approve it.'),
+  ).toBeVisible();
+
+  // A second content lead signs in on the same tab (the mock keeps the draft).
+  await page.getByRole('button', { name: /account menu$/ }).click();
+  await page.getByRole('menuitem', { name: 'Sign out' }).click();
+  await expect(page).toHaveURL(/\/sign-in$/);
+  await page.evaluate((codes) => window.__mockApi!.usePermissions(codes as never), CONTENT_LEAD);
+  await fillSignIn(page, OTHER_EMAIL, OTHER_PASSWORD);
+  await expect(page).toHaveURL(/\/assistant\/texts$/);
+  await expect(warning).toBeVisible();
+  await table.getByRole('link', { name: 'Review v2 of match_one' }).click();
+  await page.getByRole('button', { name: 'Approve this draft' }).click();
+  await expect(dialog.getByText('Members get this version from now on.')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Approve', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText('v2 approved.')).toBeVisible();
+
+  // Every text is approved now: the warning is gone.
+  await page.getByRole('link', { name: "The bot's texts" }).click();
+  await expect(table).toBeVisible();
+  await expect(page.getByText(/not approved yet/)).toHaveCount(0);
 
   expect(problems).toEqual([]);
   await expectNoSensitiveData();

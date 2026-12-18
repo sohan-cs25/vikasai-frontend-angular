@@ -4,10 +4,10 @@ import { setupWorker } from 'msw/browser';
 import { apiPath } from './api';
 
 import { handlers } from './handlers';
-import { fakeMe, type PermissionCode } from '../fixtures/foundation';
+import type { PermissionCode } from '../fixtures/foundation';
 import { defaultContacts, seedContacts } from './handlers/contacts';
 import { leavePoolCaseUntaken, resolveCaseElsewhere } from './handlers/cases';
-import { meHandler } from './handlers/foundation';
+import { permissionsHandler } from './handlers/foundation';
 import {
   fakeAlert,
   fakeEvent,
@@ -196,7 +196,7 @@ function exposeTestHooks(): void {
     usePermissions(codes) {
       // Kept for this tab, so a reload (`page.goto`) signs in with the same codes again.
       sessionStorage.setItem(PERMISSIONS_KEY, JSON.stringify(codes));
-      worker.use(meHandler(fakeMe(codes)));
+      worker.use(permissionsHandler(codes));
     },
     holdWeatherAlerts(minutesFromNow, enabled = true) {
       const now = Date.now();
@@ -223,7 +223,7 @@ export async function startMockApi(): Promise<void> {
   handleWorkerUpdateRejections();
   exposeTestHooks();
   const kept = sessionStorage.getItem(PERMISSIONS_KEY);
-  if (kept) worker.use(meHandler(fakeMe(JSON.parse(kept) as PermissionCode[])));
+  if (kept) worker.use(permissionsHandler(JSON.parse(kept) as PermissionCode[]));
   await worker.start({
     quiet: true,
     serviceWorker: { url: '/mockServiceWorker.js' },

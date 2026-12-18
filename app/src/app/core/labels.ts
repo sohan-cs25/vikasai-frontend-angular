@@ -427,6 +427,12 @@ const LABELS = {
     occupations: { label: 'By occupation' },
     general: { label: 'Members with no mapped occupation' },
   },
+  // 14-texts-and-governance (FE-GOV-2, FE-GOV-5): bot texts and term lists
+  text_status: {
+    draft: { label: 'Draft', tone: 'info' },
+    approved: { label: 'Approved', tone: 'success' },
+    superseded: { label: 'Replaced', tone: 'neutral' },
+  },
 } as const satisfies Readonly<Record<string, LabelTable>>;
 
 export type LabelKind = keyof typeof LABELS;

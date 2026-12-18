@@ -132,6 +132,9 @@ test.describe('every screen passes axe and the keyboard rules (constitution §4.
       '/aagewans/settings',
       // A sample Aagewan of the mocked API (testing/msw/handlers/aagewans.ts).
       '/aagewans/00000000-0000-4000-8000-0000000ae001',
+      // The bot's texts (testing/msw/handlers/texts.ts): one with buttons and placeholders.
+      '/assistant/texts',
+      '/assistant/texts/match_one',
     ]);
     expect(problems).toEqual([]);
   });

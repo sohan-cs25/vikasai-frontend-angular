@@ -17,6 +17,8 @@ import { seedPlaces } from './msw/handlers/places';
 import { seedAagewans } from './msw/handlers/aagewans';
 import { overrideCaseSummary, seedCases } from './msw/handlers/cases';
 import { resetSyncStore } from './msw/handlers/templates';
+import { seedTexts } from './msw/handlers/texts';
+import { resetSignedIn } from './msw/handlers/foundation';
 import { seedWeather } from './msw/handlers/weather';
 import { findSensitive } from './privacy';
 
@@ -50,6 +52,8 @@ afterEach(() => {
   executionPayloadVisible(true);
   resetSyncStore();
   seedWeather();
+  seedTexts();
+  resetSignedIn();
 });
 afterAll(() => server.close());
 

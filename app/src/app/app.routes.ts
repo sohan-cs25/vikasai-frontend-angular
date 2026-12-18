@@ -74,6 +74,12 @@ export const routes: Routes = [
         loadChildren: () =>
           import('./features/aagewans/aagewans.routes').then((m) => m.aagewansRoutes),
       }),
+      // The Assistant area (component 14): each screen needs its own code (FE-GOV-1).
+      {
+        path: 'assistant',
+        loadChildren: () =>
+          import('./features/assistant/assistant.routes').then((m) => m.assistantRoutes),
+      },
       ...withPermission('weather.read', {
         path: 'weather',
         loadChildren: () =>

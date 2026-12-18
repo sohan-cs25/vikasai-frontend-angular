@@ -195,6 +195,7 @@ describe('Phase 3 navigation and landing page (FE-FND-22, FE-FND-23)', () => {
       'Weather',
       'Cases',
       'Aagewans',
+      'Assistant',
     ]);
     expect(all.map((s) => s.heading ?? s.items[0]!.label)).toEqual(['Campaigns', 'Admin', 'Help']);
   });
@@ -221,6 +222,14 @@ describe('Phase 3 navigation and landing page (FE-FND-22, FE-FND-23)', () => {
     expect(land(CONTENT_LEAD)).toBe('/content');
     // Help is open to everyone and does not count as a screen.
     expect(land([])).toBeNull();
+  });
+
+  // covers: FE-FND-23 (until Content and Answers exist, a content lead lands on Bot texts;
+  // owner, 2026-12-18)
+  it('with the menu as built today, a content lead lands on Bot texts', () => {
+    expect(landingItem(APP_NAVIGATION, (c) => CONTENT_LEAD.includes(c))?.link).toBe(
+      '/assistant/texts',
+    );
   });
 
   // covers: AC-FE-FND-16

@@ -92,6 +92,9 @@ const DETAILS: Readonly<Record<string, Readonly<Record<string, string | null>>>>
     template_not_approved: 'The template is not approved.',
     template_parameters_not_headline:
       'The template must have exactly one body variable, used for the headline.',
+    // FE-GOV-3: a new version of a bot text.
+    placeholder_mismatch: 'Keep every placeholder of the text, for example {name}.',
+    button_mismatch: 'Keep the same buttons.',
   },
   permission_denied: {
     destination_not_allowed: "This number is not on the server's test list. Ask an administrator.",
@@ -110,12 +113,17 @@ const DETAILS: Readonly<Record<string, Readonly<Record<string, string | null>>>>
     advisories_on_other_account:
       'Enabled advisories use templates of the current account. Disable or change them first.',
     occupation_in_use: 'An advisory targets an occupation you removed. Change the advisory first.',
+    // FE-GOV-4, FE-GOV-6: approving a bot text or a term list.
+    same_person: 'Another person must approve what you wrote.',
+    not_a_draft: 'This is no longer a draft. It has been reloaded.',
   },
 };
 
 /** Field-specific wording that differs from the code's usual message. */
 const FIELD_SPECIFIC: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   required: { account_id: 'Choose the WhatsApp account for weather alerts first.' },
+  // FE-GOV-3: two buttons of a bot text with the same title.
+  duplicate_value: { buttons: 'Each button needs its own title.' },
 };
 
 function capitalise(text: string): string {
