@@ -34,16 +34,30 @@ const ROWS = [
     row_number: 2,
     outcome: 'created',
     error_code: null,
+    warning_code: null,
     contact_id: '00000000-0000-4000-8000-00000000c001',
   },
   {
     row_number: 3,
     outcome: 'updated',
     error_code: null,
+    warning_code: null,
     contact_id: '00000000-0000-4000-8000-00000000c002',
   },
-  { row_number: 4, outcome: 'error', error_code: 'invalid_phone', contact_id: null },
-  { row_number: 5, outcome: 'error', error_code: 'duplicate_in_file', contact_id: null },
+  {
+    row_number: 4,
+    outcome: 'error',
+    error_code: 'invalid_phone',
+    warning_code: null,
+    contact_id: null,
+  },
+  {
+    row_number: 5,
+    outcome: 'error',
+    error_code: 'duplicate_in_file',
+    warning_code: null,
+    contact_id: null,
+  },
 ] as const;
 
 async function open(url: string, permissions: readonly PermissionCode[] = ALL_PERMISSION_CODES) {
