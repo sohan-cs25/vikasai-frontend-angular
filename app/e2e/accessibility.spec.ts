@@ -123,6 +123,11 @@ test.describe('every screen passes axe and the keyboard rules (constitution §4.
       '/contacts/places/00000000-0000-4000-8000-0000000ca001',
       '/audiences',
       `/audiences/${AUDIENCE}`,
+      '/aagewans',
+      '/aagewans/incharges',
+      '/aagewans/settings',
+      // A sample Aagewan of the mocked API (testing/msw/handlers/aagewans.ts).
+      '/aagewans/00000000-0000-4000-8000-0000000ae001',
     ]);
     expect(problems).toEqual([]);
   });

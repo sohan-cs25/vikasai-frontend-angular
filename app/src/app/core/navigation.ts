@@ -12,6 +12,8 @@ export interface NavItem {
    * (FE-FND-22), so its own code is not checked.
    */
   readonly permission?: PermissionCode;
+  /** More codes the entry needs as well (all of them), such as Aagewan settings. */
+  readonly alsoNeeds?: readonly PermissionCode[];
   readonly children?: readonly NavItem[];
 }
 
@@ -69,6 +71,26 @@ export const APP_NAVIGATION: readonly NavSection[] = [
           { label: 'Events', link: '/weather/events', permission: 'weather.read' },
           { label: 'Checks', link: '/weather/checks', permission: 'weather.read' },
           { label: 'Setup', link: '/weather/setup', permission: 'weather.read' },
+        ],
+      },
+      {
+        // Aagewans (component 12, FE-AGW-5..9; T-1103). Aagewan settings also needs the
+        // template and account lists, so administrators only (owner, 2026-12-18).
+        label: 'Aagewans',
+        link: '/aagewans',
+        children: [
+          { label: 'Aagewans', link: '/aagewans', permission: 'aagewans.manage' },
+          {
+            label: 'District Incharges',
+            link: '/aagewans/incharges',
+            permission: 'aagewans.manage',
+          },
+          {
+            label: 'Aagewan settings',
+            link: '/aagewans/settings',
+            permission: 'aagewans.manage',
+            alsoNeeds: ['templates.read', 'whatsapp_accounts.read'],
+          },
         ],
       },
     ],

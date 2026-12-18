@@ -486,12 +486,15 @@ describe('Places (FE-AGW-1..4)', () => {
           location_id: IDS.adesar,
           body: { name: 'Adesur gaam' },
         });
-        const row = rowOf(
-          screen.getByRole('table', { name: 'Names not recognised' }),
-          'Adesur gaam',
-        );
-        expect(within(row).getByText(LINKED_IN_BACKGROUND)).toBeTruthy();
-        expect(within(row).queryByRole('button')).toBeNull();
+        // The row is marked once the dialog's close event arrives.
+        await vi.waitFor(() => {
+          const row = rowOf(
+            screen.getByRole('table', { name: 'Names not recognised' }),
+            'Adesur gaam',
+          );
+          expect(within(row).getByText(LINKED_IN_BACKGROUND)).toBeTruthy();
+          expect(within(row).queryByRole('button')).toBeNull();
+        }, WAIT);
       } finally {
         add.mockRestore();
       }
@@ -527,11 +530,14 @@ describe('Places (FE-AGW-1..4)', () => {
           name: 'Adesur gaam',
         });
         expect(path()).toBe('/contacts/places/not-recognised');
-        const row = rowOf(
-          screen.getByRole('table', { name: 'Names not recognised' }),
-          'Adesur gaam',
-        );
-        expect(within(row).getByText(LINKED_IN_BACKGROUND)).toBeTruthy();
+        // The row is marked once the dialog's close event arrives.
+        await vi.waitFor(() => {
+          const row = rowOf(
+            screen.getByRole('table', { name: 'Names not recognised' }),
+            'Adesur gaam',
+          );
+          expect(within(row).getByText(LINKED_IN_BACKGROUND)).toBeTruthy();
+        }, WAIT);
       } finally {
         create.mockRestore();
       }

@@ -17,9 +17,11 @@ export function visibleSections(
   navigation: readonly NavSection[],
   can: (code: PermissionCode) => boolean,
 ): NavSection[] {
+  const open = (item: NavItem) =>
+    (!item.permission || can(item.permission)) && (item.alsoNeeds ?? []).every(can);
   const visible = (item: NavItem): NavItem | null => {
-    if (!item.children?.length) return !item.permission || can(item.permission) ? item : null;
-    const children = item.children.filter((c) => !c.permission || can(c.permission));
+    if (!item.children?.length) return open(item) ? item : null;
+    const children = item.children.filter(open);
     if (children.length === 0) return null;
     const link = children.some((c) => c.link === item.link) ? item.link : children[0]!.link;
     return { ...item, link, children };
@@ -46,7 +48,8 @@ export function landingItem(
   if (can('campaigns.read')) {
     return { label: 'Campaigns', link: '/campaigns', permission: 'campaigns.read' };
   }
-  const allowed = (item: NavItem) => !!item.permission && can(item.permission);
+  const allowed = (item: NavItem) =>
+    !!item.permission && can(item.permission) && (item.alsoNeeds ?? []).every(can);
   const areas = navigation.flatMap((section) => section.items);
   for (const area of areas) {
     const main = area.children?.length ? area.children[0]! : area;

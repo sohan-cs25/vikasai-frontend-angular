@@ -193,6 +193,7 @@ describe('Phase 3 navigation and landing page (FE-FND-22, FE-FND-23)', () => {
       'Contacts',
       'Templates',
       'Weather',
+      'Aagewans',
     ]);
     expect(all.map((s) => s.heading ?? s.items[0]!.label)).toEqual(['Campaigns', 'Admin', 'Help']);
   });
