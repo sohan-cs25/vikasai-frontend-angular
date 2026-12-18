@@ -26,6 +26,7 @@ import {
   REASSIGN_NOTE,
   RESOLVE_NOTE,
 } from './cases.data';
+import { POOL_ONLY_NOT_LOADED, POOL_ONLY_NO_PERMISSION } from './reassign-case.dialog';
 import { IDENTITY_OUTCOME } from './resolve-case.dialog';
 
 const WAIT = { timeout: 5000 };
@@ -205,6 +206,29 @@ describe('Case page (FE-AGW-11..20)', () => {
       ]);
       expect(await screen.findByText(/The case was reassigned\./, {}, WAIT)).toBeTruthy();
       expect(text(head)).toContain('Test Aagewan 02');
+    });
+
+    // covers: FE-AGW-14 (the Aagewans list needs aagewans.manage)
+    it('Reassign without aagewans.manage says only the pool can be chosen and reads no list', async () => {
+      const head = await page(
+        IDS.complaint,
+        ALL_PERMISSION_CODES.filter((c) => c !== 'aagewans.manage'),
+      );
+      fireEvent.click(within(head).getByRole('button', { name: 'Reassign' }));
+      const d = await dialog();
+      expect(d.textContent).toContain(POOL_ONLY_NO_PERMISSION);
+      expect(requestsTo('GET', '/api/v1/aagewans')).toHaveLength(0);
+    });
+
+    // covers: FE-AGW-14
+    it('Reassign says only the pool can be chosen when the Aagewans list cannot be loaded', async () => {
+      server.use(
+        http.get(apiPath('/aagewans'), () => errorResponse(500, 'internal_error', 'Failed')),
+      );
+      const head = await page(IDS.complaint);
+      fireEvent.click(within(head).getByRole('button', { name: 'Reassign' }));
+      const d = await dialog();
+      expect(await within(d).findByText(POOL_ONLY_NOT_LOADED, {}, WAIT)).toBeTruthy();
     });
 
     // covers: AC-FE-AGW-7, FE-AGW-20

@@ -28,7 +28,9 @@ import { CasesData } from './cases.data';
 type ReportState =
   | { readonly kind: 'loading' }
   | { readonly kind: 'ready'; readonly response: ActivityResponse }
-  | { readonly kind: 'error'; readonly error: ApiError };
+  | { readonly kind: 'error'; readonly error: ApiError }
+  /** The backend refused the period: only its message shows, at the period fields. */
+  | { readonly kind: 'refused' };
 
 /** "2.5" hours, or "—" when nothing was accepted or solved in the period. */
 export function hours(value: number | null): string {
@@ -60,7 +62,7 @@ export const ACTIVITY_COLUMNS: readonly { readonly label: string; readonly text:
  * recorded): a period (days in India, in the page URL; the backend's default is this month
  * up to today), one row per Aagewan (former ones marked) and what each column counts.
  * `400 period_too_long` (over 366 days) shows the backend's message at the period fields
- * (AC-FE-AGW-9). [Download CSV] asks for the same period and saves the file.
+ * (AC-FE-AGW-9), with no table and no empty text (nothing was read). [Download CSV] asks for the same period and saves the file.
  */
 @Component({
   selector: 'app-activity-page',
@@ -118,38 +120,40 @@ export const ACTIVITY_COLUMNS: readonly { readonly label: string; readonly text:
       <app-error-banner [error]="e" item="CSV" [canRetry]="true" (retry)="download()" />
     }
 
-    <app-screen-state
-      [status]="screenStatus()"
-      loadingText="Loading the activity…"
-      emptyText="No Aagewans in this period."
-      errorText="Could not load the activity."
-      [error]="error()"
-      (retry)="reload()"
-    >
-      @if (response(); as r) {
-        <app-data-table
-          label="Aagewan activity"
-          [rows]="r.results"
-          [columns]="columns"
-          [count]="r.count"
-          [query]="query"
-        >
-          <ng-template appCell="aagewan" let-row>
-            <span class="app-text-wrap">{{ row.aagewan.display_name }}</span>
-            @if (!row.active) {
-              <span class="former"> (former)</span>
+    @if (!refused()) {
+      <app-screen-state
+        [status]="screenStatus()"
+        loadingText="Loading the activity…"
+        emptyText="No Aagewans in this period."
+        errorText="Could not load the activity."
+        [error]="error()"
+        (retry)="reload()"
+      >
+        @if (response(); as r) {
+          <app-data-table
+            label="Aagewan activity"
+            [rows]="r.results"
+            [columns]="columns"
+            [count]="r.count"
+            [query]="query"
+          >
+            <ng-template appCell="aagewan" let-row>
+              <span class="app-text-wrap">{{ row.aagewan.display_name }}</span>
+              @if (!row.active) {
+                <span class="former"> (former)</span>
+              }
+            </ng-template>
+          </app-data-table>
+          <h2>What the columns count</h2>
+          <dl class="explain">
+            @for (c of explanations; track c.label) {
+              <dt>{{ c.label }}</dt>
+              <dd>{{ c.text }}</dd>
             }
-          </ng-template>
-        </app-data-table>
-        <h2>What the columns count</h2>
-        <dl class="explain">
-          @for (c of explanations; track c.label) {
-            <dt>{{ c.label }}</dt>
-            <dd>{{ c.text }}</dd>
-          }
-        </dl>
-      }
-    </app-screen-state>
+          </dl>
+        }
+      </app-screen-state>
+    }
   `,
   styles: `
     .period {
@@ -233,9 +237,10 @@ export class ActivityPageComponent {
     const s = this.#state();
     return s.kind === 'error' ? s.error : null;
   });
+  readonly refused = computed(() => this.#state().kind === 'refused');
   readonly screenStatus = computed<ScreenStatus>(() => {
     const s = this.#state();
-    if (s.kind === 'loading') return 'loading';
+    if (s.kind === 'loading' || s.kind === 'refused') return 'loading';
     if (s.kind === 'error') return s.error.status === 403 ? 'forbidden' : 'error';
     return s.response.count === 0 ? 'empty' : 'ready';
   });
@@ -288,7 +293,7 @@ export class ActivityPageComponent {
       this.periodProblem.set(
         detail ? (detailMessage(state.error.code, detail) ?? detail.message) : state.error.message,
       );
-      this.#state.set({ kind: 'ready', response: emptyReport() });
+      this.#state.set({ kind: 'refused' });
       return;
     }
     if (state.kind !== 'loading') this.periodProblem.set(null);
@@ -338,8 +343,4 @@ export class ActivityPageComponent {
       this.downloading.set(false);
     }
   }
-}
-
-function emptyReport(): ActivityResponse {
-  return { count: 0, page: 1, page_size: 50, first_day: '', last_day: '', results: [] };
 }

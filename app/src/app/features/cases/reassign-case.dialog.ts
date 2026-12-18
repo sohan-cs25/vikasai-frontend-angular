@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -6,10 +6,11 @@ import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/materia
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
-import { catchError, firstValueFrom, of } from 'rxjs';
+import { catchError, firstValueFrom, map, of } from 'rxjs';
 
 import type { StaffCaseDetail } from '../../api/generated/models/staff-case-detail';
 import { asApiError, type ApiError } from '../../core/api-error';
+import { PermissionService } from '../../core/permission.service';
 import { ErrorBannerComponent } from '../../ui/error-banner.component';
 import { AagewansData } from '../aagewans/aagewans.data';
 import { CasesData, REASSIGN_NOTE, caseActionFailure, type CaseDialogResult } from './cases.data';
@@ -17,11 +18,19 @@ import { CasesData, REASSIGN_NOTE, caseActionFailure, type CaseDialogResult } fr
 const NOTE_MAX = 2000;
 /** The value of "the pool" in the picker. */
 const POOL = 'pool';
+/** Without `aagewans.manage` the Aagewans list cannot be read (FE-AGW-14). */
+export const POOL_ONLY_NO_PERMISSION =
+  'Only the pool can be chosen: the Aagewans list is not available to you.';
+/** The Aagewans list could not be loaded. */
+export const POOL_ONLY_NOT_LOADED =
+  'Only the pool can be chosen: the Aagewans list could not be loaded. Close and try again to choose an Aagewan.';
 
 /**
  * Reassign (FE-AGW-14, `escalations.manage`): an active Aagewan or the pool (`aagewan_id`
  * null), with an optional note; "The new Aagewan is told; the case waits until she takes
- * it." A case that changed meanwhile closes the dialog as stale (FE-AGW-20).
+ * it." A case that changed meanwhile closes the dialog as stale (FE-AGW-20). The list of
+ * Aagewans needs `aagewans.manage`; without it, or when it cannot be loaded, the dialog says
+ * that only the pool can be chosen.
  */
 @Component({
   selector: 'app-reassign-case-dialog',
@@ -50,6 +59,9 @@ const POOL = 'pool';
         </mat-select>
         @if (to.hasError('required')) {
           <mat-error>Choose who gets it.</mat-error>
+        }
+        @if (poolOnly(); as why) {
+          <mat-hint>{{ why }}</mat-hint>
         }
       </mat-form-field>
       <mat-form-field appearance="outline">
@@ -90,12 +102,24 @@ export class ReassignCaseDialogComponent {
   readonly pool = POOL;
   readonly told = REASSIGN_NOTE;
   readonly current = this.#case.assigned_aagewan?.id ?? null;
-  readonly aagewans = toSignal(
-    inject(AagewansData)
-      .all(true)
-      .pipe(catchError(() => of([]))),
-    { initialValue: [] },
+  readonly #canList = inject(PermissionService).can('aagewans.manage');
+  readonly #list = toSignal(
+    this.#canList
+      ? inject(AagewansData)
+          .all(true)
+          .pipe(
+            map((list) => ({ list, failed: false })),
+            catchError(() => of({ list: [], failed: true })),
+          )
+      : of({ list: [], failed: false }),
+    { initialValue: { list: [], failed: false } },
   );
+  readonly aagewans = computed(() => this.#list().list);
+  /** Why only the pool is offered, if it is. */
+  readonly poolOnly = computed(() => {
+    if (!this.#canList) return POOL_ONLY_NO_PERMISSION;
+    return this.#list().failed ? POOL_ONLY_NOT_LOADED : null;
+  });
   readonly to = new FormControl('', { nonNullable: true, validators: Validators.required });
   readonly note = new FormControl('', {
     nonNullable: true,

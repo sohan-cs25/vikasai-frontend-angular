@@ -4,8 +4,8 @@ import { collectConsoleProblems } from './support/console';
 import { MSW_COOKIE_STORE_KEY } from './support/mock-session';
 import { trackPrivacy } from './support/privacy';
 
-// Journeys 3, 5, 6, 8, 9, 11 and 12 of specs/test-strategy.md §4 and the privacy tests of
-// §5 (T-701; journey 12 with FM10). Journeys 1, 2 and 4 are in journeys.spec.ts; 7 is contacts.spec.ts ("import"),
+// Journeys 3, 5, 6, 8, 9, 11, 12 and 13 of specs/test-strategy.md §4 and the privacy tests of
+// §5 (T-701; journey 12 with FM10, 13 with FM11). Journeys 1, 2 and 4 are in journeys.spec.ts; 7 is contacts.spec.ts ("import"),
 // 10 is weather.spec.ts ("events and checks"). Fake values from testing/fixtures.
 const EMAIL = 'test.user01@example.test';
 const PASSWORD = 'fake-password-01';
@@ -391,6 +391,85 @@ test('journey 11: a viewer sees the weather pages read-only', async ({ page }) =
       0,
     );
   }
+
+  expect(problems).toEqual([]);
+  await expectNoSensitiveData();
+});
+
+// covers: journey 13; AC-FE-AGW-2 (the badge, at most one read a minute), AC-FE-AGW-5
+// (take and resolve with notes and a reason), AC-FE-AGW-7 (a case changed meanwhile)
+test('journey 13: a case nobody took; take and resolve it, the badge goes down; a second user gets the stale message', async ({
+  page,
+}) => {
+  // The second user acts on a case that was resolved meanwhile: the backend answers 409.
+  const COMPLAINT = '00000000-0000-4000-8000-0000000ca001';
+  const problems = collectConsoleProblems(page, {
+    expectedConflict: [`/cases/${COMPLAINT}/reassign`],
+  });
+  const expectNoSensitiveData = trackPrivacy(page);
+  await page.clock.install();
+  await signIn(page);
+  const cases = nav(page)
+    .getByRole('link', { name: /^Cases/ })
+    .first();
+  await expect(cases).toHaveAccessibleName(/2 cases for staff/);
+
+  // The pool case waits past its time to take; the badge counts it on the next read.
+  await page.evaluate(() => window.__mockApi!.leavePoolCaseUntaken());
+  await page.clock.fastForward(60_000);
+  await cases.click();
+  await expect(cases).toHaveAccessibleName(/3 cases for staff/);
+
+  await page.getByRole('button', { name: /^Needs staff/ }).click();
+  await expect(page).toHaveURL(/view=for_staff/);
+  const table = page.getByRole('table', { name: 'Cases' });
+  await expect(table.getByRole('row')).toHaveCount(3);
+  await table.getByRole('link', { name: 'Asked for a person' }).click();
+
+  const head = page.getByRole('region', { name: 'Case' });
+  await expect(head).toContainText('No Aagewan (pool)');
+  await head.getByRole('button', { name: 'Take' }).click();
+  await expect(page.getByText('You took the case.')).toBeVisible();
+  await head.getByRole('button', { name: 'Resolve' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('textbox', { name: 'Notes' }).fill('Called her back.');
+  await dialog.getByRole('combobox', { name: 'Why the answer fell short' }).click();
+  await page.getByRole('option', { name: 'Needed personal help' }).click();
+  await dialog.getByRole('button', { name: 'Resolve' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole('heading', { name: 'Solved' })).toBeVisible();
+
+  // Within the minute the badge is not read again; on the next page after it, it goes down.
+  await cases.click();
+  await expect(cases).toHaveAccessibleName(/3 cases for staff/);
+  await page.clock.fastForward(60_000);
+  await page.getByRole('button', { name: /^Needs staff/ }).click();
+  await expect(cases).toHaveAccessibleName(/1 case for staff/);
+  await expect(table.getByRole('row')).toHaveCount(2);
+
+  // A second staff member opens the complaint that still needs staff.
+  await page.getByRole('button', { name: /account menu$/ }).click();
+  await page.getByRole('menuitem', { name: 'Sign out' }).click();
+  await expect(page).toHaveURL(/\/sign-in$/);
+  await fillSignIn(page, OTHER_EMAIL, OTHER_PASSWORD);
+  await expect(page).toHaveURL(/\/campaigns$/);
+  await cases.click();
+  await page.getByRole('button', { name: /^Needs staff/ }).click();
+  await expect(table.getByRole('row')).toHaveCount(2);
+  await table.getByRole('link').first().click();
+  await expect(page).toHaveURL(new RegExp(`/cases/${COMPLAINT}$`));
+  await expect(head.getByRole('button', { name: 'Reassign' })).toBeEnabled();
+
+  // Meanwhile another staff member resolves it in their own browser.
+  await page.evaluate((id) => window.__mockApi!.resolveCaseElsewhere(id), COMPLAINT);
+  await head.getByRole('button', { name: 'Reassign' }).click();
+  await dialog.getByRole('combobox', { name: 'Give it to' }).click();
+  await page.getByRole('option', { name: 'The pool (staff)' }).click();
+  await dialog.getByRole('button', { name: 'Reassign' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText('This case changed. It has been reloaded.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Solved' })).toBeVisible();
+  await expect(head.getByRole('button', { name: 'Reassign' })).toHaveCount(0);
 
   expect(problems).toEqual([]);
   await expectNoSensitiveData();

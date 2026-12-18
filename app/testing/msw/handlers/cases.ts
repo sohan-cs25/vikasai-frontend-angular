@@ -235,6 +235,33 @@ function stale(c: StaffCaseItem) {
   );
 }
 
+/**
+ * Journey 13: the pool case waited past its time to take and the second notice went out,
+ * so staff must look at it ("Needs staff", FE-AGW-10).
+ */
+export function leavePoolCaseUntaken(): void {
+  cases = cases.map((c) =>
+    c.id === FAKE_CASE_IDS.pool
+      ? {
+          ...c,
+          sla_breach_kind: 'ack',
+          sla_breached_at: '2026-12-16T08:00:00Z',
+          sla_second_notice_at: '2026-12-16T12:00:00Z',
+        }
+      : c,
+  );
+}
+
+/**
+ * Journey 13: another staff member resolved the case in their own browser (the mocked API
+ * keeps its data per tab, so their action is made here).
+ */
+export function resolveCaseElsewhere(id: string): void {
+  const extra = extras.get(id)!;
+  update(id, { status: 'resolved', resolved_at: NOW }, { kind: 'resolved', note: 'Solved.' });
+  extra.resolution_notes = 'Solved.';
+}
+
 const isOpen = (c: StaffCaseItem) => c.status === 'open' || c.status === 'in_progress';
 const isOverdue = (c: StaffCaseItem) => isOpen(c) && c.sla_breach_kind !== null;
 const isForStaff = (c: StaffCaseItem) => isOverdue(c) && c.sla_second_notice_at !== null;

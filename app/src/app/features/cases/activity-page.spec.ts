@@ -144,6 +144,10 @@ describe('Aagewan activity (FE-AGW-21)', () => {
     expect(
       (screen.getByRole('button', { name: 'Download CSV' }) as HTMLButtonElement).disabled,
     ).toBe(true);
+    // Nothing was read: no table, no empty text, no loading text.
+    expect(screen.queryByRole('table', { name: 'Aagewan activity' })).toBeNull();
+    expect(screen.queryByText('No Aagewans in this period.')).toBeNull();
+    expect(screen.queryByText('Loading the activity…')).toBeNull();
   });
 
   // covers: AC-FE-AGW-9 (the CSV uses the same from and to), FE-AGW-21

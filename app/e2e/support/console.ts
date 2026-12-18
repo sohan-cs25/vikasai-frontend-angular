@@ -24,6 +24,8 @@ import type { Page } from '@playwright/test';
  * Chromium's "status of 401" log for those paths is ignored. A test that opens an item
  * that does not exist on purpose (the "no longer exists" state, T-702) names its path in
  * `expectedNotFound`; only Chromium's "status of 404" log for that exact path is ignored.
+ * A journey that acts on an item someone else changed on purpose (journey 13) names its
+ * path in `expectedConflict`; only Chromium's "status of 409" log for that path is ignored.
  */
 export function collectConsoleProblems(
   page: Page,
@@ -31,10 +33,12 @@ export function collectConsoleProblems(
     expectedNetworkFailures = [],
     expectedUnauthorized = [],
     expectedNotFound = [],
+    expectedConflict = [],
   }: {
     expectedNetworkFailures?: readonly string[];
     expectedUnauthorized?: readonly string[];
     expectedNotFound?: readonly string[];
+    expectedConflict?: readonly string[];
   } = {},
 ): string[] {
   const problems: string[] = [];
@@ -90,6 +94,13 @@ export function collectConsoleProblems(
       source !== '' &&
       expectedNotFound.some((path) => new URL(source).pathname === `/api/v1${path}`);
     if (expected404) return;
+    const expected409 =
+      message
+        .text()
+        .startsWith('Failed to load resource: the server responded with a status of 409') &&
+      source !== '' &&
+      expectedConflict.some((path) => new URL(source).pathname === `/api/v1${path}`);
+    if (expected409) return;
     problems.push(`${message.type()}: ${message.text()}`);
     // Firefox prints logged objects as "JSHandle@object": add their text for the report.
     void Promise.all(

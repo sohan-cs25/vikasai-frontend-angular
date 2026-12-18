@@ -6,6 +6,7 @@ import { apiPath } from './api';
 import { handlers } from './handlers';
 import { fakeMe, type PermissionCode } from '../fixtures/foundation';
 import { defaultContacts, seedContacts } from './handlers/contacts';
+import { leavePoolCaseUntaken, resolveCaseElsewhere } from './handlers/cases';
 import { meHandler } from './handlers/foundation';
 import {
   fakeAlert,
@@ -110,6 +111,10 @@ export interface MockApiHooks {
   dispatchAlert(alertId: string, campaignId: string): void;
   /** Journey 9: the next staff alert is sent, but its answer never arrives. */
   loseNextStaffAlertAnswer(): void;
+  /** Journey 13: the pool case was not taken in time and needs staff (FE-AGW-10). */
+  leavePoolCaseUntaken(): void;
+  /** Journey 13: another staff member resolved the case meanwhile (FE-AGW-20). */
+  resolveCaseElsewhere(caseId: string): void;
   /** Call before signing in: `/auth/me` returns only these codes (role variants). */
   usePermissions(codes: readonly PermissionCode[]): void;
 }
@@ -181,6 +186,12 @@ function exposeTestHooks(): void {
     },
     loseNextStaffAlertAnswer() {
       loseNextTriggerResponse();
+    },
+    leavePoolCaseUntaken() {
+      leavePoolCaseUntaken();
+    },
+    resolveCaseElsewhere(caseId) {
+      resolveCaseElsewhere(caseId);
     },
     usePermissions(codes) {
       // Kept for this tab, so a reload (`page.goto`) signs in with the same codes again.
