@@ -1,7 +1,9 @@
 import { Injectable, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
 
+import type { CreateGrantRequest } from '../../api/generated/models/create-grant-request';
 import type { CreateUserRequest } from '../../api/generated/models/create-user-request';
+import type { GrantResponse } from '../../api/generated/models/grant-response';
 import type { RoleResponse } from '../../api/generated/models/role-response';
 import type { UpdateUserRequest } from '../../api/generated/models/update-user-request';
 import type { UserListResponse } from '../../api/generated/models/user-list-response';
@@ -89,6 +91,31 @@ export class UsersData {
 
   activate(id: string): Observable<UserResponse> {
     return this.#users.activateUserApiV1UsersUserIdActivatePost({ user_id: id });
+  }
+
+  /** FE-ADM-12: one user, for the user page. */
+  user(id: string): Observable<UserResponse> {
+    return this.#users.getUserApiV1UsersUserIdGet({ user_id: id });
+  }
+
+  /** FE-GOV-10: every temporary permission of the user, newest first. */
+  grants(id: string): Observable<GrantResponse[]> {
+    return this.#users
+      .listGrantsApiV1UsersUserIdGrantsGet({ user_id: id })
+      .pipe(map((list) => list.results));
+  }
+
+  /** FE-GOV-11: give a temporary reading permission. */
+  give(id: string, body: CreateGrantRequest): Observable<GrantResponse> {
+    return this.#users.giveGrantApiV1UsersUserIdGrantsPost({ user_id: id, body });
+  }
+
+  /** FE-GOV-12: withdraw it; it stops at once. */
+  revoke(id: string, grantId: string): Observable<GrantResponse> {
+    return this.#users.revokeGrantApiV1UsersUserIdGrantsGrantIdRevokePost({
+      user_id: id,
+      grant_id: grantId,
+    });
   }
 
   roles(): Observable<RoleResponse[]> {

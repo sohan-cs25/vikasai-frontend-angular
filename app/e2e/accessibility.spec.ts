@@ -156,6 +156,8 @@ test.describe('every screen passes axe and the keyboard rules (constitution §4.
     await signIn(page);
     await checkScreens(page, [
       '/admin/users',
+      // A user page with temporary permissions (FE-ADM-12; testing/msw/handlers/admin.ts).
+      '/admin/users/00000000-0000-4000-8000-000000000002',
       '/admin/roles',
       '/admin/settings',
       '/admin/whatsapp-accounts',

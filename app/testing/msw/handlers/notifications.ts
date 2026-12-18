@@ -21,14 +21,13 @@ import { fakeUser } from '../../fixtures/foundation';
 import {
   FAKE_CREATED_RULE_ID,
   FAKE_EXECUTION_ID,
-  FAKE_OTHER_USER_ID,
-  FAKE_OTHER_USER_NAME,
   FAKE_RULE_ID,
   fakeFirstRuleVersion,
   fakeRule,
   fakeRuleVersion,
   fakeRules,
 } from '../../fixtures/notifications';
+import { storedUsers } from './admin';
 import { apiPath } from '../api';
 import { storedContacts as pickerContacts } from './contacts';
 import { storedTemplates } from './templates';
@@ -298,20 +297,14 @@ export const FAKE_ATTRIBUTE_KEYS = ['district', 'occupation', 'test_key_01'];
 
 /** Staff names for version creators (FE-WTH-25 rule; needs users.read). */
 export const usersHandlers = [
+  // One user from the mocked users (FE-WTH-25 names; the user page, FE-ADM-12).
   http.get<{ id: string }, never, UserResponse | ErrorEnvelope>(
     apiPath('/users/:id'),
     ({ params }) => {
-      if (params.id !== FAKE_OTHER_USER_ID) return errorResponse(404, 'not_found', 'Not found.');
-      return HttpResponse.json<UserResponse>({
-        id: FAKE_OTHER_USER_ID,
-        full_name: FAKE_OTHER_USER_NAME,
-        email: 'test.user02@example.test',
-        role: 'operator',
-        is_active: true,
-        last_login_at: null,
-        created_at: '2026-11-01T09:00:00Z',
-        updated_at: '2026-11-01T09:00:00Z',
-      });
+      const user = storedUsers().find((u) => u.id === params.id);
+      return user
+        ? HttpResponse.json<UserResponse>(user)
+        : errorResponse(404, 'not_found', 'Not found.');
     },
   ),
 ];

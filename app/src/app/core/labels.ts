@@ -432,6 +432,12 @@ const LABELS = {
     general: { label: 'Members with no mapped occupation' },
   },
   // 14-texts-and-governance (FE-GOV-2, FE-GOV-5): bot texts and term lists
+  // FE-GOV-10: a temporary permission (owner, 2026-12-18).
+  grant_status: {
+    active: { label: 'In force', tone: 'success' },
+    expired: { label: 'Ended', tone: 'neutral' },
+    revoked: { label: 'Withdrawn', tone: 'neutral' },
+  },
   text_status: {
     draft: { label: 'Draft', tone: 'info' },
     approved: { label: 'Approved', tone: 'success' },

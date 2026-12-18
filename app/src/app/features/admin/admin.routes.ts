@@ -31,6 +31,14 @@ const anyAdminCode: CanMatchFn = () => {
  */
 export const adminRoutes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'users' },
+  // A user's page (FE-ADM-12, T-1204), before `users` so its No-access route does not
+  // catch `users/:id`.
+  ...withPermission('users.read', {
+    path: 'users/:id',
+    title: 'User · VikasAI',
+    data: { heading: 'User' },
+    loadComponent: () => import('./user-page.component').then((m) => m.UserPageComponent),
+  }),
   ...withPermission('users.read', {
     path: 'users',
     title: 'Users · VikasAI',

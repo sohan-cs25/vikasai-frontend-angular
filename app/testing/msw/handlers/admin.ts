@@ -9,7 +9,9 @@ import type { ApiClientResponse } from '../../../src/app/api/generated/models/ap
 import type { ApiClientWithKeyResponse } from '../../../src/app/api/generated/models/api-client-with-key-response';
 import type { BusinessSettingsResponse } from '../../../src/app/api/generated/models/business-settings-response';
 import type { ChangeRoleRequest } from '../../../src/app/api/generated/models/change-role-request';
+import type { CreateGrantRequest } from '../../../src/app/api/generated/models/create-grant-request';
 import type { CreateUserRequest } from '../../../src/app/api/generated/models/create-user-request';
+import type { GrantResponse } from '../../../src/app/api/generated/models/grant-response';
 import type { ErrorEnvelope } from '../../../src/app/api/generated/models/error-envelope';
 import type { RoleListResponse } from '../../../src/app/api/generated/models/role-list-response';
 import type { CreateApiClientRequest } from '../../../src/app/api/generated/models/create-api-client-request';
@@ -117,7 +119,132 @@ let users: UserResponse[] = defaultUsers();
 /** Resets the mocked users (`testing/setup.ts`), optionally with others. */
 export function seedUsers(list: UserResponse[] = defaultUsers()): void {
   users = list.map((u) => ({ ...u }));
+  grants = defaultGrants();
 }
+
+/**
+ * Temporary permissions (FE-GOV-10..12), as `identity/services/grants.py` answers. By
+ * default Test User 02 (an operator) has Read conversations in force until 20 Dec and an
+ * ended Read SEWA's member list.
+ */
+const ME_ID = '00000000-0000-4000-8000-000000000001';
+const GRANTABLE = ['conversations.read', 'interactions.read', 'members.read', 'escalations.read'];
+/** What each mocked role already has, of the grantable permissions. */
+const ROLE_HAS: Readonly<Record<string, readonly string[]>> = {
+  administrator: GRANTABLE,
+  governance: ['interactions.read', 'escalations.read'],
+};
+
+function defaultGrants(): GrantResponse[] {
+  return [
+    {
+      id: '00000000-0000-4000-8000-0000000e0001',
+      user_id: FAKE_OTHER_USER_ID,
+      permission: 'conversations.read',
+      reason: 'Complaint from a test village',
+      status: 'active',
+      expires_at: '2026-12-20T12:30:00Z',
+      granted_by: ME_ID,
+      revoked_at: null,
+      revoked_by: null,
+      created_at: '2026-12-16T05:00:00Z',
+    },
+    {
+      id: '00000000-0000-4000-8000-0000000e0002',
+      user_id: FAKE_OTHER_USER_ID,
+      permission: 'members.read',
+      reason: 'Quarterly check',
+      status: 'expired',
+      expires_at: '2026-11-30T12:30:00Z',
+      granted_by: ME_ID,
+      revoked_at: null,
+      revoked_by: null,
+      created_at: '2026-11-20T05:00:00Z',
+    },
+  ];
+}
+
+let grants: GrantResponse[] = defaultGrants();
+let nextGrant = 100;
+
+function grantConflict(code: string, message: string) {
+  return errorResponse(409, 'conflict', message, { details: [{ field: null, code, message }] });
+}
+
+function grantInvalid(field: string, code: string, message: string) {
+  return errorResponse(400, 'validation_error', 'Invalid grant', {
+    details: [{ field, code, message }],
+  });
+}
+
+export const grantsHandlers = [
+  http.get<{ id: string }>(apiPath('/users/:id/grants'), ({ params }) => {
+    if (!find(params.id)) return errorResponse(404, 'not_found', 'User not found.');
+    const results = grants
+      .filter((g) => g.user_id === params.id)
+      .sort((a, b) => b.created_at.localeCompare(a.created_at));
+    return HttpResponse.json({ results });
+  }),
+  http.post<{ id: string }, CreateGrantRequest, GrantResponse | ErrorEnvelope>(
+    apiPath('/users/:id/grants'),
+    async ({ params, request }) => {
+      const user = find(params.id);
+      if (!user) return errorResponse(404, 'not_found', 'User not found.');
+      const body = await request.json();
+      const now = Date.now();
+      const end = Date.parse(body.expires_at);
+      if (!GRANTABLE.includes(body.permission)) {
+        return grantInvalid('permission', 'not_grantable', 'Only reading permissions can be given');
+      }
+      if (end <= now)
+        return grantInvalid('expires_at', 'in_the_past', 'The end must be in the future');
+      if (end > now + 30 * 86_400_000) {
+        return grantInvalid('expires_at', 'too_long', 'At most 30 days from now');
+      }
+      if (!user.is_active) return grantConflict('user_inactive', 'The user is deactivated');
+      if ((ROLE_HAS[user.role] ?? []).includes(body.permission)) {
+        return grantConflict('already_in_role', 'Her role already has this permission');
+      }
+      if (
+        grants.some(
+          (g) => g.user_id === user.id && g.permission === body.permission && g.status === 'active',
+        )
+      ) {
+        return grantConflict(
+          'already_granted',
+          'She has this permission already; withdraw it first',
+        );
+      }
+      const grant: GrantResponse = {
+        id: `00000000-0000-4000-8000-0000000e${String(nextGrant++).padStart(4, '0')}`,
+        user_id: user.id,
+        permission: body.permission,
+        reason: body.reason,
+        status: 'active',
+        expires_at: body.expires_at,
+        granted_by: ME_ID,
+        revoked_at: null,
+        revoked_by: null,
+        created_at: new Date(now).toISOString(),
+      };
+      grants = [grant, ...grants];
+      return HttpResponse.json(grant, { status: 201 });
+    },
+  ),
+  http.post<{ id: string; grantId: string }, never, GrantResponse | ErrorEnvelope>(
+    apiPath('/users/:id/grants/:grantId/revoke'),
+    ({ params }) => {
+      const grant = grants.find((g) => g.id === params.grantId && g.user_id === params.id);
+      if (!grant) return errorResponse(404, 'not_found', 'Grant not found.');
+      if (grant.status !== 'active')
+        return grantConflict('not_active', 'The grant has already ended');
+      grant.status = 'revoked';
+      grant.revoked_at = new Date().toISOString();
+      grant.revoked_by = ME_ID;
+      return HttpResponse.json(grant);
+    },
+  ),
+];
 
 export function storedUsers(): readonly UserResponse[] {
   return users;

@@ -3,12 +3,14 @@ import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatDialog } from '@angular/material/dialog';
-import { catchError, firstValueFrom, map, of, startWith, switchMap } from 'rxjs';
+import { RouterLink } from '@angular/router';
+import { EMPTY, catchError, firstValueFrom, map, of, startWith, switchMap } from 'rxjs';
 
 import type { UserListResponse } from '../../api/generated/models/user-list-response';
 import type { UserResponse } from '../../api/generated/models/user-response';
 import { asApiError, type ApiError } from '../../core/api-error';
 import { CanDirective } from '../../core/can.directive';
+import { allPages, MAX_PAGE_SIZE } from '../../core/all-pages';
 import { formatDateTime } from '../../core/formatters';
 import { ListQuery } from '../../core/list-query';
 import { PermissionService } from '../../core/permission.service';
@@ -16,6 +18,7 @@ import { SessionService } from '../../core/session.service';
 import { CellDirective, DataTableComponent, type DataColumn } from '../../ui/data-table.component';
 import { DialogsService } from '../../ui/dialogs/dialogs.service';
 import { ScreenStateComponent, type ScreenStatus } from '../../ui/screen-state.component';
+import { AccessReviewData } from './access-review.data';
 import { ChangeRoleDialogComponent } from './change-role.dialog';
 import { UserDialogComponent, type UserDialogData } from './user.dialog';
 import { DEACTIVATE_WARNING, LAST_ADMIN, UsersData, roleLabel } from './users.data';
@@ -35,6 +38,7 @@ type ListState =
   selector: 'app-users-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    RouterLink,
     MatButtonModule,
     MatCheckboxModule,
     CanDirective,
@@ -75,9 +79,12 @@ type ListState =
           [query]="query"
         >
           <ng-template appCell="name" let-row>
-            <span class="app-text-wrap">{{ row.full_name }}</span>
+            <a class="app-text-wrap" [routerLink]="['/admin/users', row.id]">{{ row.full_name }}</a>
             @if (isMe(row)) {
               <span class="me">(you)</span>
+            }
+            @if (temporary()[row.id]; as n) {
+              <span class="temporary">+{{ n }} temporary</span>
             }
           </ng-template>
           <ng-template appCell="email" let-row>
@@ -145,7 +152,8 @@ type ListState =
     .problem {
       color: var(--app-color-error);
     }
-    .me {
+    .me,
+    .temporary {
       color: var(--app-color-text-muted);
       margin-left: var(--app-space-1);
     }
@@ -177,6 +185,12 @@ export class UsersPageComponent {
     ...(this.#permissions.can('users.manage') ? [{ id: 'actions', header: 'Actions' }] : []),
   ]);
 
+  /**
+   * FE-ADM-12: how many temporary permissions each user has in force, from the access
+   * review; only with `audit.read` (AC-FE-ADM-8: nothing is requested without it).
+   */
+  readonly temporary = signal<Readonly<Record<string, number>>>({});
+  readonly #accessReview = inject(AccessReviewData);
   readonly busy = signal(false);
   readonly notice = signal<string | null>(null);
   readonly problem = signal<string | null>(null);
@@ -218,6 +232,26 @@ export class UsersPageComponent {
         takeUntilDestroyed(),
       )
       .subscribe((state) => this.#state.set(state));
+    toObservable(this.#reload)
+      .pipe(
+        switchMap(() =>
+          this.#permissions.can('audit.read')
+            ? allPages((page) => this.#accessReview.users(page, MAX_PAGE_SIZE)).pipe(
+                catchError(() => of([])),
+              )
+            : EMPTY,
+        ),
+        takeUntilDestroyed(),
+      )
+      .subscribe((users) =>
+        this.temporary.set(
+          Object.fromEntries(
+            users
+              .filter((u) => u.temporary_permissions.length > 0)
+              .map((u) => [u.id, u.temporary_permissions.length]),
+          ),
+        ),
+      );
   }
 
   isMe(user: UserResponse): boolean {
