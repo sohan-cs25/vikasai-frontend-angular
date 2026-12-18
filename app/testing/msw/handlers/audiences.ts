@@ -193,8 +193,9 @@ export const audiencesHandlers = [
     apiPath('/audiences/:id/count'),
     ({ params }) => {
       const a = find(params.id);
+      // The mock knows no place status: nobody is counted without a place (B-9).
       return a
-        ? HttpResponse.json<AudienceCountResponse>({ count: countOf(a) })
+        ? HttpResponse.json<AudienceCountResponse>({ count: countOf(a), without_place: 0 })
         : errorResponse(404, 'not_found', 'Audience not found.');
     },
   ),

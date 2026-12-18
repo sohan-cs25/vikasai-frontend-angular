@@ -241,7 +241,7 @@ export class AudiencesService extends BaseService {
   /**
    * Count an audience's current eligible contacts.
    *
-   * No side effects. Covers: CON-16
+   * `count`: the audience's current eligible contacts. `without_place`: how many of them have a `location_status` other than `recognised` (LOC-12); they stay in `count` and are never left out of a send. List them with `GET /contacts?audience_id=…` and `location_status`.
    *
    * **Required permission:** `audiences.read`
    *
@@ -258,7 +258,7 @@ export class AudiencesService extends BaseService {
   /**
    * Count an audience's current eligible contacts.
    *
-   * No side effects. Covers: CON-16
+   * `count`: the audience's current eligible contacts. `without_place`: how many of them have a `location_status` other than `recognised` (LOC-12); they stay in `count` and are never left out of a send. List them with `GET /contacts?audience_id=…` and `location_status`.
    *
    * **Required permission:** `audiences.read`
    *

@@ -26,7 +26,7 @@ export class OperationsService extends BaseService {
   /**
    * List failed or stuck background work.
    *
-   * Dead-lettered and stuck work (JOB-4): failed or stuck outbox rows, orphaned or failed inbound provider events; delivery and expansion failures are added by later tasks. Newest first; no payload contents.
+   * Dead-lettered and stuck work (JOB-4). Sources: `outbox` (background tasks), `inbound_event` (WhatsApp status updates), `inbound_message` (members' messages), `delivery` (message deliveries), `campaign_expansion` (campaign recipients), `campaign_schedule` (scheduled campaigns), `schedule_occurrence` (scheduled rule runs), `weather_check`, `weather_check_run` and `weather_dispatch` (weather alerts). Newest first; no payload contents.
    *
    * **Required permission:** `ops.read`
    *
@@ -43,7 +43,7 @@ export class OperationsService extends BaseService {
   /**
    * List failed or stuck background work.
    *
-   * Dead-lettered and stuck work (JOB-4): failed or stuck outbox rows, orphaned or failed inbound provider events; delivery and expansion failures are added by later tasks. Newest first; no payload contents.
+   * Dead-lettered and stuck work (JOB-4). Sources: `outbox` (background tasks), `inbound_event` (WhatsApp status updates), `inbound_message` (members' messages), `delivery` (message deliveries), `campaign_expansion` (campaign recipients), `campaign_schedule` (scheduled campaigns), `schedule_occurrence` (scheduled rule runs), `weather_check`, `weather_check_run` and `weather_dispatch` (weather alerts). Newest first; no payload contents.
    *
    * **Required permission:** `ops.read`
    *

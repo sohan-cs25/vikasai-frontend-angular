@@ -7,4 +7,9 @@ export interface AudienceCountResponse {
    * Current eligible contacts (archived/erased excluded)
    */
   count: number;
+
+  /**
+   * How many of them have no fully recognised place: `location_status` `none`, `partial` or `unrecognised` (LOC-12). They are counted in `count` too
+   */
+  without_place: number;
 }

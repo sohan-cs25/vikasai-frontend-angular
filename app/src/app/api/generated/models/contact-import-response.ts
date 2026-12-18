@@ -15,6 +15,11 @@ export interface ContactImportResponse {
   file_size: number;
   finished_at: (string | null);
   id: string;
+
+  /**
+   * Rows with `warning_code` `place_not_recognised`, from row results (LOC-10)
+   */
+  places_not_recognised: number;
   processed_rows: number;
   started_at: (string | null);
   status: ImportStatus;

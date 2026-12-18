@@ -191,6 +191,7 @@ export type { HealthResponse } from './models/health-response';
 export type { IdentityDecision } from './models/identity-decision';
 export type { ImportCounts } from './models/import-counts';
 export type { ImportRowOutcome } from './models/import-row-outcome';
+export type { ImportRowWarning } from './models/import-row-warning';
 export type { ImportStatus } from './models/import-status';
 export type { InboundMediaStatus } from './models/inbound-media-status';
 export type { InboundMessageType } from './models/inbound-message-type';

@@ -12,6 +12,7 @@ import { ConsentState } from '../../models/consent-state';
 import { ContactListResponse } from '../../models/contact-list-response';
 import { ContactOrigin } from '../../models/contact-origin';
 import { ContactStatus } from '../../models/contact-status';
+import { LocationStatus } from '../../models/location-status';
 import { MemberStatus } from '../../models/member-status';
 import { OnboardingStatus } from '../../models/onboarding-status';
 import { VerificationStatus } from '../../models/verification-status';
@@ -77,6 +78,16 @@ export interface ListContactsApiV1ContactsGet$Params {
   created_via?: (ContactOrigin | null);
 
 /**
+ * Place status as shown on each contact (LOC-6); repeat the parameter for several: a contact matches any of them (LOC-11)
+ */
+  location_status?: (Array<LocationStatus> | null);
+
+/**
+ * Only the audience's current eligible contacts, as its count. Needs `audiences.read` as well (`403`); an unknown audience is a `400` on `audience_id`
+ */
+  audience_id?: (string | null);
+
+/**
  * Page number (1-indexed)
  */
   page?: number;
@@ -104,6 +115,8 @@ export function listContactsApiV1ContactsGet(http: HttpClient, rootUrl: string, 
     rb.query('onboarded_from', params.onboarded_from, {});
     rb.query('onboarded_to', params.onboarded_to, {});
     rb.query('created_via', params.created_via, {});
+    rb.query('location_status', params.location_status, {});
+    rb.query('audience_id', params.audience_id, {});
     rb.query('page', params.page, {});
     rb.query('page_size', params.page_size, {});
   }

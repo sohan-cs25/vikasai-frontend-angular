@@ -653,6 +653,7 @@ export function seedImport(
         }
       : { created: 0, updated: 0, skipped: 0, error: 0 },
     error_code: null,
+    places_not_recognised: done ? rows.filter((r) => r.warning_code).length : 0,
     created_at: createdAt,
     started_at: '2026-11-17T10:12:01Z',
     finished_at: done ? '2026-11-17T10:12:30Z' : null,
@@ -681,6 +682,7 @@ function readImport(id: unknown): StoredImport | undefined {
       skipped: count('skipped'),
       error: count('error'),
     },
+    places_not_recognised: stored.rows.filter((r) => r.warning_code).length,
     finished_at: '2026-11-27T09:00:30Z',
   };
   return stored;
@@ -694,16 +696,30 @@ function rowsOf(csv: string): ContactImportRowResponse[] {
     const phone = (line.split(',')[0] ?? '').trim();
     const row_number = i + 2;
     if (!VALID.test(phone)) {
-      return { row_number, outcome: 'error', error_code: 'invalid_phone', contact_id: null };
+      return {
+        row_number,
+        outcome: 'error',
+        error_code: 'invalid_phone',
+        warning_code: null,
+        contact_id: null,
+      };
     }
     if (seen.has(phone)) {
-      return { row_number, outcome: 'error', error_code: 'duplicate_in_file', contact_id: null };
+      return {
+        row_number,
+        outcome: 'error',
+        error_code: 'duplicate_in_file',
+        warning_code: null,
+        contact_id: null,
+      };
     }
     seen.add(phone);
     return {
       row_number,
       outcome: 'created',
       error_code: null,
+      // The mock knows no place list: no row is flagged place_not_recognised (B-9).
+      warning_code: null,
       contact_id: `00000000-0000-4000-8000-0000000c${String(row_number).padStart(4, '0')}`,
     };
   });

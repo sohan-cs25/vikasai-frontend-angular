@@ -53,7 +53,7 @@ export class ContactsService extends BaseService {
   /**
    * List contacts.
    *
-   * Covers: CON-7, MBR-1 (member filters)
+   * Covers: CON-7, MBR-1 (member filters), LOC-11 (place status and audience)
    *
    * **Required permission:** `contacts.read`
    *
@@ -70,7 +70,7 @@ export class ContactsService extends BaseService {
   /**
    * List contacts.
    *
-   * Covers: CON-7, MBR-1 (member filters)
+   * Covers: CON-7, MBR-1 (member filters), LOC-11 (place status and audience)
    *
    * **Required permission:** `contacts.read`
    *

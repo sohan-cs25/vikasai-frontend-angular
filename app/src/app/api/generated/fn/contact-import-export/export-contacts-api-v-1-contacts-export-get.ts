@@ -11,6 +11,7 @@ import { ConsentPurpose } from '../../models/consent-purpose';
 import { ConsentState } from '../../models/consent-state';
 import { ContactOrigin } from '../../models/contact-origin';
 import { ContactStatus } from '../../models/contact-status';
+import { LocationStatus } from '../../models/location-status';
 import { MemberStatus } from '../../models/member-status';
 import { OnboardingStatus } from '../../models/onboarding-status';
 import { VerificationStatus } from '../../models/verification-status';
@@ -54,6 +55,16 @@ export interface ExportContactsApiV1ContactsExportGet$Params {
  * How the contact was created (T-1313)
  */
   created_via?: (ContactOrigin | null);
+
+/**
+ * Place status as shown on each contact (LOC-6); repeat the parameter for several: a contact matches any of them (LOC-11)
+ */
+  location_status?: (Array<LocationStatus> | null);
+
+/**
+ * Only the audience's current eligible contacts, as its count. Needs `audiences.read` as well (`403`); an unknown audience is a `400` on `audience_id`
+ */
+  audience_id?: (string | null);
 }
 
 export function exportContactsApiV1ContactsExportGet(http: HttpClient, rootUrl: string, params?: ExportContactsApiV1ContactsExportGet$Params, context?: HttpContext): Observable<StrictHttpResponse<any>> {
@@ -73,6 +84,8 @@ export function exportContactsApiV1ContactsExportGet(http: HttpClient, rootUrl: 
     rb.query('onboarded_from', params.onboarded_from, {});
     rb.query('onboarded_to', params.onboarded_to, {});
     rb.query('created_via', params.created_via, {});
+    rb.query('location_status', params.location_status, {});
+    rb.query('audience_id', params.audience_id, {});
   }
 
   return http.request(

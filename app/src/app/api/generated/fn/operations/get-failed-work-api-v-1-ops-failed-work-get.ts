@@ -12,7 +12,7 @@ import { FailedWorkListResponse } from '../../models/failed-work-list-response';
 export interface GetFailedWorkApiV1OpsFailedWorkGet$Params {
 
 /**
- * Only items from this source
+ * Only items from this source (see above)
  */
   source?: (string | null);
 

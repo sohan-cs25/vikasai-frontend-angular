@@ -21,7 +21,7 @@ export interface FailedWorkItem {
   reason: string;
 
   /**
-   * outbox | inbound_event (later: delivery, expansion)
+   * Where the item comes from: `outbox`, `inbound_event`, `inbound_message`, `delivery`, `campaign_expansion`, `campaign_schedule`, `schedule_occurrence`, `weather_check`, `weather_check_run` or `weather_dispatch` (JOB-4)
    */
   source: string;
   state: string;
