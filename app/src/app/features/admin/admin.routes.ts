@@ -70,6 +70,14 @@ export const adminRoutes: Routes = [
     data: { heading: 'Audit log' },
     loadComponent: () => import('./audit-page.component').then((m) => m.AuditPageComponent),
   }),
+  // The access review (FE-GOV-7..9, T-1203); opening it is recorded.
+  ...withPermission('audit.read', {
+    path: 'access-review',
+    title: 'Access review · VikasAI',
+    data: { heading: 'Access review' },
+    loadComponent: () =>
+      import('./access-review-page.component').then((m) => m.AccessReviewPageComponent),
+  }),
   ...withPermission('ops.read', {
     path: 'failed-work',
     title: 'Failed work · VikasAI',

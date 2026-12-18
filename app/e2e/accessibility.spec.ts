@@ -125,6 +125,15 @@ test.describe('every screen passes axe and the keyboard rules (constitution §4.
       '/contacts/places/00000000-0000-4000-8000-0000000ca001',
       '/audiences',
       `/audiences/${AUDIENCE}`,
+    ]);
+    expect(problems).toEqual([]);
+  });
+
+  // Split from the group above when it outgrew its time (T-1108): Phase 3 screens.
+  test('cases, Aagewans and the assistant', async ({ page }) => {
+    const problems = collectConsoleProblems(page);
+    await signIn(page);
+    await checkScreens(page, [
       '/cases',
       '/cases/activity',
       // A sample case of the mocked API (testing/msw/handlers/cases.ts): an identity check.
@@ -152,6 +161,8 @@ test.describe('every screen passes axe and the keyboard rules (constitution §4.
       '/admin/whatsapp-accounts',
       '/admin/api-clients',
       '/admin/audit',
+      '/admin/access-review',
+      '/admin/access-review?tab=users',
       '/admin/failed-work',
     ]);
     expect(problems).toEqual([]);

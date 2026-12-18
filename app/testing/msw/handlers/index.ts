@@ -18,6 +18,7 @@ import {
 } from './notifications';
 import { recipientsHandlers } from './recipients';
 import { templatesHandlers } from './templates';
+import { accessReviewsHandlers } from './access-reviews';
 import { termListsHandlers } from './term-lists';
 import { textsHandlers } from './texts';
 import { weatherHandlers } from './weather';
@@ -52,4 +53,5 @@ export const handlers = [
   ...weatherHandlers,
   ...textsHandlers,
   ...termListsHandlers,
+  ...accessReviewsHandlers,
 ];
