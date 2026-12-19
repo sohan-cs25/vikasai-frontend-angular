@@ -15,6 +15,7 @@ import { ScreenStateComponent, type ScreenStatus } from '../../ui/screen-state.c
 import { StatusBadgeComponent } from '../../ui/status-badge.component';
 import { formatDay } from '../weather/checks';
 import { AdvisoryFormComponent } from './advisory.form';
+import { CaseStudiesComponent } from './case-studies.component';
 import { ContentData, EXPIRED_NOTE, isExpired, type VersionSaved } from './content.data';
 export { savedText } from './content.data';
 import {
@@ -48,12 +49,19 @@ export const NO_VERSION = 'No version yet. Add the first version so the content 
  * each linking to its page (FE-KNW-7). [Add a version] (`content.manage`) opens the form
  * of its category, or for a Document the file upload (FE-KNW-5); the saved version's page
  * then opens with what happened (T-1303). [Change expiry or area] (`content.manage`,
- * FE-KNW-13) changes the item's expiry date or area.
+ * FE-KNW-13) changes the item's expiry date or area. A scheme shows its case-study files to
+ * `content.manage` (FE-KNW-16, AC-FE-KNW-7).
  */
 @Component({
   selector: 'app-content-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, MatButtonModule, ScreenStateComponent, StatusBadgeComponent],
+  imports: [
+    RouterLink,
+    MatButtonModule,
+    CaseStudiesComponent,
+    ScreenStateComponent,
+    StatusBadgeComponent,
+  ],
   template: `
     <a class="back" routerLink="/content"><span aria-hidden="true">←</span> Content</a>
     @if (notice(); as text) {
@@ -132,6 +140,9 @@ export const NO_VERSION = 'No version yet. Add the first version so the content 
               }
             </tbody>
           </table>
+        }
+        @if (d.category === 'scheme' && canManage()) {
+          <app-case-studies [documentId]="d.id" />
         }
       }
     </app-screen-state>

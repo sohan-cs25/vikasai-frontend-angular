@@ -327,7 +327,7 @@ test('the panel on the contact and audience screens shows their guides', async (
   await expect(
     region.getByRole('heading', { level: 2, name: 'How to import contacts from a CSV file' }),
   ).toBeVisible();
-  await nav.getByRole('link', { name: 'Tags' }).click();
+  await nav.getByRole('link', { name: 'Tags', exact: true }).click();
   await expect(
     region.getByRole('heading', { level: 2, name: 'How to create and use tags' }),
   ).toBeVisible();

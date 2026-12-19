@@ -119,3 +119,40 @@ test('content: send a draft for review, approve it and make it live', async ({ p
   await expect(page.getByText('Version 3 is live.')).toBeVisible();
   expect(problems).toEqual([]);
 });
+
+// covers: FE-KNW-14, AC-FE-KNW-6 (results grouped by language)
+test('content: try the search and see results by language', async ({ page }) => {
+  const problems = collectConsoleProblems(page);
+  await signIn(page);
+  await page
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'Try the search' })
+    .click();
+  await expect(page).toHaveURL(/\/content\/search$/);
+  await page.getByRole('textbox', { name: 'Question' }).fill('ગરમીમાં શું કરવું?');
+  await page.getByRole('button', { name: 'Search' }).click();
+  await expect(page.getByRole('region', { name: 'Gujarati' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'English' })).toContainText('Applications closed');
+  await expect(page.getByText('Scores in different languages cannot be compared.')).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
+// covers: FE-KNW-16 (a real multipart upload; the unit tests stub it)
+test('content: attach a case-study file to a scheme', async ({ page }) => {
+  const problems = collectConsoleProblems(page);
+  await signIn(page);
+  await openContent(page);
+  await page.getByRole('link', { name: 'Old-age pension' }).click();
+  await expect(page.getByRole('table', { name: 'Case studies' })).toContainText(
+    'pension-case-study.pdf',
+  );
+  await page.getByLabel('Case-study file').setInputFiles({
+    name: 'story.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('A sample case study.'),
+  });
+  await page.getByRole('button', { name: 'Attach file' }).click();
+  await expect(page.getByText('File attached.')).toBeVisible();
+  await expect(page.getByRole('table', { name: 'Case studies' })).toContainText('story.txt');
+  expect(problems).toEqual([]);
+});

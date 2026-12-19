@@ -6,8 +6,8 @@ import { withPermission } from '../../core/permission.guard';
  * SEWA's content (component 11), behind `content.read` (app.routes): `/content`
  * (FE-KNW-1), `/content/missing-gujarati` (FE-KNW-2) and `/content/:documentId`
  * (FE-KNW-3..5); `/content/import` (FE-KNW-6, `content.manage`);
- * `/content/versions/:versionId` (FE-KNW-7..9). Search and occupation tags come with
- * their tasks.
+ * `/content/versions/:versionId` (FE-KNW-7..9); `/content/search` (FE-KNW-14) and
+ * `/content/occupation-tags` (FE-KNW-15).
  */
 export const contentRoutes: Routes = [
   {
@@ -30,6 +30,19 @@ export const contentRoutes: Routes = [
     data: { heading: 'Import spreadsheet' },
     loadComponent: () => import('./content-import.component').then((m) => m.ContentImportComponent),
   }),
+  {
+    path: 'search',
+    title: 'Try the search · VikasAI',
+    data: { heading: 'Try the search' },
+    loadComponent: () => import('./search-page.component').then((m) => m.SearchPageComponent),
+  },
+  {
+    path: 'occupation-tags',
+    title: 'Occupation tags · VikasAI',
+    data: { heading: 'Occupation tags' },
+    loadComponent: () =>
+      import('./occupation-tags.component').then((m) => m.OccupationTagsComponent),
+  },
   {
     path: 'versions/:versionId',
     title: 'Content version · VikasAI',

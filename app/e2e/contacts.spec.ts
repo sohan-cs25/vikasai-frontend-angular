@@ -182,7 +182,10 @@ test('tags: create, rename, delete with the contact count', async ({ page }) => 
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page).toHaveURL(/\/campaigns$/);
 
-  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Tags' }).click();
+  await page
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'Tags', exact: true })
+    .click();
   const table = page.getByRole('table', { name: 'Tags' });
   await expect(table).toContainText('farmer');
 

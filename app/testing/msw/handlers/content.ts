@@ -1,5 +1,6 @@
 import { http, HttpResponse } from 'msw';
 
+import type { CaseStudyResponse } from '../../../src/app/api/generated/models/case-study-response';
 import type { ContentDocumentListResponse } from '../../../src/app/api/generated/models/content-document-list-response';
 import type { ContentDocumentResponse } from '../../../src/app/api/generated/models/content-document-response';
 import type { ContentImportResponse } from '../../../src/app/api/generated/models/content-import-response';
@@ -11,6 +12,9 @@ import type { CreateVersionRequest } from '../../../src/app/api/generated/models
 import type { ErrorEnvelope } from '../../../src/app/api/generated/models/error-envelope';
 import type { OccupationTagListResponse } from '../../../src/app/api/generated/models/occupation-tag-list-response';
 import type { ApproveVersionRequest } from '../../../src/app/api/generated/models/approve-version-request';
+import type { ReplaceOccupationTagsRequest } from '../../../src/app/api/generated/models/replace-occupation-tags-request';
+import type { SearchContentRequest } from '../../../src/app/api/generated/models/search-content-request';
+import type { SearchHitResponse } from '../../../src/app/api/generated/models/search-hit-response';
 import type { UpdateDocumentRequest } from '../../../src/app/api/generated/models/update-document-request';
 import type { UpdateVersionRequest } from '../../../src/app/api/generated/models/update-version-request';
 import { FAKE_TEMPLATE_ID } from '../../fixtures/campaigns';
@@ -27,7 +31,11 @@ import { signedInUserId } from './foundation';
  * occupation tags, and editing a version (FE-KNW-8: `knowledge/review.py`) or correcting
  * a file's text as a new version (FE-KNW-9); the steps (FE-KNW-10..12) and the item's
  * expiry and area (FE-KNW-13). An approved version's search is prepared over the next
- * looks at it (Waiting, Preparing, Ready for search). Sample titles and texts only, no member data.
+ * looks at it (Waiting, Preparing, Ready for search). The search (FE-KNW-14) finds the
+ * live, unexpired versions as `search.py` does (advisories and "Needs an Aagewan" content
+ * in Gujarati only); a question with "nothing" finds nothing and one with "unavailable"
+ * answers `503`. The occupation tags can be replaced (FE-KNW-15) and schemes have
+ * case-study files (FE-KNW-16); a file named like "same" is already attached. Sample titles and texts only, no member data.
  *
  * A file's name says how its reading goes: "scan" cannot be read (`no_text_layer`),
  * "gujarati" is read with the `indic_pdf_text` warning, "slow" stays being read; any other
@@ -42,6 +50,7 @@ export const CONTENT_IDS = {
   program: '00000000-0000-4000-8000-0000000c0d05',
   guide: '00000000-0000-4000-8000-0000000c0d06',
   signs: '00000000-0000-4000-8000-0000000c0d07',
+  pension: '00000000-0000-4000-8000-0000000c0d08',
 } as const;
 
 /** Versions the tests open (FE-KNW-7..9). */
@@ -51,6 +60,7 @@ export const VERSION_IDS = {
   eShram: '00000000-0000-4000-8000-0000000cd0201',
   guide: '00000000-0000-4000-8000-0000000cd0601',
   signs: '00000000-0000-4000-8000-0000000cd0701',
+  pension: '00000000-0000-4000-8000-0000000cd0801',
 } as const;
 
 /** The sample text of a file, as read and as a person corrected it. */
@@ -247,6 +257,22 @@ function defaultDocuments(): StoredDocument[] {
       ],
     },
     {
+      doc: base(CONTENT_IDS.pension, 'Old-age pension', 'scheme', '2026-11-01T08:00:00Z'),
+      versions: [
+        version('d08', 1, 'production_ready', 'en', '2026-11-01T08:00:00Z', {
+          scheme: {
+            name: 'Old-age pension',
+            description: 'A monthly pension for workers aged 60 and above.',
+            active_from: '2026-01-01',
+            active_until: '2027-12-31',
+            application_deadline: '2026-03-31',
+          },
+          qa_checklist: checked('2026-11-01T10:00:00Z', false),
+          index_status: 'indexed',
+        }),
+      ],
+    },
+    {
       doc: base(CONTENT_IDS.oldFlood, 'Flood safety 2025', 'advisory', '2026-01-05T08:00:00Z', {
         expiry_date: '2026-01-31',
       }),
@@ -365,6 +391,8 @@ let store = defaultDocuments();
 /** Back to the default content (the global test setup calls this after every test). */
 export function seedContent(): void {
   store = defaultDocuments();
+  occupationTags = defaultTags();
+  caseStudies = defaultCaseStudies();
   nextId = 100;
 }
 
@@ -431,12 +459,147 @@ function invalid(field: string, code: string, message: string) {
   });
 }
 
-const OCCUPATION_TAGS: OccupationTagListResponse['results'] = [
-  { code: 'farmers', name: 'Farmers', enabled: true },
-  { code: 'salt_pan_workers', name: 'Salt-pan workers', enabled: true },
-  { code: 'street_vendors', name: 'Street vendors', enabled: true },
-  { code: 'old_tag', name: 'Old tag', enabled: false },
-];
+function defaultTags(): OccupationTagListResponse['results'] {
+  return [
+    { code: 'farmers', name: 'Farmers', enabled: true },
+    { code: 'old_tag', name: 'Old tag', enabled: false },
+    { code: 'salt_pan_workers', name: 'Salt-pan workers', enabled: true },
+    { code: 'street_vendors', name: 'Street vendors', enabled: true },
+  ];
+}
+
+let occupationTags = defaultTags();
+
+/** FE-KNW-15 as `replace_occupation_tags`: a tag content uses cannot be removed. */
+function replaceTags(body: ReplaceOccupationTagsRequest) {
+  const codes = body.tags.map((t) => t.code);
+  if (new Set(codes).size !== codes.length) {
+    return invalid('tags', 'duplicate_value', 'Tag codes must be unique');
+  }
+  const used = new Set(
+    store.flatMap((s) => s.versions.map((v) => v.detail.occupation_tag).filter(Boolean)),
+  );
+  if (occupationTags.some((t) => !codes.includes(t.code) && used.has(t.code))) {
+    return errorResponse(409, 'conflict', 'Content uses an occupation tag being removed', {
+      details: [
+        {
+          field: 'tags',
+          code: 'occupation_tag_in_use',
+          message: 'Disable the tag instead of removing it',
+        },
+      ],
+    });
+  }
+  occupationTags = body.tags
+    .map((t) => ({ code: t.code, name: t.name, enabled: t.enabled ?? true }))
+    .sort((a, b) => a.code.localeCompare(b.code));
+  return HttpResponse.json<OccupationTagListResponse>({ results: occupationTags });
+}
+
+function defaultCaseStudies(): CaseStudyResponse[] {
+  return [
+    {
+      id: '00000000-0000-4000-8000-0000000c5d01',
+      document_id: CONTENT_IDS.pension,
+      file_name: 'pension-case-study.pdf',
+      mime_type: 'application/pdf',
+      size_bytes: 245_760,
+      uploaded_by: null,
+      created_at: '2026-11-02T08:00:00Z',
+    },
+  ];
+}
+
+let caseStudies = defaultCaseStudies();
+
+/** FE-KNW-16 as `add_case_study`: schemes only; the same file again is the same row. */
+export function addCaseStudy(
+  documentId: string,
+  fileName: string | null,
+  size: number,
+): { readonly status: 200 | 201; readonly file: CaseStudyResponse } | Refusal {
+  const s = store.find((d) => d.doc.id === documentId);
+  if (!s) {
+    return {
+      error: { status: 404, code: 'not_found', message: 'Document not found', details: [] },
+    };
+  }
+  if (!fileName) return refused('file', 'required', 'A file is required');
+  if (s.doc.category !== 'scheme') {
+    return refused('category', 'scheme_only', 'Case studies belong to scheme documents');
+  }
+  const same = caseStudies.find((c) => c.document_id === documentId && /same/i.test(fileName));
+  if (same) return { status: 200, file: same };
+  const file: CaseStudyResponse = {
+    id: `00000000-0000-4000-8000-0000000c5${String(nextId++).padStart(3, '0')}`,
+    document_id: documentId,
+    file_name: fileName,
+    mime_type: 'application/octet-stream',
+    size_bytes: size,
+    uploaded_by: signedInUserId(),
+    created_at: new Date().toISOString(),
+  };
+  caseStudies.push(file);
+  return { status: 201, file };
+}
+
+/** The text of a live version, as the search would quote it. */
+function searchText(v: StoredVersion): string {
+  const d = v.detail;
+  return (
+    d.advisory?.advisory_text ??
+    d.scheme?.description ??
+    d.reviewed_text ??
+    Object.values(d.fields ?? {})[0] ??
+    ''
+  );
+}
+
+/** FE-KNW-14 as `search_knowledge`: live, unexpired content, highest score first. */
+function search(body: SearchContentRequest) {
+  if (/unavailable/i.test(body.query)) {
+    return errorResponse(503, 'dependency_unavailable', 'Search is unavailable');
+  }
+  if (/nothing/i.test(body.query)) return HttpResponse.json({ results: [] });
+  const today = todayInIndia();
+  const hits: SearchHitResponse[] = [];
+  for (const s of store) {
+    if (!unexpired(s, today)) continue;
+    const v = s.versions.find((x) => x.summary.tier === 'production_ready');
+    if (!v) continue;
+    const d = v.detail;
+    const language = v.summary.language;
+    if ((s.doc.category === 'advisory' || v.escalate) && language !== 'gu') continue;
+    if (body.languages && !body.languages.includes(language)) continue;
+    if (d.member_only && !body.member) continue;
+    if (body.hazard_tag && d.hazard_tag && d.hazard_tag !== body.hazard_tag) continue;
+    if (body.occupation_tag && d.occupation_tag && d.occupation_tag !== body.occupation_tag) {
+      continue;
+    }
+    const scheme = d.scheme as
+      | { active_from?: string; active_until?: string; application_deadline?: string }
+      | null
+      | undefined;
+    hits.push({
+      chunk_id: `${v.summary.id.slice(0, -4)}c${String(hits.length).padStart(3, '0')}`,
+      version_id: v.summary.id,
+      document_id: s.doc.id,
+      document_title: s.doc.title,
+      category: s.doc.category,
+      language,
+      score: 0.82 - hits.length * 0.11,
+      escalation_flag: v.escalate ? 'escalate' : 'routine',
+      anchor: s.doc.category === 'general' ? 'page 1' : 'description',
+      text: searchText(v),
+      section_id: `${v.summary.id.slice(0, -4)}5${String(hits.length).padStart(3, '0')}`,
+      section_title: s.doc.title,
+      active_from: scheme?.active_from ?? null,
+      active_until: scheme?.active_until ?? null,
+      application_deadline: scheme?.application_deadline ?? null,
+    });
+  }
+  return HttpResponse.json({ results: hits });
+}
 
 const ENTRY_OF: Readonly<Record<string, keyof CreateVersionRequest>> = {
   advisory: 'advisory',
@@ -807,7 +970,7 @@ function updateVersion(s: StoredDocument, v: StoredVersion, body: UpdateVersionR
   if (sent.has('occupation_tag')) {
     if (
       body.occupation_tag &&
-      !OCCUPATION_TAGS.some((t) => t.code === body.occupation_tag && t.enabled)
+      !occupationTags.some((t) => t.code === body.occupation_tag && t.enabled)
     ) {
       return invalid('occupation_tag', 'unknown_occupation_tag', 'Not an enabled occupation tag');
     }
@@ -951,7 +1114,7 @@ export const contentHandlers = [
       }
       if (
         body.occupation_tag &&
-        !OCCUPATION_TAGS.some((t) => t.code === body.occupation_tag && t.enabled)
+        !occupationTags.some((t) => t.code === body.occupation_tag && t.enabled)
       ) {
         return invalid('occupation_tag', 'unknown_occupation_tag', 'Not an enabled occupation tag');
       }
@@ -1075,6 +1238,46 @@ export const contentHandlers = [
     },
   ),
   http.get(apiPath('/content/occupation-tags'), () =>
-    HttpResponse.json<OccupationTagListResponse>({ results: OCCUPATION_TAGS }),
+    HttpResponse.json<OccupationTagListResponse>({ results: occupationTags }),
   ),
+  // FE-KNW-15.
+  http.put<never, ReplaceOccupationTagsRequest>(
+    apiPath('/content/occupation-tags'),
+    async ({ request }) => replaceTags(await request.json()),
+  ),
+  // FE-KNW-14.
+  http.post<never, SearchContentRequest>(apiPath('/content/search'), async ({ request }) =>
+    search(await request.json()),
+  ),
+  // FE-KNW-16.
+  http.get<{ id: string }>(apiPath('/content/documents/:id/case-studies'), ({ params }) =>
+    store.some((d) => d.doc.id === params.id)
+      ? HttpResponse.json({ results: caseStudies.filter((c) => c.document_id === params.id) })
+      : errorResponse(404, 'not_found', 'Document not found'),
+  ),
+  http.post<{ id: string }>(
+    apiPath('/content/documents/:id/case-studies'),
+    async ({ params, request }) => {
+      const form = await request.formData();
+      const file = form.get('file');
+      const result = addCaseStudy(
+        params.id,
+        file instanceof File ? file.name : null,
+        file instanceof File ? file.size : 0,
+      );
+      return 'error' in result
+        ? errorResponse(result.error.status, result.error.code, result.error.message, {
+            details: result.error.details,
+          })
+        : HttpResponse.json<CaseStudyResponse>(result.file, { status: result.status });
+    },
+  ),
+  http.get<{ id: string }>(apiPath('/content/case-studies/:id/file'), ({ params }) => {
+    const found = caseStudies.find((c) => c.id === params.id);
+    return found
+      ? new HttpResponse(new Blob(['Sample case study.'], { type: found.mime_type }), {
+          headers: { 'Content-Type': found.mime_type },
+        })
+      : errorResponse(404, 'not_found', 'Case study not found');
+  }),
 ];

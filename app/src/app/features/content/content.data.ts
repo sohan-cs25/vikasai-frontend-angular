@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { type Observable, map } from 'rxjs';
 
+import type { CaseStudyResponse } from '../../api/generated/models/case-study-response';
 import type { ContentCategory } from '../../api/generated/models/content-category';
 import type { ContentDocumentListResponse } from '../../api/generated/models/content-document-list-response';
 import type { ContentDocumentResponse } from '../../api/generated/models/content-document-response';
@@ -13,6 +14,8 @@ import type { ContentVertical } from '../../api/generated/models/content-vertica
 import type { CreateDocumentRequest } from '../../api/generated/models/create-document-request';
 import type { CreateVersionRequest } from '../../api/generated/models/create-version-request';
 import type { OccupationTagItem } from '../../api/generated/models/occupation-tag-item';
+import type { SearchContentRequest } from '../../api/generated/models/search-content-request';
+import type { SearchContentResponse } from '../../api/generated/models/search-content-response';
 import type { TemplateResponse } from '../../api/generated/models/template-response';
 import type { UpdateDocumentRequest } from '../../api/generated/models/update-document-request';
 import type { UpdateVersionRequest } from '../../api/generated/models/update-version-request';
@@ -294,6 +297,51 @@ export class ContentData {
   importSheet(category: ContentCategory, file: File): Observable<ContentImportResponse> {
     return this.#api.importContentApiV1ContentImportsPost({
       body: { category, file: file as never },
+    });
+  }
+
+  /** FE-KNW-14: what the assistant would find; the question is not stored. */
+  search(body: SearchContentRequest): Observable<SearchContentResponse> {
+    return this.#api.searchContentApiV1ContentSearchPost({ body });
+  }
+
+  /** FE-KNW-15: every occupation tag, enabled or not, in code order. */
+  allOccupationTags(): Observable<OccupationTagItem[]> {
+    return this.#api.listOccupationTagsApiV1ContentOccupationTagsGet().pipe(map((r) => r.results));
+  }
+
+  /** FE-KNW-15: replaces the whole list. */
+  replaceOccupationTags(tags: OccupationTagItem[]): Observable<OccupationTagItem[]> {
+    return this.#api
+      .replaceOccupationTagsApiV1ContentOccupationTagsPut({ body: { tags } })
+      .pipe(map((r) => r.results));
+  }
+
+  /** FE-KNW-16: a scheme's case-study files (`content.manage`). */
+  caseStudies(documentId: string): Observable<CaseStudyResponse[]> {
+    return this.#api
+      .listCaseStudiesApiV1ContentDocumentsDocumentIdCaseStudiesGet({ document_id: documentId })
+      .pipe(map((r) => r.results));
+  }
+
+  /**
+   * FE-KNW-16: attach a file. The generated client keeps no body (the contract's `200` has
+   * no schema): the status says whether it was already attached.
+   */
+  addCaseStudy(documentId: string, file: File): Observable<'created' | 'unchanged'> {
+    return this.#api
+      .addCaseStudyApiV1ContentDocumentsDocumentIdCaseStudiesPost$Response({
+        document_id: documentId,
+        // The generated type says string; multipart bodies carry the File itself.
+        body: { file: file as never },
+      })
+      .pipe(map((r) => (r.status === 200 ? 'unchanged' : 'created')));
+  }
+
+  /** FE-KNW-16: one file's bytes; each download is recorded by the backend. */
+  caseStudyFile(id: string): Observable<Blob> {
+    return this.#api.downloadCaseStudyApiV1ContentCaseStudiesCaseStudyIdFileGet({
+      case_study_id: id,
     });
   }
 

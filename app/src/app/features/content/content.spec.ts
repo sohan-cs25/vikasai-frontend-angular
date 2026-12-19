@@ -118,6 +118,7 @@ describe("SEWA's content (FE-KNW-1..4)", () => {
       'Climate school sessions',
       'Heatwave guide for Aagewans',
       'Signs of heat stroke',
+      'Old-age pension',
       'Flood safety 2025',
     ]);
     expect(rows[0]!.textContent).toContain('Advisory');
@@ -129,8 +130,8 @@ describe("SEWA's content (FE-KNW-1..4)", () => {
     expect(rows[1]!.textContent).toContain('Scheme');
     expect(rows[1]!.textContent).toContain('—');
     expect(rows[1]!.textContent).toContain('QA approved');
-    expect(rows[6]!.textContent).toContain('Members no longer find it');
-    expect(within(rows[6]!).getByText(/Members no longer find it/).className).toContain('expired');
+    expect(rows[7]!.textContent).toContain('Members no longer find it');
+    expect(within(rows[7]!).getByText(/Members no longer find it/).className).toContain('expired');
     const missing = await screen.findByRole(
       'link',
       { name: '1 item members cannot find: no Gujarati version →' },

@@ -158,6 +158,9 @@ test.describe('every screen passes axe and the keyboard rules (constitution §4.
       '/content/versions/00000000-0000-4000-8000-0000000cd0601',
       '/content/versions/00000000-0000-4000-8000-0000000cd0102',
       '/content/versions/00000000-0000-4000-8000-0000000cd0201',
+      '/content/search',
+      '/content/occupation-tags',
+      '/content/00000000-0000-4000-8000-0000000c0d08',
     ]);
     expect(problems).toEqual([]);
   });
