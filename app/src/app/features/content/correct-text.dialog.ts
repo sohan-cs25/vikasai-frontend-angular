@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, signal, DestroyRef } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
@@ -8,6 +8,7 @@ import { firstValueFrom } from 'rxjs';
 
 import type { ContentVersionResponse } from '../../api/generated/models/content-version-response';
 import { type ApiError, asApiError } from '../../core/api-error';
+import { UNSAVED_RESTORED_NOTICE, UnsavedInputService } from '../../core/unsaved-input.service';
 import { ErrorBannerComponent } from '../../ui/error-banner.component';
 import { ContentData, type VersionSaved } from './content.data';
 import { NEED_TEXT, WAIT_FOR_READING, textLang } from './version-edit.form';
@@ -37,6 +38,9 @@ export interface CorrectTextData {
     <h2 mat-dialog-title>Correct the text of version {{ data.version.version_no }}</h2>
     <form [formGroup]="form" (ngSubmit)="save()" aria-label="Correct the text">
       <mat-dialog-content>
+        @if (restored()) {
+          <p class="notice" role="status">ⓘ {{ restoredNotice }}</p>
+        }
         <p class="meta">The corrected text becomes a new draft, which is checked again.</p>
         <div class="side-by-side">
           <section aria-labelledby="dialog-read-heading">
@@ -112,6 +116,13 @@ export class CorrectTextDialogComponent {
     { nonNullable: true, validators: [Validators.required, Validators.pattern(/\S/)] },
   );
   readonly form = new FormGroup({ reviewed_text: this.text });
+  /** FE-FND-4 (T-1308): kept at a session end; its page reopens this dialog to restore it. */
+  readonly restored = inject(UnsavedInputService).register(
+    'correct-text',
+    this.form,
+    inject(DestroyRef),
+  );
+  readonly restoredNotice = UNSAVED_RESTORED_NOTICE;
   readonly running = signal(false);
   readonly problem = signal<string | null>(null);
   readonly error = signal<ApiError | null>(null);

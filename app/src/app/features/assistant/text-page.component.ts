@@ -8,6 +8,7 @@ import { catchError, combineLatest, firstValueFrom, map, of, startWith, switchMa
 import type { MessageTextResponse } from '../../api/generated/models/message-text-response';
 import type { MessageTextVersion } from '../../api/generated/models/message-text-version';
 import { asApiError, type ApiError } from '../../core/api-error';
+import { UnsavedInputService } from '../../core/unsaved-input.service';
 import { messageFor } from '../../core/error-messages';
 import { formatDateTime } from '../../core/formatters';
 import { PermissionService } from '../../core/permission.service';
@@ -257,6 +258,9 @@ export class TextPageComponent {
   readonly #dialog = inject(MatDialog);
   readonly #names = inject(StaffNamesService);
   readonly #permissions = inject(PermissionService);
+  /** FE-FND-4 (T-1308): input kept for a dialog of this page reopens it once, after loading. */
+  readonly #unsaved = inject(UnsavedInputService);
+  #reopenChecked = false;
   readonly #session = inject(SessionService);
   readonly #key = toSignal(inject(ActivatedRoute).paramMap.pipe(map((p) => p.get('key') ?? '')), {
     initialValue: '',
@@ -332,6 +336,11 @@ export class TextPageComponent {
         // A reload after an action keeps the page on screen instead of the loading state.
         if (state.kind === 'loading' && this.#state().kind === 'ready') return;
         this.#state.set(state);
+        // FE-FND-4: the new-version form reopens with its kept input.
+        if (state.kind === 'ready' && !this.#reopenChecked) {
+          this.#reopenChecked = true;
+          if (this.canWrite() && this.#unsaved.pending('text-version')) void this.write();
+        }
       });
   }
 

@@ -614,6 +614,61 @@ test('journey 15: a content lead uploads, corrects, sends and approves a file; a
   await expectNoSensitiveData();
 });
 
+// covers: FE-FND-4, AC-FE-FND-4 (T-1308: a long-text form on a page, and one in a dialog that
+// its page reopens)
+test('unsaved input: the corrected text and the Correct the text dialog come back after a session end', async ({
+  page,
+}) => {
+  const problems = collectConsoleProblems(page, { expectedUnauthorized: ['/weather/'] });
+  const expectNoSensitiveData = trackPrivacy(page);
+  const sent: string[] = [];
+  page.on('request', (r) => {
+    if (['PATCH', 'POST'].includes(r.method()) && r.url().includes('/api/v1/content/'))
+      sent.push(`${r.method()} ${r.url()}`);
+  });
+  await page.clock.install();
+  await signIn(page);
+  const restored = page.getByText('Your unsaved changes were restored. Review them and save.');
+
+  // A form on the page: the corrected text of a file draft.
+  await nav(page).getByRole('link', { name: 'Content', exact: true }).first().click();
+  await page.getByRole('link', { name: 'Heatwave guide for Aagewans' }).click();
+  await page.getByRole('link', { name: 'v1', exact: true }).click();
+  const edit = page.getByRole('form', { name: 'Edit version 1' });
+  await edit.getByRole('textbox', { name: 'Corrected text' }).fill('ગરમીમાં છાંયડામાં રહો.');
+  await page.evaluate(() => window.__mockApi!.endSession());
+  await page.clock.fastForward(60_000);
+  await expect(page).toHaveURL(/\/sign-in/);
+  await fillSignIn(page, EMAIL, PASSWORD);
+  await expect(page).toHaveURL(/\/content\/versions\//);
+  await expect(edit.getByRole('textbox', { name: 'Corrected text' })).toHaveValue(
+    'ગરમીમાં છાંયડામાં રહો.',
+  );
+  await expect(restored).toBeVisible();
+
+  // A form in a dialog: Correct the text on a live file version reopens by itself.
+  await page.getByRole('link', { name: /Heatwave guide for Aagewans/ }).click();
+  await page.getByRole('main').getByRole('link', { name: 'Content', exact: true }).click();
+  await page.getByRole('link', { name: 'Signs of heat stroke' }).click();
+  await page.getByRole('link', { name: 'v1', exact: true }).click();
+  await page.getByRole('button', { name: 'Correct the text' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('textbox', { name: 'Corrected text' }).fill('તાવ આવે તો ડૉક્ટરને બતાવો.');
+  await page.evaluate(() => window.__mockApi!.endSession());
+  await page.clock.fastForward(60_000);
+  await expect(page).toHaveURL(/\/sign-in/);
+  await expect(dialog).toHaveCount(0);
+  await fillSignIn(page, EMAIL, PASSWORD);
+  await expect(dialog.getByRole('textbox', { name: 'Corrected text' })).toHaveValue(
+    'તાવ આવે તો ડૉક્ટરને બતાવો.',
+  );
+  await expect(dialog.getByText(/Your unsaved changes were restored/)).toBeVisible();
+  expect(sent).toEqual([]);
+
+  expect(problems).toEqual([]);
+  await expectNoSensitiveData();
+});
+
 // covers: test-strategy.md §5, FE-FND-19, AC-FE-FND-10
 test('privacy: after sign-out no token, user data or form data remains in browser storage', async ({
   page,

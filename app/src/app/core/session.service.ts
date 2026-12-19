@@ -1,4 +1,5 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
+import { MatDialog } from '@angular/material/dialog';
 import { Router } from '@angular/router';
 import {
   Observable,
@@ -51,6 +52,7 @@ export class SessionService {
   readonly #token = inject(AccessToken);
   readonly #router = inject(Router);
   readonly #unsaved = inject(UnsavedInputService);
+  readonly #dialog = inject(MatDialog);
 
   readonly #user = signal<UserMeResponse | null>(null);
   readonly #status = signal<SessionStatus>('unknown');
@@ -178,6 +180,9 @@ export class SessionService {
   #endSession(notice: SignInNotice): void {
     const userId = this.#user()?.id;
     if (userId) this.#unsaved.capture(userId);
+    // Open dialogs would cover the sign-in page and could no longer save: their input is
+    // kept above, and their page reopens them for the same user (FE-FND-4, T-1308).
+    this.#dialog.closeAll();
     const returnUrl = safeReturnUrl(this.#router.url);
     this.#clearLocal(notice);
     void this.#router.navigate([SIGN_IN], returnUrl ? { queryParams: { returnUrl } } : {});

@@ -29,6 +29,7 @@ import { formatDateTime } from '../../core/formatters';
 import { applyServerErrors } from '../../core/form-errors';
 import { type LabelKind, labelFor } from '../../core/labels';
 import { StaffNamesService } from '../../core/staff-names.service';
+import { UNSAVED_RESTORED_NOTICE, UnsavedInputService } from '../../core/unsaved-input.service';
 import { ErrorBannerComponent } from '../../ui/error-banner.component';
 import { ContentData } from './content.data';
 import { HAZARDS } from './version-form.shared';
@@ -83,6 +84,9 @@ function conflictText(error: ApiError): string | null {
   template: `
     @let v = version();
     <form [formGroup]="form" (ngSubmit)="save()" [attr.aria-label]="'Edit version ' + v.version_no">
+      @if (restored()) {
+        <p class="notice" role="status">ⓘ {{ restoredNotice }}</p>
+      }
       @if (isFile()) {
         <div class="side-by-side">
           <section aria-labelledby="read-text-heading">
@@ -217,9 +221,15 @@ function conflictText(error: ApiError): string | null {
 export class VersionEditComponent {
   readonly #data = inject(ContentData);
   readonly #names = inject(StaffNamesService);
+  readonly #unsaved = inject(UnsavedInputService);
+  readonly #destroyRef = inject(DestroyRef);
 
   readonly version = input.required<ContentVersionResponse>();
   readonly category = input.required<ContentCategory>();
+  /** FE-FND-4 (T-1308): input kept at a session end came back into the form. */
+  readonly restored = signal(false);
+  readonly restoredNotice = UNSAVED_RESTORED_NOTICE;
+  #registered = false;
   /** The saved version, as the backend returned it. */
   readonly changed = output<ContentVersionResponse>();
   /** The version moved on: the page loads it again. */
@@ -267,7 +277,14 @@ export class VersionEditComponent {
   constructor() {
     effect(() => {
       const v = this.version();
-      untracked(() => this.#fill(v));
+      untracked(() => {
+        this.#fill(v);
+        // FE-FND-4: registered once filled, so kept input is put back over the saved values.
+        if (!this.#registered) {
+          this.#registered = true;
+          this.restored.set(this.#unsaved.register('version-edit', this.form, this.#destroyRef)());
+        }
+      });
     });
     // A confirmation is for the text the person saw: editing the text clears the tick.
     this.form.controls.reviewed_text.valueChanges

@@ -9,6 +9,7 @@ import type { ContentDocumentResponse } from '../../api/generated/models/content
 import type { ContentVersionResponse } from '../../api/generated/models/content-version-response';
 import type { QaRecord } from '../../api/generated/models/qa-record';
 import { type ApiError, asApiError } from '../../core/api-error';
+import { UnsavedInputService } from '../../core/unsaved-input.service';
 import { formatDateTime } from '../../core/formatters';
 import { type LabelKind, labelFor } from '../../core/labels';
 import { PermissionService } from '../../core/permission.service';
@@ -403,6 +404,10 @@ export class VersionPageComponent {
   readonly #names = inject(StaffNamesService);
   readonly #permissions = inject(PermissionService);
   readonly #setHeading = inject(PageHeadingService).use();
+  /** FE-FND-4 (T-1308): input kept for a dialog of this page reopens it once, after loading. */
+  readonly #unsaved = inject(UnsavedInputService);
+  #reopenChecked = false;
+
   readonly #id = toSignal(
     inject(ActivatedRoute).paramMap.pipe(map((p) => p.get('versionId') ?? '')),
     { initialValue: '' },
@@ -519,7 +524,10 @@ export class VersionPageComponent {
         // A reload keeps the page on screen.
         if (state.kind === 'loading' && this.#state().kind === 'ready') return;
         this.#state.set(state);
-        if (state.kind === 'ready') this.#setHeading(`Version ${state.version.version_no}`);
+        if (state.kind === 'ready') {
+          this.#setHeading(`Version ${state.version.version_no}`);
+          this.#reopenKeptForm(state.version);
+        }
       });
   }
 
@@ -644,6 +652,20 @@ export class VersionPageComponent {
     if (!current || current.id !== version.id) return;
     if (isReading(current) || current.extraction_status !== version.extraction_status) {
       this.onChanged(version);
+    }
+  }
+
+  /** FE-FND-4: [Correct the text] reopens with its kept input. */
+  #reopenKeptForm(version: ContentVersionResponse): void {
+    if (this.#reopenChecked) return;
+    this.#reopenChecked = true;
+    if (
+      this.canManage() &&
+      this.correctable() &&
+      this.isLatest() &&
+      this.#unsaved.pending('correct-text')
+    ) {
+      void this.correctText(version);
     }
   }
 

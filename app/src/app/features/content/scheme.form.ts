@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, DestroyRef } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -13,6 +13,7 @@ import type { ContentHazard } from '../../api/generated/models/content-hazard';
 import type { ContentLanguage } from '../../api/generated/models/content-language';
 import type { SchemeEntry } from '../../api/generated/models/scheme-entry';
 import { type LabelKind, labelFor } from '../../core/labels';
+import { UNSAVED_RESTORED_NOTICE, UnsavedInputService } from '../../core/unsaved-input.service';
 import { ErrorBannerComponent } from '../../ui/error-banner.component';
 import { ContentData } from './content.data';
 import {
@@ -73,6 +74,9 @@ export const SCHEME_DETAILS: readonly {
     <h2 mat-dialog-title>New version of "{{ data.document.title }}"</h2>
     <form [formGroup]="form" (ngSubmit)="save()" aria-label="Scheme version">
       <mat-dialog-content class="content">
+        @if (restored()) {
+          <p class="notice" role="status">ⓘ {{ restoredNotice }}</p>
+        }
         <mat-form-field appearance="outline">
           <mat-label>Language</mat-label>
           <mat-select formControlName="language">
@@ -130,7 +134,7 @@ export const SCHEME_DETAILS: readonly {
             }
           </mat-form-field>
         </div>
-        <details class="more">
+        <details class="more" [open]="restored()">
           <summary>More details (optional)</summary>
           <div class="details" [formGroup]="scheme">
             @for (f of details; track f.key) {
@@ -237,6 +241,13 @@ export class SchemeFormComponent {
     hazard_tag: new FormControl<ContentHazard | ''>('', { nonNullable: true }),
     occupation_tag: new FormControl('', { nonNullable: true }),
   });
+  /** FE-FND-4 (T-1308): kept at a session end; its page reopens this dialog to restore it. */
+  readonly restored = inject(UnsavedInputService).register(
+    'add-version',
+    this.form,
+    inject(DestroyRef),
+  );
+  readonly restoredNotice = UNSAVED_RESTORED_NOTICE;
   readonly #language = toSignal(this.form.controls.language.valueChanges, {
     initialValue: this.form.controls.language.value,
   });

@@ -8,6 +8,7 @@ import { catchError, firstValueFrom, map, of, startWith, switchMap } from 'rxjs'
 import type { TermListKind } from '../../api/generated/models/term-list-kind';
 import type { TermListResponse } from '../../api/generated/models/term-list-response';
 import { asApiError, type ApiError } from '../../core/api-error';
+import { UnsavedInputService } from '../../core/unsaved-input.service';
 import { messageFor } from '../../core/error-messages';
 import { formatDateTime } from '../../core/formatters';
 import { PermissionService } from '../../core/permission.service';
@@ -193,6 +194,9 @@ export class TermListsPageComponent {
   readonly #dialogs = inject(DialogsService);
   readonly #names = inject(StaffNamesService);
   readonly #permissions = inject(PermissionService);
+  /** FE-FND-4 (T-1308): input kept for a dialog of this page reopens it once, after loading. */
+  readonly #unsaved = inject(UnsavedInputService);
+  #reopenChecked = false;
   readonly #session = inject(SessionService);
   readonly #reload = signal(0);
   readonly #state = signal<PageState>({ kind: 'loading' });
@@ -240,6 +244,14 @@ export class TermListsPageComponent {
         // A reload after an action keeps the page on screen instead of the loading state.
         if (state.kind === 'loading' && this.#state().kind === 'ready') return;
         this.#state.set(state);
+        // FE-FND-4: a list's new-version form reopens with its kept input.
+        if (state.kind === 'ready' && !this.#reopenChecked) {
+          this.#reopenChecked = true;
+          const kept = this.canWrite()
+            ? this.kinds().find((k) => this.#unsaved.pending(`term-list-${k.kind}`))
+            : undefined;
+          if (kept) void this.write(kept.kind, kept.label);
+        }
       });
   }
 

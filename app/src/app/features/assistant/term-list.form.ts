@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  signal,
+  DestroyRef,
+} from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import {
   type AbstractControl,
@@ -16,6 +23,7 @@ import { firstValueFrom } from 'rxjs';
 import type { TermListKind } from '../../api/generated/models/term-list-kind';
 import type { TermListResponse } from '../../api/generated/models/term-list-response';
 import { asApiError, type ApiError } from '../../core/api-error';
+import { UNSAVED_RESTORED_NOTICE, UnsavedInputService } from '../../core/unsaved-input.service';
 import { applyServerErrors } from '../../core/form-errors';
 import { ErrorBannerComponent } from '../../ui/error-banner.component';
 import {
@@ -70,6 +78,9 @@ function withinLimits(control: AbstractControl): ValidationErrors | null {
     <h2 mat-dialog-title>New version of {{ data.label }}</h2>
     <form [formGroup]="form" (ngSubmit)="save()" aria-label="New version">
       <mat-dialog-content class="content">
+        @if (restored()) {
+          <p class="notice" role="status">ⓘ {{ restoredNotice }}</p>
+        }
         <p class="meta">The whole list, one word or phrase per line.</p>
         <mat-form-field appearance="outline">
           <mat-label>Words, one per line</mat-label>
@@ -122,6 +133,13 @@ export class TermListFormComponent {
       validators: withinLimits,
     }),
   });
+  /** FE-FND-4 (T-1308): kept at a session end; its page reopens this dialog to restore it. */
+  readonly restored = inject(UnsavedInputService).register(
+    `term-list-${this.data.kind}`,
+    this.form,
+    inject(DestroyRef),
+  );
+  readonly restoredNotice = UNSAVED_RESTORED_NOTICE;
 
   readonly running = signal(false);
   readonly error = signal<ApiError | null>(null);

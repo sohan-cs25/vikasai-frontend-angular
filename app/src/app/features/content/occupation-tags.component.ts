@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import {
   FormArray,
   FormControl,
@@ -17,6 +24,7 @@ import { firstValueFrom } from 'rxjs';
 import type { OccupationTagItem } from '../../api/generated/models/occupation-tag-item';
 import { type ApiError, asApiError } from '../../core/api-error';
 import { PermissionService } from '../../core/permission.service';
+import { UNSAVED_RESTORED_NOTICE, UnsavedInputService } from '../../core/unsaved-input.service';
 import { ErrorBannerComponent } from '../../ui/error-banner.component';
 import { ScreenStateComponent, type ScreenStatus } from '../../ui/screen-state.component';
 import { ContentData } from './content.data';
@@ -101,6 +109,9 @@ type PageState =
       (retry)="load()"
     >
       @if (canManage()) {
+        @if (restored()) {
+          <p class="notice" role="status">ⓘ {{ restoredNotice }}</p>
+        }
         <form [formGroup]="form" (ngSubmit)="save()" aria-label="Occupation tags">
           <table aria-label="Occupation tags">
             <thead>
@@ -266,6 +277,12 @@ type PageState =
 export class OccupationTagsComponent {
   readonly #data = inject(ContentData);
   readonly #permissions = inject(PermissionService);
+  readonly #unsaved = inject(UnsavedInputService);
+  readonly #destroyRef = inject(DestroyRef);
+  /** FE-FND-4 (T-1308): a list being edited when the session ended came back. */
+  readonly restored = signal(false);
+  readonly restoredNotice = UNSAVED_RESTORED_NOTICE;
+  #registered = false;
 
   readonly codeRule = CODE_RULE;
   readonly codeTwice = CODE_TWICE;
@@ -309,6 +326,7 @@ export class OccupationTagsComponent {
     this.#state.set({ kind: 'loading' });
     try {
       this.#fill(await firstValueFrom(this.#data.allOccupationTags()));
+      this.#keepInput();
     } catch (failure) {
       this.#state.set({ kind: 'error', error: asApiError(failure) });
     }
@@ -323,7 +341,33 @@ export class OccupationTagsComponent {
       this.rows.push(row, { emitEvent: false });
     }
     this.rows.updateValueAndValidity({ emitEvent: false });
+    // What is shown is what is saved: nothing to keep at a session end (FE-FND-4).
+    this.form.markAsPristine();
     this.#state.set({ kind: 'ready', tags });
+  }
+
+  /**
+   * FE-FND-4: registered once the saved list is shown (only for `content.manage`). Kept
+   * rows replace the list, so added and removed tags come back as they were; rows whose
+   * code was saved keep a fixed code.
+   */
+  #keepInput(): void {
+    if (this.#registered || !this.canManage()) return;
+    this.#registered = true;
+    const saved = new Set(this.tags().map((t) => t.code));
+    const restored = this.#unsaved.register('occupation-tags', this.form, this.#destroyRef, {
+      prepare: (value) => {
+        const kept = (value as { tags?: OccupationTagItem[] }).tags ?? [];
+        this.#savedRows = new WeakSet();
+        this.rows.clear({ emitEvent: false });
+        for (const t of kept) {
+          const row = this.#row({ code: t.code, name: t.name, enabled: t.enabled });
+          if (saved.has(t.code)) this.#savedRows.add(row);
+          this.rows.push(row, { emitEvent: false });
+        }
+      },
+    });
+    this.restored.set(restored());
   }
 
   #row(t: OccupationTagItem): TagRow {

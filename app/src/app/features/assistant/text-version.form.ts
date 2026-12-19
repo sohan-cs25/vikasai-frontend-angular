@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  signal,
+  DestroyRef,
+} from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import {
   type AbstractControl,
@@ -17,6 +24,7 @@ import { firstValueFrom } from 'rxjs';
 
 import type { MessageTextVersion } from '../../api/generated/models/message-text-version';
 import { asApiError, type ApiError } from '../../core/api-error';
+import { UNSAVED_RESTORED_NOTICE, UnsavedInputService } from '../../core/unsaved-input.service';
 import { applyServerErrors } from '../../core/form-errors';
 import { DialogsService } from '../../ui/dialogs/dialogs.service';
 import { ErrorBannerComponent } from '../../ui/error-banner.component';
@@ -73,6 +81,9 @@ function keepPlaceholders(placeholders: readonly string[]) {
     <h2 mat-dialog-title>New version of "{{ data.key }}"</h2>
     <form [formGroup]="form" (ngSubmit)="save()" aria-label="New version">
       <mat-dialog-content class="content">
+        @if (restored()) {
+          <p class="notice" role="status">ⓘ {{ restoredNotice }}</p>
+        }
         @if (data.placeholders.length > 0) {
           <p class="meta">
             Keep these placeholders; they are filled in when the text is sent:
@@ -197,6 +208,13 @@ export class TextVersionFormComponent {
     ),
     renews_consent: new FormControl(false, { nonNullable: true }),
   });
+  /** FE-FND-4 (T-1308): kept at a session end; its page reopens this dialog to restore it. */
+  readonly restored = inject(UnsavedInputService).register(
+    'text-version',
+    this.form,
+    inject(DestroyRef),
+  );
+  readonly restoredNotice = UNSAVED_RESTORED_NOTICE;
 
   readonly running = signal(false);
   readonly error = signal<ApiError | null>(null);

@@ -7,6 +7,7 @@ import { catchError, combineLatest, firstValueFrom, map, of, startWith, switchMa
 
 import type { ContentDocumentResponse } from '../../api/generated/models/content-document-response';
 import { asApiError, type ApiError } from '../../core/api-error';
+import { UnsavedInputService } from '../../core/unsaved-input.service';
 import { formatDateTime } from '../../core/formatters';
 import { labelFor } from '../../core/labels';
 import { PermissionService } from '../../core/permission.service';
@@ -206,6 +207,10 @@ export class ContentPageComponent {
   readonly #router = inject(Router);
   readonly #permissions = inject(PermissionService);
   readonly #setHeading = inject(PageHeadingService).use();
+  /** FE-FND-4 (T-1308): input kept for a dialog of this page reopens it once, after loading. */
+  readonly #unsaved = inject(UnsavedInputService);
+  #reopenChecked = false;
+
   readonly #id = toSignal(
     inject(ActivatedRoute).paramMap.pipe(map((p) => p.get('documentId') ?? '')),
     { initialValue: '' },
@@ -263,7 +268,10 @@ export class ContentPageComponent {
         // A reload after saving keeps the page on screen.
         if (state.kind === 'loading' && this.#state().kind === 'ready') return;
         this.#state.set(state);
-        if (state.kind === 'ready') this.#setHeading(state.document.title);
+        if (state.kind === 'ready') {
+          this.#setHeading(state.document.title);
+          this.#reopenKeptForm(state.document);
+        }
       });
   }
 
@@ -285,6 +293,19 @@ export class ContentPageComponent {
 
   reload(): void {
     this.#reload.update((n) => n + 1);
+  }
+
+  /** FE-FND-4: the add-a-version form (not the file upload) reopens with its kept input. */
+  #reopenKeptForm(document: ContentDocumentResponse): void {
+    if (this.#reopenChecked) return;
+    this.#reopenChecked = true;
+    if (
+      this.canManage() &&
+      document.category !== 'general' &&
+      this.#unsaved.pending('add-version')
+    ) {
+      void this.addVersion(document);
+    }
   }
 
   /** FE-KNW-13: the expiry date or area, in a dialog; the page shows the item as saved. */

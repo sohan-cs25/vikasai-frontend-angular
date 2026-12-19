@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, signal, DestroyRef } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import {
   type AbstractControl,
@@ -17,6 +17,7 @@ import { MatSelectModule } from '@angular/material/select';
 
 import type { ContentLanguage } from '../../api/generated/models/content-language';
 import { labelFor } from '../../core/labels';
+import { UNSAVED_RESTORED_NOTICE, UnsavedInputService } from '../../core/unsaved-input.service';
 import { ErrorBannerComponent } from '../../ui/error-banner.component';
 import {
   FIELDS_MAX,
@@ -77,6 +78,9 @@ function uniqueNames(control: AbstractControl): ValidationErrors | null {
     <h2 mat-dialog-title>New version of "{{ data.document.title }}"</h2>
     <form [formGroup]="form" (ngSubmit)="save()" aria-label="Fields version">
       <mat-dialog-content class="content">
+        @if (restored()) {
+          <p class="notice" role="status">ⓘ {{ restoredNotice }}</p>
+        }
         <mat-form-field appearance="outline">
           <mat-label>Language</mat-label>
           <mat-select formControlName="language">
@@ -191,6 +195,22 @@ export class FieldsFormComponent {
     language: new FormControl<ContentLanguage>('gu', { nonNullable: true }),
     fields: this.fields,
   });
+  /** FE-FND-4 (T-1308): kept at a session end; its page reopens this dialog to restore it. */
+  readonly restored = inject(UnsavedInputService).register(
+    'add-version',
+    this.form,
+    inject(DestroyRef),
+    {
+      // Kept fields come back as rows first (FE-FND-4).
+      prepare: (value) => {
+        const rows = (value as { fields?: unknown[] }).fields ?? [];
+        while (this.fields.length < rows.length) this.fields.push(field());
+        while (this.fields.length > Math.max(rows.length, 1))
+          this.fields.removeAt(this.fields.length - 1);
+      },
+    },
+  );
+  readonly restoredNotice = UNSAVED_RESTORED_NOTICE;
   readonly sameName = signal(false);
   readonly #language = toSignal(this.form.controls.language.valueChanges, {
     initialValue: this.form.controls.language.value,

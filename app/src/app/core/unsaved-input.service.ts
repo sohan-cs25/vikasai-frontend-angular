@@ -45,7 +45,7 @@ export class UnsavedInputService {
     destroyRef = inject(DestroyRef),
     options: RegisterOptions = {},
   ): Signal<boolean> {
-    const fullKey = `${this.#router.url.split(/[?#]/)[0]}::${key}`;
+    const fullKey = this.#fullKey(key);
     const restored = signal(false);
     const kept = this.#snapshot?.values;
     if (kept?.has(fullKey)) {
@@ -60,6 +60,19 @@ export class UnsavedInputService {
       if (this.#forms.get(fullKey) === form) this.#forms.delete(fullKey);
     });
     return restored.asReadonly();
+  }
+
+  /**
+   * Whether kept input waits for the form `key` of the current page (FE-FND-4). A form in
+   * a dialog closes when the session ends: its page asks this once loaded and reopens the
+   * dialog, which then registers and gets the input back.
+   */
+  pending(key: string): boolean {
+    return this.#snapshot?.values.has(this.#fullKey(key)) ?? false;
+  }
+
+  #fullKey(key: string): string {
+    return `${this.#router.url.split(/[?#]/)[0]}::${key}`;
   }
 
   /** At session end: keep the values of every changed form for this user. */

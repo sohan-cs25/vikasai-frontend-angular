@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, DestroyRef } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -13,6 +13,7 @@ import type { AdvisoryType } from '../../api/generated/models/advisory-type';
 import type { ContentHazard } from '../../api/generated/models/content-hazard';
 import type { LanguageVariant } from '../../api/generated/models/language-variant';
 import { type LabelKind, labelFor } from '../../core/labels';
+import { UNSAVED_RESTORED_NOTICE, UnsavedInputService } from '../../core/unsaved-input.service';
 import { ErrorBannerComponent } from '../../ui/error-banner.component';
 import { ContentData } from './content.data';
 import {
@@ -50,6 +51,9 @@ export const RISK_NOTE = 'Not sent to members.';
     <h2 mat-dialog-title>New version of "{{ data.document.title }}"</h2>
     <form [formGroup]="form" (ngSubmit)="save()" aria-label="Advisory version">
       <mat-dialog-content class="content">
+        @if (restored()) {
+          <p class="notice" role="status">ⓘ {{ restoredNotice }}</p>
+        }
         <ng-container formGroupName="advisory">
           <mat-form-field appearance="outline">
             <mat-label>Type</mat-label>
@@ -192,6 +196,13 @@ export class AdvisoryFormComponent {
     occupation_tag: new FormControl('', { nonNullable: true }),
     escalate: new FormControl(false, { nonNullable: true }),
   });
+  /** FE-FND-4 (T-1308): kept at a session end; its page reopens this dialog to restore it. */
+  readonly restored = inject(UnsavedInputService).register(
+    'add-version',
+    this.form,
+    inject(DestroyRef),
+  );
+  readonly restoredNotice = UNSAVED_RESTORED_NOTICE;
   readonly #variant = toSignal(this.advisory.controls.language_variant.valueChanges, {
     initialValue: this.advisory.controls.language_variant.value,
   });
