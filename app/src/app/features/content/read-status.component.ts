@@ -7,6 +7,7 @@ import {
   effect,
   inject,
   input,
+  output,
   signal,
   untracked,
 } from '@angular/core';
@@ -14,7 +15,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { type Subscription, catchError, of, switchMap, takeWhile, timer } from 'rxjs';
 
 import type { ContentVersionResponse } from '../../api/generated/models/content-version-response';
-import { ContentData, FIX_THE_FILE, INDIC_WARNING, readErrorText } from './content.data';
+import { ContentData, FIX_THE_FILE, readErrorText, warningText } from './content.data';
 
 /** FE-KNW-5: read again every 5 seconds for at most 5 minutes (tests use shorter times). */
 export interface ReadRefresh {
@@ -44,9 +45,9 @@ function reading(v: ContentVersionResponse): boolean {
  * Whether a file version has been read (FE-KNW-5, AC-FE-KNW-3): while `extraction_status`
  * is pending or running it says "Being read…" and reads the version again every 5 seconds
  * for at most 5 minutes, then offers [Refresh]. `failed` gives the sentence for its code
- * and "Fix the file and upload it again"; the Gujarati/Hindi PDF warning is shown when
- * returned. A version from a form (`not_needed`) shows nothing. Until the version page
- * exists (T-1303) this sits on the content item page (Deviation Log).
+ * and "Fix the file and upload it again"; the reading's warnings are shown when returned
+ * (FE-KNW-7). A version from a form (`not_needed`) shows nothing. On the version page
+ * (T-1303), which takes the version as read from `settled`.
  */
 @Component({
   selector: 'app-read-status',
@@ -80,8 +81,8 @@ function reading(v: ContentVersionResponse): boolean {
               v{{ v.version_no }}: {{ v.extraction_status === 'completed' ? 'Read.' : beingRead }}
             </p>
           }
-          @if (v.extraction_warnings.includes('indic_pdf_text')) {
-            <p class="warning" role="note"><span aria-hidden="true">⚠</span> {{ indicWarning }}</p>
+          @for (w of v.extraction_warnings; track w) {
+            <p class="warning" role="note"><span aria-hidden="true">⚠</span> {{ warning(w) }}</p>
           }
         }
       }
@@ -109,7 +110,8 @@ export class ReadStatusComponent {
   readonly stillBeingRead = STILL_BEING_READ;
   readonly checkFailed = CHECK_FAILED;
   readonly fixTheFile = FIX_THE_FILE;
-  readonly indicWarning = INDIC_WARNING;
+  /** The version once its reading has ended (read, or could not be read). */
+  readonly settled = output<ContentVersionResponse>();
 
   readonly state = signal<ReadState>({ kind: 'checking' });
   readonly version = computed(() => {
@@ -124,6 +126,10 @@ export class ReadStatusComponent {
       untracked(() => this.#start(id));
     });
     inject(DestroyRef).onDestroy(() => this.#watch?.unsubscribe());
+  }
+
+  warning(code: string): string {
+    return warningText(code);
   }
 
   errorText(v: ContentVersionResponse): string {
@@ -157,7 +163,10 @@ export class ReadStatusComponent {
           last = v;
           if (v === null) this.state.set({ kind: 'error' });
           else if (reading(v) && n >= tries) this.state.set({ kind: 'stopped' });
-          else this.state.set({ kind: 'version', version: v });
+          else {
+            this.state.set({ kind: 'version', version: v });
+            if (!reading(v)) this.settled.emit(v);
+          }
         },
         complete: () => {
           if (last !== null && reading(last)) this.state.set({ kind: 'stopped' });

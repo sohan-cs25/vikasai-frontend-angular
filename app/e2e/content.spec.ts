@@ -31,7 +31,6 @@ test('content: upload a file to a document, then it is read', async ({ page }) =
   await signIn(page);
   await openContent(page);
   await page.getByRole('link', { name: 'Heatwave guide for Aagewans' }).click();
-  await expect(page.getByText('v1: Read.')).toBeVisible();
   await page.getByRole('button', { name: 'Add a version' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('File').setInputFiles({
@@ -41,8 +40,28 @@ test('content: upload a file to a document, then it is read', async ({ page }) =
   });
   await dialog.getByRole('button', { name: 'Upload' }).click();
   await expect(dialog).toBeHidden();
+  // The new version's page opens (T-1303) and follows the reading.
   await expect(page.getByText('Draft v2 saved.')).toBeVisible();
+  await expect(page).toHaveURL(/\/content\/versions\//);
   await expect(page.getByText('v2: Read.')).toBeVisible({ timeout: 15_000 });
+  expect(problems).toEqual([]);
+});
+
+// covers: FE-KNW-7, FE-KNW-8 (the version page; the corrected text saved with the tick)
+test('content: correct the text of a file draft on its version page', async ({ page }) => {
+  const problems = collectConsoleProblems(page);
+  await signIn(page);
+  await openContent(page);
+  await page.getByRole('link', { name: 'Heatwave guide for Aagewans' }).click();
+  await page.getByRole('link', { name: 'v1', exact: true }).click();
+  await expect(page).toHaveURL(/\/content\/versions\//);
+  await expect(page.getByRole('heading', { level: 1, name: 'Version 1' })).toBeVisible();
+  const form = page.getByRole('form', { name: 'Edit version 1' });
+  await form.getByRole('textbox', { name: 'Corrected text' }).fill('ગરમીમાં છાંયડામાં રહો.');
+  await form.getByRole('checkbox', { name: 'I checked the text against the file' }).check();
+  await form.getByRole('button', { name: 'Save changes' }).click();
+  await expect(form.getByText('Changes saved.')).toBeVisible();
+  await expect(form.getByText(/Text checked by you on/)).toBeVisible();
   expect(problems).toEqual([]);
 });
 

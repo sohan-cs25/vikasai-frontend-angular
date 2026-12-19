@@ -154,6 +154,9 @@ test.describe('every screen passes axe and the keyboard rules (constitution §4.
       '/content/00000000-0000-4000-8000-0000000c0d01',
       '/content/00000000-0000-4000-8000-0000000c0d06',
       '/content/import',
+      // A file draft and a live advisory (FE-KNW-7, FE-KNW-8).
+      '/content/versions/00000000-0000-4000-8000-0000000cd0601',
+      '/content/versions/00000000-0000-4000-8000-0000000cd0102',
     ]);
     expect(problems).toEqual([]);
   });

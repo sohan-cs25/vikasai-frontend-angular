@@ -18,6 +18,7 @@ import { AppComponent } from '../../app.component';
 import { routes } from '../../app.routes';
 import { isExpired, missingText, todayInIndia } from './content.data';
 import { NO_VERSION, savedText } from './content-page.component';
+import { VERSION_IDS } from '../../../../testing/msw/handlers/content';
 import { SAME_NAME } from './fields.form';
 import { RISK_NOTE } from './advisory.form';
 
@@ -116,6 +117,7 @@ describe("SEWA's content (FE-KNW-1..4)", () => {
       'Heat advice for farmers',
       'Climate school sessions',
       'Heatwave guide for Aagewans',
+      'Signs of heat stroke',
       'Flood safety 2025',
     ]);
     expect(rows[0]!.textContent).toContain('Advisory');
@@ -127,8 +129,8 @@ describe("SEWA's content (FE-KNW-1..4)", () => {
     expect(rows[1]!.textContent).toContain('Scheme');
     expect(rows[1]!.textContent).toContain('—');
     expect(rows[1]!.textContent).toContain('QA approved');
-    expect(rows[5]!.textContent).toContain('Members no longer find it');
-    expect(within(rows[5]!).getByText(/Members no longer find it/).className).toContain('expired');
+    expect(rows[6]!.textContent).toContain('Members no longer find it');
+    expect(within(rows[6]!).getByText(/Members no longer find it/).className).toContain('expired');
     const missing = await screen.findByRole(
       'link',
       { name: '1 item members cannot find: no Gujarati version →' },
@@ -292,10 +294,10 @@ describe("SEWA's content (FE-KNW-1..4)", () => {
     ).toBeTruthy();
   }, 15_000);
 
-  // covers: FE-KNW-4 (advisory), AC-FE-KNW-4 (identical: "Nothing changed")
+  // covers: FE-KNW-4 (advisory), AC-FE-KNW-4 (identical: "Nothing changed"), FE-KNW-7
   it('adds an advisory version; the same again says nothing changed', async () => {
     const bodies = recordBodies(`/content/documents/${CONTENT_IDS.saltPan}/versions`);
-    await open(`/content/${CONTENT_IDS.saltPan}`);
+    const path = await open(`/content/${CONTENT_IDS.saltPan}`);
     const fill = async () => {
       fireEvent.click(await screen.findByRole('button', { name: 'Add a version' }, WAIT));
       const form = await dialog();
@@ -330,12 +332,15 @@ describe("SEWA's content (FE-KNW-1..4)", () => {
       occupation_tag: 'salt_pan_workers',
       escalation_flag: 'escalate',
     });
+    // The new draft's page opens, saying what happened (T-1303).
     expect(await screen.findByText('Draft v4 saved.', { exact: false }, WAIT)).toBeTruthy();
-    const versions = screen.getByRole('table', { name: 'Versions' });
-    const first = within(versions).getAllByRole('row')[1]!;
-    expect(first.getAttribute('aria-current')).toBe('true');
-    expect(first.textContent).toContain('v4');
+    expect(path()).toMatch(/^\/content\/versions\//);
+    const v4 = path();
+    expect(await screen.findByText('બપોરે છાંયડામાં આરામ કરો અને પાણી પીઓ.', {}, WAIT)).toBeTruthy();
 
+    fireEvent.click(
+      await screen.findByRole('link', { name: /Heatwave care for salt-pan workers/ }, WAIT),
+    );
     await fill();
     expect(
       await screen.findByText(
@@ -344,7 +349,16 @@ describe("SEWA's content (FE-KNW-1..4)", () => {
         WAIT,
       ),
     ).toBeTruthy();
+    expect(path()).toBe(v4);
+    fireEvent.click(
+      await screen.findByRole('link', { name: /Heatwave care for salt-pan workers/ }, WAIT),
+    );
+    const versions = await screen.findByRole('table', { name: 'Versions' }, WAIT);
     expect(within(versions).getAllByRole('row')).toHaveLength(5);
+    // Each version links to its page.
+    expect(within(versions).getByRole('link', { name: 'v3' }).getAttribute('href')).toBe(
+      `/content/versions/${VERSION_IDS.saltPanDraft}`,
+    );
   }, 25_000);
 
   // covers: FE-KNW-4 (errors at their fields)

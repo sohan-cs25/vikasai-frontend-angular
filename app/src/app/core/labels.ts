@@ -496,6 +496,14 @@ const LABELS = {
     completed: { label: 'Read', tone: 'success' },
     failed: { label: 'Could not be read', tone: 'error' },
   },
+  // FE-KNW-7: the search status of a version.
+  content_index_status: {
+    not_indexed: { label: 'Not prepared', tone: 'neutral' },
+    pending: { label: 'Waiting', tone: 'info' },
+    running: { label: 'Preparing', tone: 'info' },
+    indexed: { label: 'Ready for search', tone: 'success' },
+    failed: { label: 'Preparation failed', tone: 'error' },
+  },
   // FE-KNW-6.
   content_import_outcome: {
     created: { label: 'Added', tone: 'success' },

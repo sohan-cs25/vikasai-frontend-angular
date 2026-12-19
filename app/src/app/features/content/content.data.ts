@@ -12,7 +12,11 @@ import type { ContentVertical } from '../../api/generated/models/content-vertica
 import type { CreateDocumentRequest } from '../../api/generated/models/create-document-request';
 import type { CreateVersionRequest } from '../../api/generated/models/create-version-request';
 import type { OccupationTagItem } from '../../api/generated/models/occupation-tag-item';
+import type { TemplateResponse } from '../../api/generated/models/template-response';
+import type { UpdateVersionRequest } from '../../api/generated/models/update-version-request';
 import { ContentService } from '../../api/generated/services/content.service';
+import { TemplatesService } from '../../api/generated/services/templates.service';
+import { MAX_PAGE_SIZE, allPages } from '../../core/all-pages';
 
 /** FE-KNW-1: the category and area filters, in the order the words table gives them. */
 export const CONTENT_CATEGORIES: readonly ContentCategory[] = [
@@ -80,6 +84,17 @@ export const FIX_THE_FILE = 'Fix the file and upload it again.';
 export const INDIC_WARNING =
   'This PDF has Gujarati or Hindi text, which is often read wrongly. Check every line before sending it for review.';
 
+/** FE-KNW-7: the warnings of a file's reading (owner, 2026-12-19). */
+export const READ_WARNINGS: Readonly<Record<string, string>> = {
+  indic_pdf_text: INDIC_WARNING,
+  contains_pictures:
+    'This file has pictures. Words inside pictures were not read: check the text against the file.',
+};
+
+export function warningText(code: string): string {
+  return READ_WARNINGS[code] ?? `Check the text against the file (${code}).`;
+}
+
 export function readErrorText(code: string | null): string {
   if (code && READ_ERRORS[code]) return READ_ERRORS[code];
   return code ? `The file could not be read (${code}).` : 'The file could not be read.';
@@ -115,10 +130,24 @@ export type VersionSaved =
   /** `200`: identical to the latest version; nothing was created. */
   | { readonly kind: 'unchanged' };
 
-/** SEWA's content (component 11, FE-KNW-1..6), through the generated client only. */
+/** FE-KNW-4: what saving said, with the version it concerns. */
+export function savedText(saved: VersionSaved, versionNo: number): string {
+  return saved.kind === 'created'
+    ? `Draft v${versionNo} saved.`
+    : `Nothing changed: this is the same as version ${versionNo}.`;
+}
+
+/** What the version page says on arrival (router state), after saving a version. */
+export interface VersionArrival {
+  readonly versionId: string;
+  readonly saved: string;
+}
+
+/** SEWA's content (component 11, FE-KNW-1..9), through the generated client only. */
 @Injectable({ providedIn: 'root' })
 export class ContentData {
   readonly #api = inject(ContentService);
+  readonly #templates = inject(TemplatesService);
 
   /** FE-KNW-1: newest first, filtered by category and area. */
   list(
@@ -194,6 +223,32 @@ export class ContentData {
   /** FE-KNW-5, FE-KNW-7: one version, read again while its file is being read. */
   version(id: string): Observable<ContentVersionResponse> {
     return this.#api.getVersionApiV1ContentVersionsVersionIdGet({ version_id: id });
+  }
+
+  /** FE-KNW-8: change the fields sent. */
+  update(id: string, body: UpdateVersionRequest): Observable<ContentVersionResponse> {
+    return this.#api.updateVersionApiV1ContentVersionsVersionIdPatch({ version_id: id, body });
+  }
+
+  /** FE-KNW-9: the latest file version again, with the corrected text. */
+  correctText(documentId: string, text: string): Observable<VersionSaved> {
+    return this.addVersion(documentId, { reviewed_text: text });
+  }
+
+  /** FE-KNW-8: the approved templates an advisory can be sent with (`templates.read`). */
+  approvedTemplates(): Observable<TemplateResponse[]> {
+    return allPages((page) =>
+      this.#templates.listTemplatesApiV1TemplatesGet({
+        status: 'approved',
+        page,
+        page_size: MAX_PAGE_SIZE,
+      }),
+    );
+  }
+
+  /** FE-KNW-7: a version's template (`templates.read`). */
+  template(id: string): Observable<TemplateResponse> {
+    return this.#templates.getTemplateApiV1TemplatesTemplateIdGet({ template_id: id });
   }
 
   /** FE-KNW-6: advisories or schemes from a spreadsheet. */

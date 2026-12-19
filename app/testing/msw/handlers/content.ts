@@ -10,17 +10,20 @@ import type { CreateDocumentRequest } from '../../../src/app/api/generated/model
 import type { CreateVersionRequest } from '../../../src/app/api/generated/models/create-version-request';
 import type { ErrorEnvelope } from '../../../src/app/api/generated/models/error-envelope';
 import type { OccupationTagListResponse } from '../../../src/app/api/generated/models/occupation-tag-list-response';
+import type { UpdateVersionRequest } from '../../../src/app/api/generated/models/update-version-request';
+import { FAKE_TEMPLATE_ID } from '../../fixtures/campaigns';
 import { apiPath } from '../api';
 import { errorResponse } from '../errors';
 import { signedInUserId } from './foundation';
 
 /**
- * SEWA's content (component 11, FE-KNW-1..4) as the backend answers
+ * SEWA's content (component 11, FE-KNW-1..9) as the backend answers
  * (`knowledge/services.py`): documents newest first, the missing-Gujarati list (live,
  * unexpired English or Hindi advisories or "Needs an Aagewan" content without a live
  * Gujarati version among the linked documents), new documents and versions from a form,
  * file versions (FE-KNW-5) with their reading, the spreadsheet import (FE-KNW-6) and the
- * occupation tags. Sample titles and texts only, no member data.
+ * occupation tags, and editing a version (FE-KNW-8: `knowledge/review.py`) or correcting
+ * a file's text as a new version (FE-KNW-9). Sample titles and texts only, no member data.
  *
  * A file's name says how its reading goes: "scan" cannot be read (`no_text_layer`),
  * "gujarati" is read with the `indic_pdf_text` warning, "slow" stays being read; any other
@@ -34,7 +37,22 @@ export const CONTENT_IDS = {
   oldFlood: '00000000-0000-4000-8000-0000000c0d04',
   program: '00000000-0000-4000-8000-0000000c0d05',
   guide: '00000000-0000-4000-8000-0000000c0d06',
+  signs: '00000000-0000-4000-8000-0000000c0d07',
 } as const;
+
+/** Versions the tests open (FE-KNW-7..9). */
+export const VERSION_IDS = {
+  saltPanDraft: '00000000-0000-4000-8000-0000000cd0103',
+  saltPanLive: '00000000-0000-4000-8000-0000000cd0102',
+  eShram: '00000000-0000-4000-8000-0000000cd0201',
+  guide: '00000000-0000-4000-8000-0000000cd0601',
+  signs: '00000000-0000-4000-8000-0000000cd0701',
+} as const;
+
+/** The sample text of a file, as read and as a person corrected it. */
+export const SAMPLE_READ_TEXT = 'ગરમીમાં કામ કરતી બહેનો માટે\n- બપોરે 12 થી 3 છાંયડામાં આરામ કરો';
+export const SAMPLE_CORRECTED_TEXT =
+  'ગરમીમાં કામ કરતી બહેનો માટે\n- બપોરે 12 થી 3 વાગ્યા સુધી છાંયડામાં આરામ કરો';
 
 /** The reading of a file version, moved on by each look at the version. */
 interface FileState {
@@ -44,14 +62,37 @@ interface FileState {
   readonly end: ContentVersionResponse['extraction_status'];
   readonly errorCode: string | null;
   readonly warnings: string[];
+  readonly text: string;
 }
+
+/** What a version holds besides its summary; edits change it (FE-KNW-8). */
+type Detail = Partial<
+  Pick<
+    ContentVersionResponse,
+    | 'advisory'
+    | 'scheme'
+    | 'fields'
+    | 'hazard_tag'
+    | 'occupation_tag'
+    | 'member_only'
+    | 'reviewed_text'
+    | 'text_confirmed_at'
+    | 'text_confirmed_by'
+    | 'qa_checklist'
+    | 'template_id'
+    | 'index_status'
+    | 'index_error_code'
+    | 'created_by'
+  >
+>;
 
 interface StoredVersion {
   readonly summary: ContentVersionSummary;
   /** The content as sent, to find an identical version (`200`). */
   readonly payload: string;
-  readonly escalate: boolean;
+  escalate: boolean;
   readonly file?: FileState;
+  detail: Detail;
 }
 
 interface StoredDocument {
@@ -67,6 +108,7 @@ function version(
   tier: ContentVersionSummary['tier'],
   language: ContentLanguage,
   created: string,
+  detail: Detail = {},
   escalate = false,
 ): StoredVersion {
   return {
@@ -79,6 +121,7 @@ function version(
     },
     payload: `${documentNo}-${n}`,
     escalate,
+    detail,
   };
 }
 
@@ -117,14 +160,37 @@ function defaultDocuments(): StoredDocument[] {
         },
       ),
       versions: [
-        version('d01', 3, 'draft', 'gu', '2026-12-15T08:00:00Z'),
-        version('d01', 2, 'production_ready', 'gu', '2026-12-12T08:00:00Z'),
-        version('d01', 1, 'superseded', 'gu', '2026-12-10T08:00:00Z'),
+        version('d01', 3, 'draft', 'gu', '2026-12-15T08:00:00Z', {
+          advisory: SALT_PAN_ADVICE,
+          hazard_tag: 'heatwave',
+          occupation_tag: 'salt_pan_workers',
+        }),
+        version('d01', 2, 'production_ready', 'gu', '2026-12-12T08:00:00Z', {
+          advisory: SALT_PAN_ADVICE,
+          hazard_tag: 'heatwave',
+          template_id: FAKE_TEMPLATE_ID,
+          qa_checklist: checked('2026-12-12T10:00:00Z', true),
+          index_status: 'indexed',
+        }),
+        version('d01', 1, 'superseded', 'gu', '2026-12-10T08:00:00Z', {
+          advisory: SALT_PAN_ADVICE,
+        }),
       ],
     },
     {
       doc: base(CONTENT_IDS.eShram, 'e-Shram card', 'scheme', '2026-12-09T08:00:00Z'),
-      versions: [version('d02', 1, 'qa_approved', 'en', '2026-12-09T08:00:00Z')],
+      versions: [
+        version('d02', 1, 'qa_approved', 'en', '2026-12-09T08:00:00Z', {
+          scheme: {
+            name: 'e-Shram card',
+            description: 'A national card for unorganised workers.',
+            eligibility_criteria: 'Unorganised workers aged 16 to 59.',
+          },
+          member_only: true,
+          qa_checklist: checked('2026-12-09T10:00:00Z', false),
+          index_status: 'indexed',
+        }),
+      ],
     },
     {
       doc: base(
@@ -136,7 +202,17 @@ function defaultDocuments(): StoredDocument[] {
           vertical: 'agriculture',
         },
       ),
-      versions: [version('d03', 1, 'production_ready', 'en', '2026-12-08T08:00:00Z')],
+      versions: [
+        version('d03', 1, 'production_ready', 'en', '2026-12-08T08:00:00Z', {
+          advisory: {
+            advisory_type: 'occupation',
+            advisory_text: 'Work in the early morning and rest in the shade at noon.',
+            language_variant: 'en_source',
+          },
+          qa_checklist: checked('2026-12-08T10:00:00Z', false),
+          index_status: 'indexed',
+        }),
+      ],
     },
     {
       doc: base(
@@ -148,7 +224,21 @@ function defaultDocuments(): StoredDocument[] {
       versions: [
         {
           ...version('d06', 1, 'draft', 'gu', '2026-11-20T08:00:00Z'),
-          file: readFile('heatwave-guide.pdf', 0),
+          file: readFile('heatwave-guide.pdf', 0, ['indic_pdf_text']),
+        },
+      ],
+    },
+    {
+      doc: base(CONTENT_IDS.signs, 'Signs of heat stroke', 'general', '2026-11-18T08:00:00Z'),
+      versions: [
+        {
+          ...version('d07', 1, 'production_ready', 'gu', '2026-11-18T08:00:00Z', {
+            reviewed_text: SAMPLE_CORRECTED_TEXT,
+            text_confirmed_at: '2026-11-18T09:00:00Z',
+            qa_checklist: checked('2026-11-18T10:00:00Z', true),
+            index_status: 'indexed',
+          }),
+          file: readFile('heat-stroke-signs.pdf', 0),
         },
       ],
     },
@@ -156,7 +246,12 @@ function defaultDocuments(): StoredDocument[] {
       doc: base(CONTENT_IDS.oldFlood, 'Flood safety 2025', 'advisory', '2026-01-05T08:00:00Z', {
         expiry_date: '2026-01-31',
       }),
-      versions: [version('d04', 1, 'production_ready', 'gu', '2026-01-05T08:00:00Z')],
+      versions: [
+        version('d04', 1, 'production_ready', 'gu', '2026-01-05T08:00:00Z', {
+          advisory: SALT_PAN_ADVICE,
+          index_status: 'indexed',
+        }),
+      ],
     },
     {
       doc: base(CONTENT_IDS.program, 'Climate school sessions', 'program', '2026-12-01T08:00:00Z', {
@@ -167,7 +262,29 @@ function defaultDocuments(): StoredDocument[] {
   ];
 }
 
-function readFile(fileName: string, looks = 1): FileState {
+const SALT_PAN_ADVICE: NonNullable<ContentVersionResponse['advisory']> = {
+  advisory_type: 'occupation',
+  advisory_text: 'બપોરે 12 થી 3 વાગ્યા સુધી છાંયડામાં આરામ કરો અને દર કલાકે પાણી પીવો.',
+  language_variant: 'gu',
+  risk_description: 'Salt-pan work in the afternoon heat.',
+  source_citation: 'SEWA health team',
+};
+
+/** A check list as approved (every check ticked). */
+function checked(at: string, gujarati: boolean): ContentVersionResponse['qa_checklist'] {
+  return {
+    approved_at: at,
+    approved_by: null,
+    factual_accuracy: true,
+    cultural_appropriateness: true,
+    literacy_level: true,
+    escalation_flag_consistency: true,
+    ...(gujarati ? { gujarati_fidelity: true } : {}),
+    public_health_reviewer: null,
+  };
+}
+
+function readFile(fileName: string, looks = 1, warnings: string[] = []): FileState {
   const name = fileName.toLowerCase();
   const failed = name.includes('scan');
   const file: FileState = {
@@ -176,7 +293,8 @@ function readFile(fileName: string, looks = 1): FileState {
     looksLeft: name.includes('slow') ? Number.POSITIVE_INFINITY : looks,
     end: failed ? 'failed' : 'completed',
     errorCode: failed ? 'no_text_layer' : null,
-    warnings: name.includes('gujarati') ? ['indic_pdf_text'] : [],
+    warnings: name.includes('gujarati') ? ['indic_pdf_text'] : warnings,
+    text: SAMPLE_READ_TEXT,
   };
   if (file.looksLeft === 0) file.status = file.end;
   return file;
@@ -220,7 +338,7 @@ function answer(
     extraction_status: status ?? 'not_needed',
     extraction_error_code: status === 'failed' ? (f?.errorCode ?? null) : null,
     extraction_warnings: done ? (f?.warnings ?? []) : [],
-    extracted_text: done ? 'Sample text read from the file.' : null,
+    extracted_text: done ? (f?.text ?? null) : null,
     reviewed_text: null,
     text_confirmed_at: null,
     text_confirmed_by: null,
@@ -229,6 +347,7 @@ function answer(
     index_status: 'not_indexed',
     index_error_code: null,
     source_sha256: '0'.repeat(64),
+    ...v.detail,
   };
 }
 
@@ -330,6 +449,7 @@ function addDraft(s: StoredDocument, payload: string): StoredVersion {
     },
     payload,
     escalate: false,
+    detail: { created_by: signedInUserId() },
   };
   s.versions.unshift(v);
   return v;
@@ -482,6 +602,12 @@ export function uploadVersion(
     payload,
     escalate: fields.escalate,
     file: readFile(fields.fileName),
+    detail: {
+      created_by: signedInUserId(),
+      hazard_tag: (fields.hazard_tag as Detail['hazard_tag']) ?? null,
+      occupation_tag: fields.occupation_tag,
+      member_only: fields.member_only,
+    },
   };
   s.versions.unshift(created);
   return { status: 201, version: answer(s, created, created.file!.status) };
@@ -500,6 +626,129 @@ export function importSpreadsheet(
     return refused('file', 'unknown_column', `Column 3 is not a ${category} field`);
   }
   return { response: importRows(category) };
+}
+
+function findVersion(id: string): { s: StoredDocument; v: StoredVersion } | null {
+  for (const s of store) {
+    const v = s.versions.find((x) => x.summary.id === id);
+    if (v) return { s, v };
+  }
+  return null;
+}
+
+/** Tests move a version to another step. */
+export function setVersionTier(id: string, tier: ContentVersionSummary['tier']): void {
+  const found = findVersion(id);
+  if (found) found.v.summary.tier = tier;
+}
+
+function reading(v: StoredVersion): boolean {
+  return v.file?.status === 'pending' || v.file?.status === 'running';
+}
+
+function stillReading() {
+  return errorResponse(409, 'conflict', 'The file is still being read', {
+    details: [
+      {
+        field: 'reviewed_text',
+        code: 'extraction_running',
+        message: 'Try again when extraction has ended',
+      },
+    ],
+  });
+}
+
+const TEXT_FIELDS = new Set(['reviewed_text', 'text_confirmed']);
+
+/** FE-KNW-8 as `review.update_version`: only the fields sent change. */
+function updateVersion(s: StoredDocument, v: StoredVersion, body: UpdateVersionRequest) {
+  const sent = new Set(Object.keys(body));
+  const tier = v.summary.tier;
+  const allowed =
+    tier === 'draft' ||
+    tier === 'field_review' ||
+    (tier === 'qa_approved' && [...sent].every((k) => k === 'template_id'));
+  if (!allowed) {
+    return errorResponse(
+      409,
+      'invalid_state_transition',
+      'This version can no longer be changed; add a new version',
+    );
+  }
+  const d = v.detail;
+  if (sent.has('occupation_tag')) {
+    if (
+      body.occupation_tag &&
+      !OCCUPATION_TAGS.some((t) => t.code === body.occupation_tag && t.enabled)
+    ) {
+      return invalid('occupation_tag', 'unknown_occupation_tag', 'Not an enabled occupation tag');
+    }
+    d.occupation_tag = body.occupation_tag ?? null;
+  }
+  if (sent.has('hazard_tag')) d.hazard_tag = body.hazard_tag ?? null;
+  if (body.member_only != null) d.member_only = body.member_only;
+  if (body.escalation_flag != null) v.escalate = body.escalation_flag === 'escalate';
+  if (sent.has('template_id')) {
+    if (body.template_id && s.doc.category !== 'advisory') {
+      return invalid('template_id', 'advisory_only', 'Only advisories have a template');
+    }
+    d.template_id = body.template_id ?? null;
+  }
+  if ([...sent].some((k) => TEXT_FIELDS.has(k))) {
+    if (!v.file)
+      return invalid('reviewed_text', 'file_only', 'Only file versions have a reviewed text');
+    if (reading(v)) return stillReading();
+    if (body.reviewed_text != null && body.reviewed_text !== d.reviewed_text) {
+      d.reviewed_text = body.reviewed_text;
+      d.text_confirmed_at = null;
+      d.text_confirmed_by = null;
+    }
+    if (body.text_confirmed === false) {
+      d.text_confirmed_at = null;
+      d.text_confirmed_by = null;
+    } else if (body.text_confirmed) {
+      if (!d.reviewed_text) {
+        return invalid('text_confirmed', 'review_required', 'There is no reviewed text yet');
+      }
+      d.text_confirmed_at = new Date().toISOString();
+      d.text_confirmed_by = signedInUserId();
+    }
+  }
+  return HttpResponse.json<ContentVersionResponse>(answer(s, v, v.file?.status));
+}
+
+/** FE-KNW-9 as `_add_corrected_text`: the latest file version again with a new text. */
+function correctText(s: StoredDocument, body: CreateVersionRequest) {
+  if (s.doc.category !== 'general') {
+    return invalid('category', 'wrong_content', `The document's category is ${s.doc.category}`);
+  }
+  const latest = s.versions[0];
+  if (!latest?.file) return invalid('reviewed_text', 'file_required', 'Upload the file first');
+  if (reading(latest)) return stillReading();
+  if (latest.detail.reviewed_text === body.reviewed_text) {
+    return HttpResponse.json(latest.summary, { status: 200 });
+  }
+  const created: StoredVersion = {
+    summary: {
+      id: `00000000-0000-4000-8000-0000000cf${String(nextId++).padStart(3, '0')}`,
+      version_no: latest.summary.version_no + 1,
+      tier: 'draft',
+      language: latest.summary.language,
+      created_at: new Date().toISOString(),
+    },
+    payload: `${latest.payload}|${body.reviewed_text}`,
+    escalate: latest.escalate,
+    file: { ...latest.file },
+    detail: {
+      created_by: signedInUserId(),
+      hazard_tag: latest.detail.hazard_tag ?? null,
+      occupation_tag: latest.detail.occupation_tag ?? null,
+      member_only: latest.detail.member_only ?? false,
+      reviewed_text: body.reviewed_text,
+    },
+  };
+  s.versions.unshift(created);
+  return HttpResponse.json(created.summary, { status: 201 });
 }
 
 export const contentHandlers = [
@@ -567,6 +816,7 @@ export const contentHandlers = [
       const s = store.find((d) => d.doc.id === params.id);
       if (!s) return errorResponse(404, 'not_found', 'Document not found');
       const body = await request.json();
+      if (body.reviewed_text != null) return correctText(s, body);
       const expected = ENTRY_OF[s.doc.category]!;
       if (!body[expected]) {
         return invalid('category', 'wrong_content', `The document's category is ${s.doc.category}`);
@@ -597,6 +847,15 @@ export const contentHandlers = [
         },
         payload,
         escalate: body.escalation_flag === 'escalate',
+        detail: {
+          created_by: signedInUserId(),
+          advisory: body.advisory ?? null,
+          scheme: body.scheme ?? null,
+          fields: body.fields ?? null,
+          hazard_tag: body.hazard_tag ?? null,
+          occupation_tag: body.occupation_tag ?? null,
+          member_only: body.member_only ?? false,
+        },
       };
       s.versions.unshift(created);
       return HttpResponse.json(created.summary, { status: 201 });
@@ -629,12 +888,20 @@ export const contentHandlers = [
     },
   ),
   http.get<{ id: string }>(apiPath('/content/versions/:id'), ({ params }) => {
-    for (const s of store) {
-      const v = s.versions.find((x) => x.summary.id === params.id);
-      if (v) return HttpResponse.json<ContentVersionResponse>(look(s, v));
-    }
-    return errorResponse(404, 'not_found', 'Version not found');
+    const found = findVersion(params.id);
+    return found
+      ? HttpResponse.json<ContentVersionResponse>(look(found.s, found.v))
+      : errorResponse(404, 'not_found', 'Version not found');
   }),
+  // FE-KNW-8.
+  http.patch<{ id: string }, UpdateVersionRequest>(
+    apiPath('/content/versions/:id'),
+    async ({ params, request }) => {
+      const found = findVersion(params.id);
+      if (!found) return errorResponse(404, 'not_found', 'Version not found');
+      return updateVersion(found.s, found.v, await request.json());
+    },
+  ),
   // FE-KNW-6: four sample rows (added, new version, an error, no change).
   http.post<never, never, ContentImportResponse | ErrorEnvelope>(
     apiPath('/content/imports'),

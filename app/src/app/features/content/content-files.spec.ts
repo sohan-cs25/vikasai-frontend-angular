@@ -167,8 +167,10 @@ describe('Content files and spreadsheets (FE-KNW-5, FE-KNW-6)', () => {
   // covers: FE-KNW-5, AC-FE-KNW-3 (being read, refreshed until read; the tags sent)
   it('uploads a file to a document, then shows Being read… until it is read', async () => {
     const { uploads } = stubUploads();
-    await open(GUIDE);
-    expect(await screen.findByText('v1: Read.', {}, WAIT)).toBeTruthy();
+    const path = await open(GUIDE);
+    // The reading is on the version page now (T-1303), not on the item.
+    await screen.findByRole('table', { name: 'Versions' }, WAIT);
+    expect(screen.queryByText('v1: Read.')).toBeNull();
     const form = await uploadDialog();
     expect(within(form).getByText('PDF, DOCX, PPTX or TXT, at most 20 MB.')).toBeTruthy();
     fireEvent.click(within(form).getByRole('checkbox', { name: 'Needs an Aagewan' }));
@@ -187,6 +189,7 @@ describe('Content files and spreadsheets (FE-KNW-5, FE-KNW-6)', () => {
       },
     ]);
     expect(await screen.findByText('Draft v2 saved.', { exact: false }, WAIT)).toBeTruthy();
+    expect(path()).toMatch(/^\/content\/versions\//);
     expect(await screen.findByText(`v2: ${BEING_READ}`, {}, WAIT)).toBeTruthy();
     expect(await screen.findByText('v2: Read.', {}, WAIT)).toBeTruthy();
     // Read again until done: the waiting look, then the one that finds it read.
@@ -234,6 +237,7 @@ describe('Content files and spreadsheets (FE-KNW-5, FE-KNW-6)', () => {
     await open(GUIDE);
     await upload('heat-notes.pdf');
     expect(await screen.findByText('Draft v2 saved.', { exact: false }, WAIT)).toBeTruthy();
+    fireEvent.click(await screen.findByRole('link', { name: /Heatwave guide for Aagewans/ }, WAIT));
     await upload('heat-notes.pdf');
     expect(
       await screen.findByText(
@@ -304,8 +308,12 @@ describe('Content files and spreadsheets (FE-KNW-5, FE-KNW-6)', () => {
     expect(rows[2]!.textContent).toContain('member_only: Write yes or no.');
     expect(within(rows[2]!).queryByRole('link')).toBeNull();
     expect(rows[3]!.textContent).toContain('No change');
-    expect(within(rows[1]!).getByRole('link', { name: 'Open' }).getAttribute('href')).toBe(
-      `/content/${CONTENT_IDS.saltPan}`,
+    // Rows link to their version (T-1303).
+    expect(within(rows[1]!).getByRole('link', { name: 'Open' }).getAttribute('href')).toMatch(
+      /^\/content\/versions\//,
+    );
+    expect(within(rows[3]!).getByRole('link', { name: 'Open' }).getAttribute('href')).toBe(
+      `/content/versions/00000000-0000-4000-8000-0000000cd0301`,
     );
   }, 20_000);
 
@@ -331,8 +339,11 @@ describe('Content files and spreadsheets (FE-KNW-5, FE-KNW-6)', () => {
   // covers: FE-KNW-5, FE-KNW-6 (content.manage)
   it('without content.manage a document shows its reading but no Add a version', async () => {
     await open(GUIDE, READER);
-    expect(await screen.findByText('v1: Read.', {}, WAIT)).toBeTruthy();
+    await screen.findByRole('table', { name: 'Versions' }, WAIT);
     expect(screen.queryByRole('button', { name: 'Add a version' })).toBeNull();
+    fireEvent.click(screen.getByRole('link', { name: 'v1' }));
+    expect(await screen.findByText('v1: Read.', {}, WAIT)).toBeTruthy();
+    expect(screen.queryByRole('form', { name: 'Edit version 1' })).toBeNull();
   }, 20_000);
 
   // covers: FE-KNW-6 (content.manage)

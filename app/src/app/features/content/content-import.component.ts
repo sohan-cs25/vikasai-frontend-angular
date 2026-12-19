@@ -72,7 +72,7 @@ export const IMPORT_NO_FILE = 'Choose the file.';
  * Import a spreadsheet (`/content/import`, FE-KNW-6, `content.manage` on the route):
  * category (advisory or scheme), a CSV or XLSX file of at most 500 rows, and a short help
  * with the column names. The result shows the four counts and each row with its outcome,
- * linking to the content item (the version page comes with T-1303); error rows show the
+ * linking to its version (T-1303; else the content item); error rows show the
  * column and the sentence for the code. A file refused as a whole shows the backend's
  * message and that nothing was saved. The file is sent, never read or kept by the app.
  */
@@ -166,7 +166,9 @@ export const IMPORT_NO_FILE = 'Choose the file.';
                 <th scope="row">{{ row.row }}</th>
                 <td><app-status-badge kind="content_import_outcome" [value]="row.outcome" /></td>
                 <td>
-                  @if (row.document_id) {
+                  @if (row.version_id) {
+                    <a [routerLink]="['/content/versions', row.version_id]">Open</a>
+                  } @else if (row.document_id) {
                     <a [routerLink]="['/content', row.document_id]">Open</a>
                   } @else {
                     —

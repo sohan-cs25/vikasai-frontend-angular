@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog, type MatDialogConfig } from '@angular/material/dialog';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { catchError, combineLatest, firstValueFrom, map, of, startWith, switchMap } from 'rxjs';
 
 import type { ContentDocumentResponse } from '../../api/generated/models/content-document-response';
@@ -16,11 +16,12 @@ import { StatusBadgeComponent } from '../../ui/status-badge.component';
 import { formatDay } from '../weather/checks';
 import { AdvisoryFormComponent } from './advisory.form';
 import { ContentData, EXPIRED_NOTE, isExpired, type VersionSaved } from './content.data';
+export { savedText } from './content.data';
 import { FieldsFormComponent } from './fields.form';
-import { ReadStatusComponent } from './read-status.component';
 import { SchemeFormComponent } from './scheme.form';
 import { UploadVersionDialogComponent } from './upload-version.dialog';
 import type { VersionFormData } from './version-form.shared';
+import { openSaved } from './version-page.component';
 
 type PageState =
   | { readonly kind: 'loading' }
@@ -35,31 +36,17 @@ type PageState =
 /** FE-KNW-3: what the page says while there is no version yet. */
 export const NO_VERSION = 'No version yet. Add the first version so the content can be checked.';
 
-/** FE-KNW-4: what saving said, with the version it concerns. */
-export function savedText(saved: VersionSaved, versionNo: number): string {
-  return saved.kind === 'created'
-    ? `Draft v${versionNo} saved.`
-    : `Nothing changed: this is the same as version ${versionNo}.`;
-}
-
 /**
  * A content item (`/content/:documentId`, FE-KNW-3, FE-KNW-4, `content.read`): title,
- * category, area, expiry, "Translation of" (a link) and the versions with their step.
- * [Add a version] (`content.manage`) opens the form of its category, or for a Document the
- * file upload, whose reading is followed here (FE-KNW-5). Until the version
- * page exists (T-1303) a saved version is shown here, highlighted, with what happened
- * (owner, 2026-12-19; Deviation Log).
+ * category, area, expiry, "Translation of" (a link) and the versions with their step,
+ * each linking to its page (FE-KNW-7). [Add a version] (`content.manage`) opens the form
+ * of its category, or for a Document the file upload (FE-KNW-5); the saved version's page
+ * then opens with what happened (T-1303).
  */
 @Component({
   selector: 'app-content-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [
-    RouterLink,
-    MatButtonModule,
-    ReadStatusComponent,
-    ScreenStateComponent,
-    StatusBadgeComponent,
-  ],
+  imports: [RouterLink, MatButtonModule, ScreenStateComponent, StatusBadgeComponent],
   template: `
     <a class="back" routerLink="/content"><span aria-hidden="true">←</span> Content</a>
     @if (notice(); as text) {
@@ -111,9 +98,6 @@ export function savedText(saved: VersionSaved, versionNo: number): string {
         @if (d.versions.length === 0) {
           <p class="meta">{{ noVersion }}</p>
         } @else {
-          @if (fileVersion(); as v) {
-            <app-read-status [versionId]="v.id" [versionNo]="v.version_no" />
-          }
           <table aria-labelledby="versions-heading">
             <thead>
               <tr>
@@ -125,11 +109,10 @@ export function savedText(saved: VersionSaved, versionNo: number): string {
             </thead>
             <tbody>
               @for (v of d.versions; track v.id) {
-                <tr
-                  [class.highlight]="v.id === highlighted()"
-                  [attr.aria-current]="v.id === highlighted() ? 'true' : null"
-                >
-                  <th scope="row">v{{ v.version_no }}</th>
+                <tr>
+                  <th scope="row">
+                    <a [routerLink]="['/content/versions', v.id]">v{{ v.version_no }}</a>
+                  </th>
                   <td><app-status-badge kind="content_tier" [value]="v.tier" /></td>
                   <td>{{ label('content_language', v.language) }}</td>
                   <td>{{ when(v.created_at) }}</td>
@@ -192,14 +175,12 @@ export function savedText(saved: VersionSaved, versionNo: number): string {
     tbody th {
       font-weight: 500;
     }
-    tr.highlight {
-      background: var(--app-color-info-bg);
-    }
   `,
 })
 export class ContentPageComponent {
   readonly #data = inject(ContentData);
   readonly #dialog = inject(MatDialog);
+  readonly #router = inject(Router);
   readonly #permissions = inject(PermissionService);
   readonly #setHeading = inject(PageHeadingService).use();
   readonly #id = toSignal(
@@ -213,20 +194,10 @@ export class ContentPageComponent {
   readonly noVersion = NO_VERSION;
   readonly busy = signal(false);
   readonly notice = signal<string | null>(null);
-  readonly highlighted = signal<string | null>(null);
   readonly canManage = computed(() => this.#permissions.can('content.manage'));
   readonly document = computed(() => {
     const s = this.#state();
     return s.kind === 'ready' ? s.document : null;
-  });
-  /**
-   * FE-KNW-5: a document's file version whose reading is shown: the one just uploaded
-   * (highlighted), else the latest.
-   */
-  readonly fileVersion = computed(() => {
-    const d = this.document();
-    if (!d || d.category !== 'general') return null;
-    return d.versions.find((v) => v.id === this.highlighted()) ?? d.latest_version;
   });
   readonly original = computed(() => {
     const s = this.#state();
@@ -295,13 +266,12 @@ export class ContentPageComponent {
 
   /**
    * FE-KNW-4, FE-KNW-5: the form of the document's category, or the file upload for a
-   * Document; then the saved version is shown.
+   * Document; then the saved version's page opens.
    */
   async addVersion(document: ContentDocumentResponse): Promise<void> {
     if (this.busy()) return;
     this.busy.set(true);
     this.notice.set(null);
-    this.highlighted.set(null);
     try {
       const config: MatDialogConfig<VersionFormData> = { data: { document }, width: '680px' };
       const ref =
@@ -314,22 +284,10 @@ export class ContentPageComponent {
               : this.#dialog.open(FieldsFormComponent, config);
       const saved = (await firstValueFrom(ref.afterClosed())) as VersionSaved | undefined;
       if (!saved) return;
-      // The latest version is the new draft, or the identical one (`200`).
-      const fresh = await firstValueFrom(this.#data.document(document.id));
-      const state = this.#state();
-      this.#state.set({
-        kind: 'ready',
-        document: fresh,
-        original: state.kind === 'ready' ? state.original : null,
-      });
-      const latest = fresh.latest_version;
-      if (latest) {
-        this.highlighted.set(latest.id);
-        this.notice.set(savedText(saved, latest.version_no));
-      }
+      if (!(await openSaved(this.#data, this.#router, document.id, saved))) this.reload();
     } catch {
       // Saved, but the content could not be read again: show it as it is on the next load.
-      this.notice.set('Saved. The list of versions could not be refreshed.');
+      this.notice.set('Saved. The new version could not be opened: open it from the list.');
       this.reload();
     } finally {
       this.busy.set(false);
