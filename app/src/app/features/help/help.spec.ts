@@ -71,6 +71,7 @@ describe('In-app help: Help page and guide pages (T-901)', () => {
       'Cases',
       'Aagewans',
       'Assistant',
+      'Content',
       'Admin',
       'Setting up',
       'Notifications',
@@ -117,6 +118,14 @@ describe('In-app help: Help page and guide pages (T-901)', () => {
       'How to give an Aagewan a sign-in code',
       'How to change a text of the bot',
       'How to approve a text of the bot',
+      // T-1307 (FE-HLP-11): the content guides.
+      'How to add content',
+      'How content goes live',
+      'How to approve content',
+      'How to make content live',
+      'How to add a Gujarati version',
+      'How to import advisories or schemes',
+      'How to try the search',
       'How to read the audit log',
       'How to check failed work',
       'How to run the quarterly access review',
@@ -237,6 +246,9 @@ describe('In-app help: Help page and guide pages (T-901)', () => {
       'How to read weather checks',
       'How cases reach Aagewans',
       'How to read the Aagewan activity report',
+      // content.read is a reading code (T-1307).
+      'How content goes live',
+      'How to try the search',
       'How to read the audit log',
       'How to check failed work',
       // audit.read is a reading code (T-1206).

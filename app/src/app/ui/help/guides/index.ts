@@ -5,6 +5,7 @@ import { ASSISTANT_GUIDES } from './assistant';
 import { CAMPAIGN_GUIDES } from './campaigns';
 import { CASE_GUIDES } from './cases';
 import { CONTACT_GUIDES } from './contacts';
+import { CONTENT_GUIDES } from './content';
 import { MEMBER_GUIDES } from './members';
 import { NOTIFICATION_GUIDES } from './notifications';
 import { PLACE_GUIDES } from './places';
@@ -26,6 +27,7 @@ export const GUIDES: readonly Guide[] = [
   ...CASE_GUIDES,
   ...AAGEWAN_GUIDES,
   ...ASSISTANT_GUIDES,
+  ...CONTENT_GUIDES,
   ...ADMIN_GUIDES,
 ];
 

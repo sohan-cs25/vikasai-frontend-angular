@@ -442,3 +442,36 @@ test('the panel on the Admin screens shows their guides', async ({ page }) => {
   }
   expect(problems).toEqual([]);
 });
+
+// covers: FE-HLP-11, FE-HLP-5 (T-1307: the panel on the content screens shows their guides)
+test('the panel on the content screens shows their guides', async ({ page }) => {
+  const problems = collectConsoleProblems(page);
+  await signIn(page);
+  const region = panel(page);
+  const nav = page.getByRole('navigation', { name: 'Main' });
+  await nav.getByRole('link', { name: 'Content', exact: true }).first().click();
+  await helpButton(page).click();
+  await expect(region.getByRole('button', { name: /^How/ })).toHaveText([
+    'How to add content',
+    'How to import advisories or schemes',
+  ]);
+  await nav.getByRole('link', { name: 'Try the search' }).click();
+  await expect(
+    region.getByRole('heading', { level: 2, name: 'How to try the search' }),
+  ).toBeVisible();
+  await nav.getByRole('link', { name: 'Content', exact: true }).first().click();
+  await page.getByRole('link', { name: /members cannot find: no Gujarati version/ }).click();
+  await expect(
+    region.getByRole('heading', { level: 2, name: 'How to add a Gujarati version' }),
+  ).toBeVisible();
+  await page.getByRole('main').getByRole('link', { name: 'Content', exact: true }).click();
+  await page.getByRole('link', { name: 'Heatwave care for salt-pan workers' }).click();
+  await page.getByRole('link', { name: 'v3', exact: true }).click();
+  await expect(region.getByRole('button', { name: /^How/ })).toHaveText([
+    'How to add content',
+    'How content goes live',
+    'How to approve content',
+    'How to make content live',
+  ]);
+  expect(problems).toEqual([]);
+});

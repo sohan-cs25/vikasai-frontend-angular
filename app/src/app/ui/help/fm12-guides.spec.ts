@@ -48,12 +48,14 @@ function screen(route: string, path = route) {
 }
 
 describe('the FM12 guides (FE-HLP-11)', () => {
-  it('exist, in the Assistant and Admin areas, Assistant before Admin as in the menu', () => {
+  it('exist, in the Assistant and Admin areas, in the menu order', () => {
     const found = FM12.map((id) => GUIDES.find((g) => g.id === id));
     expect(found.every(Boolean)).toBe(true);
     expect(found.slice(0, 3).map((g) => g!.area)).toEqual(['Assistant', 'Assistant', 'Assistant']);
     expect(found.slice(3).map((g) => g!.area)).toEqual(['Admin', 'Admin', 'Admin']);
-    expect(GUIDE_AREAS.indexOf('Assistant')).toBe(GUIDE_AREAS.indexOf('Admin') - 1);
+    // Content (T-1307) comes between them, as in the menu.
+    expect(GUIDE_AREAS.indexOf('Assistant')).toBe(GUIDE_AREAS.indexOf('Content') - 1);
+    expect(GUIDE_AREAS.indexOf('Content')).toBe(GUIDE_AREAS.indexOf('Admin') - 1);
     expect(GUIDE_AREAS.indexOf('Assistant')).toBe(GUIDE_AREAS.indexOf('Aagewans') + 1);
   });
 

@@ -271,6 +271,9 @@ export const WEATHER_GUIDES: readonly Guide[] = [
         'The form warns you when you choose one.',
       'The hazard cannot be changed later. To stop using an advisory, press Disable in its row; ' +
         'Enable turns it back on.',
+      'If you can see SEWA content, "SEWA content" links the advisory to an advisory item: ' +
+        'type its title and choose it. For 7 days after an alert, the assistant also uses ' +
+        "that content to answer members' questions.",
     ],
     next: ['switch-weather'],
     screens: ['/weather/setup/advisories'],
