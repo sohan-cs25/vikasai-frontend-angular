@@ -13,7 +13,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { RouterLink } from '@angular/router';
-import { catchError, firstValueFrom, of } from 'rxjs';
+import { catchError, firstValueFrom, map, of } from 'rxjs';
 
 import type { ContentHazard } from '../../api/generated/models/content-hazard';
 import type { ContentLanguage } from '../../api/generated/models/content-language';
@@ -49,6 +49,11 @@ export function byLanguage(hits: readonly SearchHitResponse[]): LanguageGroup[] 
     language,
     hits: hits.filter((h) => h.language === language),
   })).filter((g) => g.hits.length > 0);
+}
+
+/** `gu` for a question in Gujarati script (constitution §4.10); otherwise none. */
+export function questionLang(question: string): 'gu' | null {
+  return /[\u0A80-\u0AFF]/.test(question) ? 'gu' : null;
 }
 
 /** Whether a scheme's application deadline has passed (a day in India). */
@@ -93,7 +98,7 @@ type SearchState =
     <form [formGroup]="form" (ngSubmit)="search()" aria-label="Try the search">
       <mat-form-field appearance="outline" class="question">
         <mat-label>Question</mat-label>
-        <textarea matInput formControlName="query" rows="2" lang="gu"></textarea>
+        <textarea matInput formControlName="query" rows="2" [attr.lang]="queryLang()"></textarea>
         <mat-hint>{{ notStored }}</mat-hint>
         @if (form.controls.query.hasError('server')) {
           <mat-error>{{ form.controls.query.getError('server') }}</mat-error>
@@ -301,6 +306,11 @@ export class SearchPageComponent {
     ),
   });
 
+  /** Gujarati when the question is written in Gujarati script, else the page's language. */
+  readonly queryLang = toSignal(
+    this.form.controls.query.valueChanges.pipe(map((q) => questionLang(q))),
+    { initialValue: null },
+  );
   readonly state = signal<SearchState>({ kind: 'idle' });
   readonly unplaced = signal<readonly string[]>([]);
   readonly searching = computed(() => this.state().kind === 'searching');

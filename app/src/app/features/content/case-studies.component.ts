@@ -25,7 +25,6 @@ export const STAFF_ONLY =
 export const DOWNLOADS_RECORDED = 'Each download is recorded.';
 export const ALREADY_ATTACHED = 'This file is already attached.';
 export const ATTACHED = 'File attached.';
-export const DOWNLOAD_FAILED = 'Could not download the file.';
 
 /** A file size as people read it. */
 export function sizeText(bytes: number): string {
@@ -97,8 +96,8 @@ type ListState =
           </table>
           <p class="meta">{{ downloadsRecorded }}</p>
         }
-        @if (downloadProblem(); as p) {
-          <p class="problem" role="alert">{{ p }}</p>
+        @if (downloadError(); as e) {
+          <app-error-banner [error]="e" />
         }
       }
     }
@@ -192,7 +191,8 @@ export class CaseStudiesComponent {
   readonly uploaded = signal<string | null>(null);
   readonly uploadError = signal<ApiError | null>(null);
   readonly downloading = signal<string | null>(null);
-  readonly downloadProblem = signal<string | null>(null);
+  /** A failed download, shown with the shared error messages. */
+  readonly downloadError = signal<ApiError | null>(null);
 
   constructor() {
     effect(() => {
@@ -272,7 +272,7 @@ export class CaseStudiesComponent {
   async download(f: CaseStudyResponse): Promise<void> {
     if (this.downloading()) return;
     this.downloading.set(f.id);
-    this.downloadProblem.set(null);
+    this.downloadError.set(null);
     try {
       const blob = await firstValueFrom(this.#data.caseStudyFile(f.id));
       const url = URL.createObjectURL(blob);
@@ -281,8 +281,8 @@ export class CaseStudiesComponent {
       link.download = f.file_name;
       link.click();
       URL.revokeObjectURL(url);
-    } catch {
-      this.downloadProblem.set(DOWNLOAD_FAILED);
+    } catch (failure) {
+      this.downloadError.set(asApiError(failure));
     } finally {
       this.downloading.set(null);
     }

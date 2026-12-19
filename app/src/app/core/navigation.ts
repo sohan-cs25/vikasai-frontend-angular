@@ -115,12 +115,17 @@ export const APP_NAVIGATION: readonly NavSection[] = [
         ],
       },
       {
-        // Content (component 11, FE-FND-22): Content (T-1301); Missing Gujarati is reached
-        // from the list; Try the search and Occupation tags (T-1305).
+        // Content (component 11, FE-FND-22): Content and Missing Gujarati (T-1301; also
+        // linked from the list), Try the search and Occupation tags (T-1305).
         label: 'Content',
         link: '/content',
         children: [
           { label: 'Content', link: '/content', permission: 'content.read' },
+          {
+            label: 'Missing Gujarati',
+            link: '/content/missing-gujarati',
+            permission: 'content.read',
+          },
           { label: 'Try the search', link: '/content/search', permission: 'content.read' },
           {
             label: 'Occupation tags',

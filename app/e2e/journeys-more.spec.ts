@@ -4,8 +4,8 @@ import { collectConsoleProblems } from './support/console';
 import { MSW_COOKIE_STORE_KEY } from './support/mock-session';
 import { trackPrivacy } from './support/privacy';
 
-// Journeys 3, 5, 6, 8, 9, 11, 12, 13 and 14 of specs/test-strategy.md §4 and the privacy tests of
-// §5 (T-701; journey 12 with FM10, 13 with FM11, 14 with FM12). Journeys 1, 2 and 4 are in journeys.spec.ts; 7 is contacts.spec.ts ("import"),
+// Journeys 3, 5, 6, 8, 9, 11, 12, 13, 14 and 15 of specs/test-strategy.md §4 and the privacy tests
+// of §5 (T-701; journey 12 with FM10, 13 with FM11, 14 with FM12, 15 with FM13). Journeys 1, 2 and 4 are in journeys.spec.ts; 7 is contacts.spec.ts ("import"),
 // 10 is weather.spec.ts ("events and checks"). Fake values from testing/fixtures.
 const EMAIL = 'test.user01@example.test';
 const PASSWORD = 'fake-password-01';
@@ -45,6 +45,8 @@ const SEWA_ADMINISTRATOR = [
 ] as const;
 /** The backend's content lead (D-55): reads, writes and approves the bot's texts. */
 const CONTENT_LEAD = ['content.read', 'content.manage', 'content.approve'] as const;
+/** An administrator for content: the content codes with `content.deploy` (journey 15). */
+const CONTENT_ADMINISTRATOR = [...CONTENT_LEAD, 'content.deploy', 'campaigns.read'] as const;
 /** The backend's viewer role. */
 const VIEWER = [
   'business_settings.read',
@@ -528,6 +530,85 @@ test('journey 14: a content lead writes a bot text; a second content lead approv
   await page.getByRole('link', { name: "The bot's texts" }).click();
   await expect(table).toBeVisible();
   await expect(page.getByText(/not approved yet/)).toHaveCount(0);
+
+  expect(problems).toEqual([]);
+  await expectNoSensitiveData();
+});
+
+// covers: journey 15; AC-FE-KNW-1 (no Make live for a content lead), AC-FE-KNW-2 (the
+// checks of Gujarati content), AC-FE-KNW-3 (Being read… until read), FE-KNW-5, FE-KNW-8,
+// FE-KNW-10, FE-KNW-11, FE-KNW-12
+test('journey 15: a content lead uploads, corrects, sends and approves a file; an administrator makes it live', async ({
+  page,
+}) => {
+  const problems = collectConsoleProblems(page);
+  const expectNoSensitiveData = trackPrivacy(page);
+  await signIn(page, { permissions: CONTENT_LEAD, landing: /\/assistant\/texts$/ });
+  await nav(page).getByRole('link', { name: 'Content', exact: true }).first().click();
+  await page.getByRole('link', { name: 'Heatwave guide for Aagewans' }).click();
+
+  // Upload a file: its version page opens and follows the reading.
+  await page.getByRole('button', { name: 'Add a version' }).click();
+  const upload = page.getByRole('dialog');
+  await upload.getByLabel('File').setInputFiles({
+    name: 'gujarati-heat-notes.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('Sample notes for a test.'),
+  });
+  await upload.getByRole('button', { name: 'Upload' }).click();
+  await expect(upload).toBeHidden();
+  await expect(page.getByText('Draft v2 saved.')).toBeVisible();
+  await expect(page.getByText('v2: Read.')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText(/Gujarati or Hindi text, which is often read wrongly/)).toBeVisible();
+
+  // Correct the text, tick that it was checked, save, and send it for review.
+  const edit = page.getByRole('form', { name: 'Edit version 2' });
+  await edit.getByRole('textbox', { name: 'Corrected text' }).fill('ગરમીમાં છાંયડામાં રહો.');
+  await edit.getByRole('checkbox', { name: 'I checked the text against the file' }).check();
+  await edit.getByRole('button', { name: 'Save changes' }).click();
+  await expect(edit.getByText('Changes saved.')).toBeVisible();
+  const steps = page.getByRole('group', { name: 'Steps' });
+  await steps.getByRole('button', { name: 'Send for field review' }).click();
+  await expect(page.getByText('Sent for field review.')).toBeVisible();
+
+  // Approve with the check list: five ticks for Gujarati content.
+  await steps.getByRole('button', { name: 'Approve…' }).click();
+  const approve = page.getByRole('dialog');
+  const ticks = approve.getByRole('checkbox');
+  await expect(ticks).toHaveCount(5);
+  const button = approve.getByRole('button', { name: 'Approve', exact: true });
+  for (const tick of await ticks.all()) {
+    await expect(button).toBeDisabled();
+    await tick.check();
+  }
+  await button.click();
+  await expect(approve).toBeHidden();
+  await expect(page.getByText('Approved. The search is being prepared.')).toBeVisible();
+  // A content lead cannot make it live.
+  await expect(steps.getByRole('button', { name: 'Make live' })).toHaveCount(0);
+  await expect(steps.getByText('An administrator makes it live.')).toBeVisible();
+
+  // An administrator signs in on the same tab (the mock keeps the version) and makes it live.
+  await page.getByRole('button', { name: /account menu$/ }).click();
+  await page.getByRole('menuitem', { name: 'Sign out' }).click();
+  await expect(page).toHaveURL(/\/sign-in$/);
+  await page.evaluate(
+    (codes) => window.__mockApi!.usePermissions(codes as never),
+    CONTENT_ADMINISTRATOR,
+  );
+  await fillSignIn(page, OTHER_EMAIL, OTHER_PASSWORD);
+  await expect(page).toHaveURL(/\/campaigns$/);
+  await nav(page).getByRole('link', { name: 'Content', exact: true }).first().click();
+  await page.getByRole('link', { name: 'Heatwave guide for Aagewans' }).click();
+  await page.getByRole('link', { name: 'v2', exact: true }).click();
+  await steps.getByRole('button', { name: 'Make live' }).click();
+  const confirm = page.getByRole('dialog');
+  await expect(confirm).toContainText('Make version 2 live?');
+  await expect(confirm).toContainText('Members can find it once it is ready for search.');
+  await confirm.getByRole('button', { name: 'Make live' }).click();
+  await expect(confirm).toBeHidden();
+  await expect(page.getByText('Version 2 is live.')).toBeVisible();
+  await expect(page.getByText('Ready for search')).toBeVisible({ timeout: 15_000 });
 
   expect(problems).toEqual([]);
   await expectNoSensitiveData();

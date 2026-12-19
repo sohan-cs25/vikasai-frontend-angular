@@ -77,6 +77,10 @@ describe('Try the search (FE-KNW-14)', () => {
     await open('/content', READER);
     const nav = screen.getByRole('navigation', { name: 'Main' });
     expect(within(nav).getByRole('link', { name: 'Try the search' })).toBeTruthy();
+    // FE-FND-22: Missing Gujarati is a menu entry too (FM13 review).
+    expect(within(nav).getByRole('link', { name: 'Missing Gujarati' }).getAttribute('href')).toBe(
+      '/content/missing-gujarati',
+    );
     expect(within(nav).getByRole('link', { name: 'Occupation tags' })).toBeTruthy();
   });
 
@@ -139,6 +143,17 @@ describe('Try the search (FE-KNW-14)', () => {
     fireEvent.click(within(form).getByRole('button', { name: 'Search' }));
     expect(await within(form).findByText(PICK_A_LANGUAGE)).toBeTruthy();
     expect(bodies).toHaveLength(1);
+  });
+
+  it('marks the question as Gujarati only when it is written in Gujarati', async () => {
+    // covers: FE-KNW-14 (constitution §4.10; FM13 review)
+    await open('/content/search', READER);
+    const form = await screen.findByRole('form', { name: 'Try the search' }, WAIT);
+    const box = within(form).getByRole('textbox', { name: 'Question' });
+    type(box, 'What to do in the heat?');
+    await waitFor(() => expect(box.getAttribute('lang')).toBeNull());
+    type(box, 'ગરમીમાં શું કરવું?');
+    await waitFor(() => expect(box.getAttribute('lang')).toBe('gu'));
   });
 
   it('says when nothing is found, and when search is unavailable', async () => {
@@ -339,6 +354,31 @@ describe('Case studies (FE-KNW-16, AC-FE-KNW-7)', () => {
       urlApi.createObjectURL = original.create;
       urlApi.revokeObjectURL = original.revoke;
     }
+  });
+
+  it('a failed download shows the shared error message', async () => {
+    // covers: FE-KNW-16 (shared error mapping; FM13 review)
+    server.use(
+      http.get(apiPath('/content/case-studies/:id/file'), () =>
+        HttpResponse.json(
+          {
+            error: {
+              code: 'dependency_unavailable',
+              message: 'Storage is unavailable',
+              details: [],
+              request_id: 'req-1',
+            },
+          },
+          { status: 503 },
+        ),
+      ),
+    );
+    await open(PENSION);
+    const files = await screen.findByRole('table', { name: 'Case studies' }, WAIT);
+    fireEvent.click(within(files).getByRole('button', { name: 'Download pension-case-study.pdf' }));
+    const alert = await screen.findByRole('alert', {}, WAIT);
+    expect(alert.textContent?.trim()).not.toBe('');
+    expect(alert.textContent).not.toContain('Could not download the file.');
   });
 
   function stubAttach(): string[] {
