@@ -808,6 +808,14 @@ function findVersion(id: string): { s: StoredDocument; v: StoredVersion } | null
   return null;
 }
 
+/** The title and category of a stored item (the weather advisories link to one, FE-WTH-30). */
+export function contentDocument(
+  id: string,
+): { readonly title: string; readonly category: ContentDocumentResponse['category'] } | null {
+  const s = store.find((d) => d.doc.id === id);
+  return s ? { title: s.doc.title, category: s.doc.category } : null;
+}
+
 /** Tests move a version to another step. */
 export function setVersionTier(id: string, tier: ContentVersionSummary['tier']): void {
   const found = findVersion(id);

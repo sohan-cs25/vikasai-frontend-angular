@@ -37,6 +37,7 @@ import type { LocationListResponse } from '../../../src/app/api/generated/models
 import type { LocationResponse } from '../../../src/app/api/generated/models/location-response';
 import type { WeatherSettingsResponse } from '../../../src/app/api/generated/models/weather-settings-response';
 import { apiPath } from '../api';
+import { contentDocument } from './content';
 import type { LinkedPlace } from '../../../src/app/api/generated/models/linked-place';
 import { errorResponse } from '../errors';
 import { FAKE_PLACE_IDS, defaultPlaceResponse } from './places';
@@ -253,6 +254,26 @@ export function fakeThresholds(): ThresholdResponse[] {
       updated_at: '2026-11-01T09:00:00Z',
     },
   ];
+}
+
+/** FE-WTH-30 as `_check_content_document`: an advisory item, or the error at the field. */
+function contentLink(
+  id: string | null | undefined,
+): { content_document_id: string | null; content_document_title: string | null } | Response {
+  if (!id) return { content_document_id: null, content_document_title: null };
+  const found = contentDocument(id);
+  if (!found || found.category !== 'advisory') {
+    return errorResponse(400, 'validation_error', 'Request validation failed', {
+      details: [
+        {
+          field: 'content_document_id',
+          code: found ? 'not_an_advisory' : 'not_found',
+          message: found ? 'The document is not an advisory' : 'The document does not exist',
+        },
+      ],
+    });
+  }
+  return { content_document_id: id, content_document_title: found.title };
 }
 
 export function fakeAdvisories(): AdvisoryResponse[] {
@@ -819,6 +840,8 @@ export const weatherHandlers = [
       const body = await request.json();
       const problem = advisoryProblem(body.template_id, body.target);
       if (problem) return problem;
+      const link = contentLink(body.content_document_id);
+      if (link instanceof Response) return link;
       const t = storedTemplates().find((x) => x.id === body.template_id)!;
       const created: AdvisoryResponse = {
         id: `00000000-0000-4000-8000-00000000ad${String(advisories.length + 1).padStart(2, '0')}`,
@@ -830,8 +853,7 @@ export const weatherHandlers = [
         template_category: t.category,
         template_status: t.status,
         target: { kind: body.target.kind, values: [...(body.target.values ?? [])] },
-        content_document_id: null,
-        content_document_title: null,
+        ...link,
         enabled: body.enabled ?? true,
         created_at: NOW(),
         created_by: null,
@@ -852,9 +874,16 @@ export const weatherHandlers = [
         const problem = advisoryProblem(body.template_id ?? a.template_id, body.target ?? a.target);
         if (problem) return problem;
       }
+      let link = {};
+      if ('content_document_id' in body) {
+        const checked = contentLink(body.content_document_id);
+        if (checked instanceof Response) return checked;
+        link = checked;
+      }
       const t = storedTemplates().find((x) => x.id === (body.template_id ?? a.template_id));
       const updated: AdvisoryResponse = {
         ...a,
+        ...link,
         name: body.name ?? a.name,
         enabled: body.enabled ?? a.enabled,
         target: body.target

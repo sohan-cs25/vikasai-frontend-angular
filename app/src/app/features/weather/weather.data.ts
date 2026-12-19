@@ -30,6 +30,8 @@ import type { PreviewAlertResponse } from '../../api/generated/models/preview-al
 import type { TriggerAlertRequest } from '../../api/generated/models/trigger-alert-request';
 import type { TriggerAlertResponse } from '../../api/generated/models/trigger-alert-response';
 import type { WeatherSettingsResponse } from '../../api/generated/models/weather-settings-response';
+import type { ContentDocumentListItem } from '../../api/generated/models/content-document-list-item';
+import { ContentService } from '../../api/generated/services/content.service';
 import { TemplatesService } from '../../api/generated/services/templates.service';
 import { WeatherService } from '../../api/generated/services/weather.service';
 import { WhatsAppAccountsService } from '../../api/generated/services/whats-app-accounts.service';
@@ -51,6 +53,7 @@ export class WeatherData {
   readonly #idempotency = inject(IdempotencyService);
   readonly #accounts = inject(WhatsAppAccountsService);
   readonly #templates = inject(TemplatesService);
+  readonly #content = inject(ContentService);
   #places: Observable<ReadonlyMap<string, string>> | null = null;
 
   constructor() {
@@ -266,6 +269,20 @@ export class WeatherData {
     return this.#weather
       .deleteThresholdApiV1WeatherThresholdsThresholdIdDelete({ threshold_id: id })
       .pipe(map(() => undefined));
+  }
+
+  /**
+   * FE-WTH-30: every advisory content item, newest first (`content.read`), for the
+   * "SEWA content" field; the backend has no title search, so the form filters them.
+   */
+  advisoryContent(): Observable<ContentDocumentListItem[]> {
+    return allPages((page) =>
+      this.#content.listDocumentsApiV1ContentDocumentsGet({
+        category: 'advisory',
+        page,
+        page_size: MAX_PAGE_SIZE,
+      }),
+    );
   }
 
   /** FE-WTH-22: every advisory, filtered by hazard and enabled. */

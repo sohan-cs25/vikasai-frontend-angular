@@ -1,16 +1,23 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import {
+  FormControl,
+  NonNullableFormBuilder,
+  ReactiveFormsModule,
+  Validators,
+} from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatAutocompleteModule } from '@angular/material/autocomplete';
 import { MatInputModule } from '@angular/material/input';
 import { MatRadioModule } from '@angular/material/radio';
 import { MatSelectModule } from '@angular/material/select';
-import { firstValueFrom, map, startWith } from 'rxjs';
+import { catchError, firstValueFrom, map, of, startWith } from 'rxjs';
 
 import type { AdvisoryResponse } from '../../../api/generated/models/advisory-response';
+import type { ContentDocumentListItem } from '../../../api/generated/models/content-document-list-item';
 import type { AdvisoryTarget } from '../../../api/generated/models/advisory-target';
 import type { Hazard } from '../../../api/generated/models/hazard';
 import type { TargetKind } from '../../../api/generated/models/target-kind';
@@ -20,6 +27,7 @@ import type { WorkSetting } from '../../../api/generated/models/work-setting';
 import { asApiError, type ApiError } from '../../../core/api-error';
 import { detailMessage } from '../../../core/error-messages';
 import { labelFor } from '../../../core/labels';
+import { PermissionService } from '../../../core/permission.service';
 import { ErrorBannerComponent } from '../../../ui/error-banner.component';
 import { HAZARDS } from '../staff-alert.form';
 import { WeatherData } from '../weather.data';
@@ -43,6 +51,31 @@ export const MARKETING_WARNING =
 export const GENERAL_EXPLAINED =
   'Reaches members whose occupation is missing or not in the occupation mapping. Members with a mapped occupation get only the advisories for their work setting or occupation.';
 export const NO_WEATHER_ACCOUNT = 'Choose the weather WhatsApp account in Settings first.';
+/** FE-WTH-30 (the spec's words and the owner's, 2026-12-19). */
+export const CONTENT_NOTE =
+  "For 7 days after an alert, the assistant also uses this content to answer members' questions.";
+export const CONTENT_UNAVAILABLE = 'Could not load the content items.';
+export const CHOOSE_FROM_LIST = 'Choose an item from the list, or clear the field.';
+export const CONTENT_ERRORS: Readonly<Record<string, string>> = {
+  not_found: 'This content no longer exists: choose another.',
+  not_an_advisory: 'Choose an advisory: this content is not one.',
+};
+
+/** Today as a day in India (YYYY-MM-DD). */
+function todayInIndia(now = new Date()): string {
+  return new Date(now.getTime() + 5.5 * 3_600_000).toISOString().slice(0, 10);
+}
+
+/** "Heatwave care (expired)" for an item whose expiry date has passed. */
+export function contentOption(d: Pick<ContentDocumentListItem, 'title' | 'expiry_date'>): string {
+  return d.expiry_date && d.expiry_date < todayInIndia() ? `${d.title} (expired)` : d.title;
+}
+
+/** The linked content: its id and title (null: none). */
+interface LinkedContent {
+  readonly id: string;
+  readonly title: string;
+}
 
 const WORK_SETTINGS: readonly WorkSetting[] = ['outdoor', 'indoor', 'both'];
 const TARGET_KINDS: readonly TargetKind[] = ['settings', 'occupations', 'general'];
@@ -81,6 +114,7 @@ export function templateOption(
     MatCheckboxModule,
     MatDialogModule,
     MatFormFieldModule,
+    MatAutocompleteModule,
     MatInputModule,
     MatRadioModule,
     MatSelectModule,
@@ -180,6 +214,41 @@ export function templateOption(
             <p class="problem" role="alert">{{ text }}</p>
           }
         </fieldset>
+        <!-- FE-WTH-30: SEWA content the assistant uses after an alert. -->
+        <div class="content-link" role="group" aria-labelledby="sewa-content-label">
+          <span id="sewa-content-label" class="label">SEWA content (optional)</span>
+          @if (canReadContent) {
+            <div class="row">
+              <mat-form-field appearance="outline" class="wide" subscriptSizing="dynamic">
+                <mat-label>SEWA content</mat-label>
+                <input
+                  matInput
+                  [formControl]="contentQuery"
+                  [matAutocomplete]="contentList"
+                  autocomplete="off"
+                  placeholder="Type a title"
+                />
+                <mat-autocomplete
+                  #contentList="matAutocomplete"
+                  (optionSelected)="chooseContent($event.option.value)"
+                >
+                  @for (d of contentMatches(); track d.id) {
+                    <mat-option [value]="d">{{ contentText(d) }}</mat-option>
+                  }
+                </mat-autocomplete>
+              </mat-form-field>
+              @if (linked()) {
+                <button mat-button type="button" (click)="clearContent()">Clear</button>
+              }
+            </div>
+          } @else {
+            <p class="linked">{{ linked()?.title ?? 'None' }}</p>
+          }
+          @if (contentProblem(); as text) {
+            <p class="problem" role="alert">{{ text }}</p>
+          }
+          <p class="hint">{{ contentNote }}</p>
+        </div>
         <mat-checkbox formControlName="enabled">Enabled (used by the next alerts)</mat-checkbox>
         @if (error(); as e) {
           <app-error-banner [error]="e" item="advisory" [canRetry]="true" (retry)="save()" />
@@ -233,6 +302,23 @@ export function templateOption(
       color: var(--app-color-error);
       margin: var(--app-space-1) 0 0;
     }
+    .content-link {
+      display: flex;
+      flex-direction: column;
+      gap: var(--app-space-1);
+    }
+    .content-link .row {
+      display: flex;
+      align-items: center;
+      gap: var(--app-space-2);
+    }
+    .label {
+      font-weight: 500;
+    }
+    .linked {
+      margin: 0;
+      overflow-wrap: anywhere;
+    }
   `,
 })
 export class AdvisoryDialogComponent {
@@ -249,6 +335,44 @@ export class AdvisoryDialogComponent {
   readonly marketingWarning = MARKETING_WARNING;
   readonly generalExplained = GENERAL_EXPLAINED;
   readonly noAccount = NO_WEATHER_ACCOUNT;
+  readonly contentNote = CONTENT_NOTE;
+
+  /** FE-WTH-30: only `content.read` picks; others see the title and load nothing. */
+  readonly canReadContent = inject(PermissionService).can('content.read');
+  readonly linked = signal<LinkedContent | null>(
+    this.advisory?.content_document_id
+      ? {
+          id: this.advisory.content_document_id,
+          title: this.advisory.content_document_title ?? 'Linked content',
+        }
+      : null,
+  );
+  readonly contentQuery = new FormControl<string | ContentDocumentListItem>(
+    this.linked()?.title ?? '',
+    { nonNullable: true },
+  );
+  readonly contentProblem = signal<string | null>(null);
+  readonly #contentItems = toSignal(
+    this.canReadContent
+      ? this.#data.advisoryContent().pipe(
+          catchError(() => {
+            this.contentProblem.set(CONTENT_UNAVAILABLE);
+            return of([] as ContentDocumentListItem[]);
+          }),
+        )
+      : of([] as ContentDocumentListItem[]),
+    { initialValue: [] as ContentDocumentListItem[] },
+  );
+  readonly #typed = toSignal(this.contentQuery.valueChanges, {
+    initialValue: this.contentQuery.value,
+  });
+  /** The items whose title holds what was typed (newest first, as listed). */
+  readonly contentMatches = computed(() => {
+    const typed = this.#typed();
+    const text = (typeof typed === 'string' ? typed : typed.title).trim().toLowerCase();
+    const items = this.#contentItems();
+    return text ? items.filter((d) => d.title.toLowerCase().includes(text)) : items;
+  });
 
   readonly form = inject(NonNullableFormBuilder).group({
     hazard: [this.advisory?.hazard ?? this.data.hazard ?? ('heatwave' as Hazard)],
@@ -328,6 +452,22 @@ export class AdvisoryDialogComponent {
     return labelFor(kind, value);
   }
 
+  contentText(d: ContentDocumentListItem): string {
+    return contentOption(d);
+  }
+
+  chooseContent(d: ContentDocumentListItem): void {
+    this.linked.set({ id: d.id, title: d.title });
+    this.contentQuery.setValue(d.title);
+    if (this.contentProblem() !== CONTENT_UNAVAILABLE) this.contentProblem.set(null);
+  }
+
+  clearContent(): void {
+    this.linked.set(null);
+    this.contentQuery.setValue('');
+    if (this.contentProblem() !== CONTENT_UNAVAILABLE) this.contentProblem.set(null);
+  }
+
   toggle(value: string): void {
     const values = this.form.controls.values.value;
     this.form.controls.values.setValue(
@@ -341,7 +481,8 @@ export class AdvisoryDialogComponent {
     const name = this.form.controls.name;
     if (name.value.trim() !== name.value) name.setValue(name.value.trim());
     this.targetProblem.set(this.#targetRule());
-    if (this.form.invalid || this.targetProblem()) {
+    const contentOk = this.#contentRule();
+    if (this.form.invalid || this.targetProblem() || !contentOk) {
       this.form.markAllAsTouched();
       return;
     }
@@ -357,6 +498,8 @@ export class AdvisoryDialogComponent {
       if (v.name !== a.name) body.name = v.name;
       if (v.template_id !== a.template_id) body.template_id = v.template_id;
       if (v.enabled !== a.enabled) body.enabled = v.enabled;
+      const contentId = this.linked()?.id ?? null;
+      if (contentId !== (a.content_document_id ?? null)) body.content_document_id = contentId;
       const before = a.target;
       if (
         before.kind !== target.kind ||
@@ -377,6 +520,7 @@ export class AdvisoryDialogComponent {
         template_id: v.template_id,
         target,
         enabled: v.enabled,
+        ...(this.linked() ? { content_document_id: this.linked()!.id } : {}),
       });
     }
     this.running.set(true);
@@ -394,6 +538,23 @@ export class AdvisoryDialogComponent {
 
   close(): void {
     this.#ref.close();
+  }
+
+  /**
+   * FE-WTH-30: an emptied box clears the link; text that was not chosen from the list is
+   * not a link, so the form says to choose one.
+   */
+  #contentRule(): boolean {
+    if (!this.canReadContent) return true;
+    const typed = this.contentQuery.value;
+    const text = typeof typed === 'string' ? typed.trim() : typed.title;
+    if (!text) {
+      this.linked.set(null);
+      return true;
+    }
+    if (text === this.linked()?.title) return true;
+    this.contentProblem.set(CHOOSE_FROM_LIST);
+    return false;
   }
 
   /** Values a target needs before sending (FE-WTH-22). */
@@ -420,6 +581,9 @@ export class AdvisoryDialogComponent {
         placed = true;
       } else if (d.field?.startsWith('target')) {
         this.targetProblem.set(text);
+        placed = true;
+      } else if (d.field === 'content_document_id') {
+        this.contentProblem.set(CONTENT_ERRORS[d.code] ?? text);
         placed = true;
       } else if (d.field === 'name') {
         this.form.controls.name.setErrors({ server: text });

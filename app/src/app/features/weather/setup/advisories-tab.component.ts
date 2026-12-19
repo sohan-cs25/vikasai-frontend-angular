@@ -5,6 +5,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSelectModule } from '@angular/material/select';
+import { RouterLink } from '@angular/router';
 import {
   catchError,
   combineLatest,
@@ -22,6 +23,7 @@ import type { TemplateResponse } from '../../../api/generated/models/template-re
 import { asApiError, type ApiError } from '../../../core/api-error';
 import { messageFor } from '../../../core/error-messages';
 import { labelFor } from '../../../core/labels';
+import { PermissionService } from '../../../core/permission.service';
 import { DialogsService } from '../../../ui/dialogs/dialogs.service';
 import { ScreenStateComponent, type ScreenStatus } from '../../../ui/screen-state.component';
 import { HAZARDS } from '../staff-alert.form';
@@ -52,7 +54,8 @@ export function targetText(a: AdvisoryResponse): string {
 
 /**
  * Weather Advisories (FE-WTH-22): filtered by hazard and enabled; each with its template
- * (name, language, category, status) and target; Add, Edit, Enable / Disable and Delete
+ * (name, language, category, status), target and linked SEWA content (FE-WTH-30, a link
+ * to the item with `content.read`); Add, Edit, Enable / Disable and Delete
  * (confirmed) for `weather.manage`.
  */
 @Component({
@@ -60,6 +63,7 @@ export function targetText(a: AdvisoryResponse): string {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     ReactiveFormsModule,
+    RouterLink,
     MatButtonModule,
     MatFormFieldModule,
     MatSelectModule,
@@ -113,6 +117,18 @@ export function targetText(a: AdvisoryResponse): string {
                 >· {{ label('weather_hazard', a.hazard) }} · {{ template(a) }}</span
               >
               <div class="meta">{{ target(a) }} · {{ a.enabled ? 'Enabled' : 'Disabled' }}</div>
+              @if (a.content_document_id) {
+                <div class="meta app-text-wrap">
+                  SEWA content:
+                  @if (canReadContent()) {
+                    <a [routerLink]="['/content', a.content_document_id]">{{
+                      a.content_document_title ?? 'Linked content'
+                    }}</a>
+                  } @else {
+                    {{ a.content_document_title ?? 'Linked content' }}
+                  }
+                </div>
+              }
             </div>
             @if (editable()) {
               <span class="actions">
@@ -184,8 +200,11 @@ export class WeatherAdvisoriesTabComponent {
   readonly #data = inject(WeatherData);
   readonly #dialog = inject(MatDialog);
   readonly #dialogs = inject(DialogsService);
+  readonly #permissions = inject(PermissionService);
 
   readonly editable = input(false);
+  /** FE-WTH-30: the linked title links to the item for `content.read`. */
+  readonly canReadContent = computed(() => this.#permissions.can('content.read'));
   readonly hazards = HAZARDS;
   readonly hazard = new FormControl('', { nonNullable: true });
   readonly enabled = new FormControl('', { nonNullable: true });

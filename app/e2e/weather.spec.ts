@@ -378,3 +378,27 @@ test('setup: a threshold, an advisory on the weather account, and the occupation
   expect(problems).toEqual([]);
   await expectNoSensitiveData();
 });
+
+// covers: FE-WTH-30, AC-FE-WTH-23 (SEWA content linked to an advisory)
+test('setup: link an advisory to SEWA content', async ({ page }) => {
+  const problems = collectConsoleProblems(page);
+  await signIn(page);
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Setup' }).click();
+  await page.getByRole('tab', { name: 'Advisories' }).click();
+  await page.getByRole('button', { name: 'Edit Outdoor workers – heat health advice' }).click();
+  const advisory = page.getByRole('dialog', { name: 'Edit advisory' });
+  await expect(advisory).toContainText('For 7 days after an alert');
+  await advisory.getByRole('combobox', { name: 'SEWA content' }).fill('salt');
+  await page.getByRole('option', { name: 'Heatwave care for salt-pan workers' }).click();
+  const patch = page.waitForRequest(
+    (r) => r.method() === 'PATCH' && r.url().includes('/weather/advisories/'),
+  );
+  await advisory.getByRole('button', { name: 'Save' }).click();
+  expect((await patch).postDataJSON()).toEqual({
+    content_document_id: '00000000-0000-4000-8000-0000000c0d01',
+  });
+  await expect(page.getByRole('list', { name: 'Advisories' })).toContainText(
+    'SEWA content: Heatwave care for salt-pan workers',
+  );
+  expect(problems).toEqual([]);
+});
