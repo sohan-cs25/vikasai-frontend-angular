@@ -133,11 +133,7 @@ export class AddContentDialogComponent {
   readonly given = inject<AddContentData | null>(MAT_DIALOG_DATA, { optional: true }) ?? {};
 
   readonly titleMax = TITLE_MAX;
-  /** A Gujarati version of a Document keeps its category, even before T-1302. */
-  readonly categories =
-    this.given.category && !ADDABLE_CATEGORIES.includes(this.given.category)
-      ? [...ADDABLE_CATEGORIES, this.given.category]
-      : ADDABLE_CATEGORIES;
+  readonly categories = ADDABLE_CATEGORIES;
   readonly verticals = CONTENT_VERTICALS;
   readonly form = new FormGroup({
     title: new FormControl('', {

@@ -17,7 +17,9 @@ import { formatDay } from '../weather/checks';
 import { AdvisoryFormComponent } from './advisory.form';
 import { ContentData, EXPIRED_NOTE, isExpired, type VersionSaved } from './content.data';
 import { FieldsFormComponent } from './fields.form';
+import { ReadStatusComponent } from './read-status.component';
 import { SchemeFormComponent } from './scheme.form';
+import { UploadVersionDialogComponent } from './upload-version.dialog';
 import type { VersionFormData } from './version-form.shared';
 
 type PageState =
@@ -32,8 +34,6 @@ type PageState =
 
 /** FE-KNW-3: what the page says while there is no version yet. */
 export const NO_VERSION = 'No version yet. Add the first version so the content can be checked.';
-/** A Document gets its text from a file, which comes with T-1302. */
-export const FILE_LATER = 'A document gets its text from a file. Uploading files comes next.';
 
 /** FE-KNW-4: what saving said, with the version it concerns. */
 export function savedText(saved: VersionSaved, versionNo: number): string {
@@ -45,14 +45,21 @@ export function savedText(saved: VersionSaved, versionNo: number): string {
 /**
  * A content item (`/content/:documentId`, FE-KNW-3, FE-KNW-4, `content.read`): title,
  * category, area, expiry, "Translation of" (a link) and the versions with their step.
- * [Add a version] (`content.manage`) opens the form of its category. Until the version
+ * [Add a version] (`content.manage`) opens the form of its category, or for a Document the
+ * file upload, whose reading is followed here (FE-KNW-5). Until the version
  * page exists (T-1303) a saved version is shown here, highlighted, with what happened
  * (owner, 2026-12-19; Deviation Log).
  */
 @Component({
   selector: 'app-content-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, MatButtonModule, ScreenStateComponent, StatusBadgeComponent],
+  imports: [
+    RouterLink,
+    MatButtonModule,
+    ReadStatusComponent,
+    ScreenStateComponent,
+    StatusBadgeComponent,
+  ],
   template: `
     <a class="back" routerLink="/content"><span aria-hidden="true">←</span> Content</a>
     @if (notice(); as text) {
@@ -95,15 +102,18 @@ export function savedText(saved: VersionSaved, versionNo: number): string {
 
         <div class="head">
           <h2 id="versions-heading">Versions</h2>
-          @if (canManage() && d.category !== 'general') {
+          @if (canManage()) {
             <button mat-flat-button type="button" [disabled]="busy()" (click)="addVersion(d)">
               Add a version
             </button>
           }
         </div>
         @if (d.versions.length === 0) {
-          <p class="meta">{{ d.category === 'general' ? fileLater : noVersion }}</p>
+          <p class="meta">{{ noVersion }}</p>
         } @else {
+          @if (fileVersion(); as v) {
+            <app-read-status [versionId]="v.id" [versionNo]="v.version_no" />
+          }
           <table aria-labelledby="versions-heading">
             <thead>
               <tr>
@@ -201,7 +211,6 @@ export class ContentPageComponent {
 
   readonly expiredNote = EXPIRED_NOTE;
   readonly noVersion = NO_VERSION;
-  readonly fileLater = FILE_LATER;
   readonly busy = signal(false);
   readonly notice = signal<string | null>(null);
   readonly highlighted = signal<string | null>(null);
@@ -209,6 +218,15 @@ export class ContentPageComponent {
   readonly document = computed(() => {
     const s = this.#state();
     return s.kind === 'ready' ? s.document : null;
+  });
+  /**
+   * FE-KNW-5: a document's file version whose reading is shown: the one just uploaded
+   * (highlighted), else the latest.
+   */
+  readonly fileVersion = computed(() => {
+    const d = this.document();
+    if (!d || d.category !== 'general') return null;
+    return d.versions.find((v) => v.id === this.highlighted()) ?? d.latest_version;
   });
   readonly original = computed(() => {
     const s = this.#state();
@@ -275,7 +293,10 @@ export class ContentPageComponent {
     this.#reload.update((n) => n + 1);
   }
 
-  /** FE-KNW-4: the form of the document's category; then the saved version is shown. */
+  /**
+   * FE-KNW-4, FE-KNW-5: the form of the document's category, or the file upload for a
+   * Document; then the saved version is shown.
+   */
   async addVersion(document: ContentDocumentResponse): Promise<void> {
     if (this.busy()) return;
     this.busy.set(true);
@@ -284,11 +305,13 @@ export class ContentPageComponent {
     try {
       const config: MatDialogConfig<VersionFormData> = { data: { document }, width: '680px' };
       const ref =
-        document.category === 'advisory'
-          ? this.#dialog.open(AdvisoryFormComponent, config)
-          : document.category === 'scheme'
-            ? this.#dialog.open(SchemeFormComponent, config)
-            : this.#dialog.open(FieldsFormComponent, config);
+        document.category === 'general'
+          ? this.#dialog.open(UploadVersionDialogComponent, config)
+          : document.category === 'advisory'
+            ? this.#dialog.open(AdvisoryFormComponent, config)
+            : document.category === 'scheme'
+              ? this.#dialog.open(SchemeFormComponent, config)
+              : this.#dialog.open(FieldsFormComponent, config);
       const saved = (await firstValueFrom(ref.afterClosed())) as VersionSaved | undefined;
       if (!saved) return;
       // The latest version is the new draft, or the identical one (`200`).

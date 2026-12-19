@@ -1,0 +1,67 @@
+import { expect, test } from '@playwright/test';
+
+import { collectConsoleProblems } from './support/console';
+
+// Fake values from testing/fixtures (the mocked API).
+const EMAIL = 'test.user01@example.test';
+const PASSWORD = 'fake-password-01';
+
+async function signIn(page: import('@playwright/test').Page): Promise<void> {
+  await page.goto('/sign-in');
+  await page.getByLabel('Email').fill(EMAIL);
+  await page.getByLabel('Password').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page).toHaveURL(/\/campaigns$/);
+}
+
+/**
+ * Inside the app by its links, as the other journeys do: a full reload right after
+ * signing in cuts off requests still running, which Firefox's service worker logs.
+ */
+async function openContent(page: import('@playwright/test').Page): Promise<void> {
+  const nav = page.getByRole('navigation', { name: 'Main' });
+  await nav.getByRole('link', { name: 'Content' }).first().click();
+  await expect(page).toHaveURL(/\/content$/);
+  await expect(page.getByRole('table', { name: 'Content' })).toBeVisible();
+}
+
+// covers: FE-KNW-5, AC-FE-KNW-3 (a real multipart upload; the unit tests stub it)
+test('content: upload a file to a document, then it is read', async ({ page }) => {
+  const problems = collectConsoleProblems(page);
+  await signIn(page);
+  await openContent(page);
+  await page.getByRole('link', { name: 'Heatwave guide for Aagewans' }).click();
+  await expect(page.getByText('v1: Read.')).toBeVisible();
+  await page.getByRole('button', { name: 'Add a version' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('File').setInputFiles({
+    name: 'heat-notes.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('Sample notes for a test.'),
+  });
+  await dialog.getByRole('button', { name: 'Upload' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText('Draft v2 saved.')).toBeVisible();
+  await expect(page.getByText('v2: Read.')).toBeVisible({ timeout: 15_000 });
+  expect(problems).toEqual([]);
+});
+
+// covers: FE-KNW-6, AC-FE-KNW-5 (a real multipart import)
+test('content: import a spreadsheet and see each row', async ({ page }) => {
+  const problems = collectConsoleProblems(page);
+  await signIn(page);
+  await openContent(page);
+  await page.getByRole('link', { name: 'Import spreadsheet' }).click();
+  await expect(page).toHaveURL(/\/content\/import$/);
+  await page.getByLabel('Spreadsheet').setInputFiles({
+    name: 'advisories.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from('title,advisory_text\r\nCold wave care,Sample text\r\n'),
+  });
+  await page.getByRole('button', { name: 'Import' }).click();
+  const result = page.getByRole('table', { name: 'Result' });
+  await expect(result).toBeVisible();
+  await expect(result).toContainText('member_only: Write yes or no.');
+  await expect(page.getByText('1 added · 1 new versions · 1 no change · 1 errors')).toBeVisible();
+  expect(problems).toEqual([]);
+});

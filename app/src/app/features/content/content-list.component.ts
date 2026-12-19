@@ -59,7 +59,7 @@ function oneOf<T extends string>(values: readonly T[], value: string | undefined
  * area (in the page URL), paginated; title, category, language and version of the live
  * version, the latest version and its step, and the expiry (red once past). The header
  * says how many items members cannot find for want of a Gujarati version (FE-KNW-2).
- * [Add content] needs `content.manage` (FE-KNW-3).
+ * [Import spreadsheet] (FE-KNW-6) and [Add content] (FE-KNW-3) need `content.manage`.
  */
 @Component({
   selector: 'app-content-list',
@@ -98,9 +98,10 @@ function oneOf<T extends string>(values: readonly T[], value: string | undefined
           </mat-select>
         </mat-form-field>
       </div>
-      <button *appCan="'content.manage'" mat-flat-button type="button" (click)="add()">
-        Add content
-      </button>
+      <div class="actions" *appCan="'content.manage'">
+        <a mat-stroked-button routerLink="/content/import">Import spreadsheet</a>
+        <button mat-flat-button type="button" (click)="add()">Add content</button>
+      </div>
     </div>
     @if (missing(); as n) {
       <p class="missing">
@@ -163,7 +164,8 @@ function oneOf<T extends string>(values: readonly T[], value: string | undefined
       gap: var(--app-space-2);
       margin-bottom: var(--app-space-2);
     }
-    .filters {
+    .filters,
+    .actions {
       display: flex;
       flex-wrap: wrap;
       gap: var(--app-space-2);

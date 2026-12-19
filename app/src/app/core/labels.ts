@@ -488,6 +488,21 @@ const LABELS = {
     routine: { label: 'Routine' },
     escalate: { label: 'Needs an Aagewan' },
   },
+  // FE-KNW-5: `not_needed` (a version from a form) shows nothing.
+  extraction_status: {
+    not_needed: { label: '—' },
+    pending: { label: 'Waiting to be read', tone: 'info' },
+    running: { label: 'Being read', tone: 'info' },
+    completed: { label: 'Read', tone: 'success' },
+    failed: { label: 'Could not be read', tone: 'error' },
+  },
+  // FE-KNW-6.
+  content_import_outcome: {
+    created: { label: 'Added', tone: 'success' },
+    updated: { label: 'New version', tone: 'success' },
+    unchanged: { label: 'No change', tone: 'neutral' },
+    error: { label: 'Error', tone: 'error' },
+  },
 } as const satisfies Readonly<Record<string, LabelTable>>;
 
 export type LabelKind = keyof typeof LABELS;

@@ -2,6 +2,8 @@ import { http, HttpResponse } from 'msw';
 
 import type { ContentDocumentListResponse } from '../../../src/app/api/generated/models/content-document-list-response';
 import type { ContentDocumentResponse } from '../../../src/app/api/generated/models/content-document-response';
+import type { ContentImportResponse } from '../../../src/app/api/generated/models/content-import-response';
+import type { ContentVersionResponse } from '../../../src/app/api/generated/models/content-version-response';
 import type { ContentLanguage } from '../../../src/app/api/generated/models/content-language';
 import type { ContentVersionSummary } from '../../../src/app/api/generated/models/content-version-summary';
 import type { CreateDocumentRequest } from '../../../src/app/api/generated/models/create-document-request';
@@ -17,7 +19,13 @@ import { signedInUserId } from './foundation';
  * (`knowledge/services.py`): documents newest first, the missing-Gujarati list (live,
  * unexpired English or Hindi advisories or "Needs an Aagewan" content without a live
  * Gujarati version among the linked documents), new documents and versions from a form,
- * and the occupation tags. Sample titles and texts only, no member data.
+ * file versions (FE-KNW-5) with their reading, the spreadsheet import (FE-KNW-6) and the
+ * occupation tags. Sample titles and texts only, no member data.
+ *
+ * A file's name says how its reading goes: "scan" cannot be read (`no_text_layer`),
+ * "gujarati" is read with the `indic_pdf_text` warning, "slow" stays being read; any other
+ * file is waiting on the first look and read on the next. A spreadsheet named like
+ * "columns" is refused whole (`unknown_column`).
  */
 export const CONTENT_IDS = {
   saltPan: '00000000-0000-4000-8000-0000000c0d01',
@@ -25,13 +33,25 @@ export const CONTENT_IDS = {
   farmersEn: '00000000-0000-4000-8000-0000000c0d03',
   oldFlood: '00000000-0000-4000-8000-0000000c0d04',
   program: '00000000-0000-4000-8000-0000000c0d05',
+  guide: '00000000-0000-4000-8000-0000000c0d06',
 } as const;
+
+/** The reading of a file version, moved on by each look at the version. */
+interface FileState {
+  readonly fileName: string;
+  status: ContentVersionResponse['extraction_status'];
+  looksLeft: number;
+  readonly end: ContentVersionResponse['extraction_status'];
+  readonly errorCode: string | null;
+  readonly warnings: string[];
+}
 
 interface StoredVersion {
   readonly summary: ContentVersionSummary;
   /** The content as sent, to find an identical version (`200`). */
   readonly payload: string;
   readonly escalate: boolean;
+  readonly file?: FileState;
 }
 
 interface StoredDocument {
@@ -119,6 +139,20 @@ function defaultDocuments(): StoredDocument[] {
       versions: [version('d03', 1, 'production_ready', 'en', '2026-12-08T08:00:00Z')],
     },
     {
+      doc: base(
+        CONTENT_IDS.guide,
+        'Heatwave guide for Aagewans',
+        'general',
+        '2026-11-20T08:00:00Z',
+      ),
+      versions: [
+        {
+          ...version('d06', 1, 'draft', 'gu', '2026-11-20T08:00:00Z'),
+          file: readFile('heatwave-guide.pdf', 0),
+        },
+      ],
+    },
+    {
       doc: base(CONTENT_IDS.oldFlood, 'Flood safety 2025', 'advisory', '2026-01-05T08:00:00Z', {
         expiry_date: '2026-01-31',
       }),
@@ -131,6 +165,71 @@ function defaultDocuments(): StoredDocument[] {
       versions: [],
     },
   ];
+}
+
+function readFile(fileName: string, looks = 1): FileState {
+  const name = fileName.toLowerCase();
+  const failed = name.includes('scan');
+  const file: FileState = {
+    fileName,
+    status: 'pending',
+    looksLeft: name.includes('slow') ? Number.POSITIVE_INFINITY : looks,
+    end: failed ? 'failed' : 'completed',
+    errorCode: failed ? 'no_text_layer' : null,
+    warnings: name.includes('gujarati') ? ['indic_pdf_text'] : [],
+  };
+  if (file.looksLeft === 0) file.status = file.end;
+  return file;
+}
+
+/** One look at a version: answers with the reading as it is, then moves it on (FE-KNW-5). */
+function look(s: StoredDocument, v: StoredVersion): ContentVersionResponse {
+  const f = v.file;
+  const status = f?.status;
+  if (f && f.looksLeft > 0) {
+    f.looksLeft -= 1;
+    f.status = f.looksLeft === 0 ? f.end : 'running';
+  }
+  return answer(s, v, status);
+}
+
+function answer(
+  s: StoredDocument,
+  v: StoredVersion,
+  status: ContentVersionResponse['extraction_status'] | undefined,
+): ContentVersionResponse {
+  const f = v.file;
+  const done = status === 'completed';
+  return {
+    id: v.summary.id,
+    document_id: s.doc.id,
+    version_no: v.summary.version_no,
+    tier: v.summary.tier,
+    language: v.summary.language,
+    created_at: v.summary.created_at,
+    updated_at: v.summary.created_at,
+    created_by: null,
+    advisory: null,
+    scheme: null,
+    fields: null,
+    escalation_flag: v.escalate ? 'escalate' : 'routine',
+    hazard_tag: null,
+    occupation_tag: null,
+    member_only: false,
+    file_name: f?.fileName ?? null,
+    extraction_status: status ?? 'not_needed',
+    extraction_error_code: status === 'failed' ? (f?.errorCode ?? null) : null,
+    extraction_warnings: done ? (f?.warnings ?? []) : [],
+    extracted_text: done ? 'Sample text read from the file.' : null,
+    reviewed_text: null,
+    text_confirmed_at: null,
+    text_confirmed_by: null,
+    qa_checklist: null,
+    template_id: null,
+    index_status: 'not_indexed',
+    index_error_code: null,
+    source_sha256: '0'.repeat(64),
+  };
 }
 
 let store = defaultDocuments();
@@ -218,6 +317,190 @@ const ENTRY_OF: Readonly<Record<string, keyof CreateVersionRequest>> = {
   program: 'fields',
   general: 'reviewed_text',
 };
+
+function addDraft(s: StoredDocument, payload: string): StoredVersion {
+  const latest = s.versions[0];
+  const v: StoredVersion = {
+    summary: {
+      id: `00000000-0000-4000-8000-0000000cf${String(nextId++).padStart(3, '0')}`,
+      version_no: (latest?.summary.version_no ?? 0) + 1,
+      tier: 'draft',
+      language: latest?.summary.language ?? 'gu',
+      created_at: new Date().toISOString(),
+    },
+    payload,
+    escalate: false,
+  };
+  s.versions.unshift(v);
+  return v;
+}
+
+/** The sample import (FE-KNW-6), applied to the stored content. */
+function importRows(category: 'advisory' | 'scheme'): ContentImportResponse {
+  const title = category === 'advisory' ? 'Cold wave care' : 'Pension for street vendors';
+  const now = new Date().toISOString();
+  const added: StoredDocument = {
+    doc: base(
+      `00000000-0000-4000-8000-0000000c${String(nextId++).padStart(4, '0')}`,
+      title,
+      category,
+      now,
+      {
+        created_by: signedInUserId(),
+      },
+    ),
+    versions: [],
+  };
+  store.push(added);
+  const first = addDraft(added, `import-${title}`);
+  const existing = newestFirst(store).filter(
+    (d) => d.doc.category === category && d !== added && d.versions.length > 0,
+  );
+  const rows: ContentImportResponse['rows'] = [
+    {
+      row: 2,
+      outcome: 'created',
+      document_id: added.doc.id,
+      version_id: first.summary.id,
+      field: null,
+      error_code: null,
+    },
+  ];
+  const updated = existing[0];
+  if (updated) {
+    const v = addDraft(updated, `import-${updated.doc.id}-${nextId}`);
+    rows.push({
+      row: 3,
+      outcome: 'updated',
+      document_id: updated.doc.id,
+      version_id: v.summary.id,
+      field: null,
+      error_code: null,
+    });
+  }
+  rows.push({
+    row: 4,
+    outcome: 'error',
+    document_id: null,
+    version_id: null,
+    field: 'member_only',
+    error_code: 'invalid_boolean',
+  });
+  const same = existing[1];
+  if (same) {
+    rows.push({
+      row: 5,
+      outcome: 'unchanged',
+      document_id: same.doc.id,
+      version_id: same.versions[0]!.summary.id,
+      field: null,
+      error_code: null,
+    });
+  }
+  const count = (o: string) => rows.filter((r) => r.outcome === o).length;
+  return {
+    category,
+    created: count('created'),
+    updated: count('updated'),
+    unchanged: count('unchanged'),
+    errors: count('error'),
+    rows,
+  };
+}
+
+/** A refusal, as the error envelope's parts. */
+interface Refusal {
+  readonly error: {
+    readonly status: number;
+    readonly code: string;
+    readonly message: string;
+    readonly details: { field: string; code: string; message: string }[];
+  };
+}
+
+function refused(field: string, code: string, message: string): Refusal {
+  return {
+    error: {
+      status: 400,
+      code: 'validation_error',
+      message: 'Request validation failed',
+      details: [{ field, code, message }],
+    },
+  };
+}
+
+/** What an upload sends (FE-KNW-5), read from the multipart body. */
+export interface UploadFields {
+  readonly fileName: string | null;
+  readonly size: number;
+  readonly language: ContentLanguage;
+  readonly hazard_tag: string | null;
+  readonly occupation_tag: string | null;
+  readonly member_only: boolean;
+  readonly escalate: boolean;
+}
+
+/**
+ * FE-KNW-5 as the backend does it, shared by the handler and the unit tests (multipart
+ * bodies are not sent in the unit-test browser, so those tests stub the generated call).
+ */
+export function uploadVersion(
+  documentId: string,
+  fields: UploadFields,
+): { readonly status: 200 | 201; readonly version: ContentVersionResponse } | Refusal {
+  const s = store.find((d) => d.doc.id === documentId);
+  if (!s) {
+    return {
+      error: { status: 404, code: 'not_found', message: 'Document not found', details: [] },
+    };
+  }
+  if (s.doc.category !== 'general') {
+    return refused('category', 'wrong_content', 'Only documents take a file');
+  }
+  if (!fields.fileName) return refused('file', 'required', 'A file is required');
+  const payload = [
+    fields.fileName,
+    fields.size,
+    fields.language,
+    fields.hazard_tag,
+    fields.occupation_tag,
+    fields.member_only,
+    fields.escalate,
+  ].join('|');
+  const latest = s.versions[0];
+  if (latest && latest.payload === payload) {
+    return { status: 200, version: answer(s, latest, latest.file?.status) };
+  }
+  const created: StoredVersion = {
+    summary: {
+      id: `00000000-0000-4000-8000-0000000cf${String(nextId++).padStart(3, '0')}`,
+      version_no: (latest?.summary.version_no ?? 0) + 1,
+      tier: 'draft',
+      language: fields.language,
+      created_at: new Date().toISOString(),
+    },
+    payload,
+    escalate: fields.escalate,
+    file: readFile(fields.fileName),
+  };
+  s.versions.unshift(created);
+  return { status: 201, version: answer(s, created, created.file!.status) };
+}
+
+/** FE-KNW-6, shared by the handler and the unit tests (as `uploadVersion`). */
+export function importSpreadsheet(
+  category: string,
+  fileName: string | null,
+): { readonly response: ContentImportResponse } | Refusal {
+  if (category !== 'advisory' && category !== 'scheme') {
+    return refused('category', 'not_importable', 'Only advisories and schemes can be imported');
+  }
+  if (!fileName) return refused('file', 'required', 'A file is required');
+  if (/columns/i.test(fileName)) {
+    return refused('file', 'unknown_column', `Column 3 is not a ${category} field`);
+  }
+  return { response: importRows(category) };
+}
 
 export const contentHandlers = [
   http.get(apiPath('/content/documents/missing-gujarati'), ({ request }) =>
@@ -317,6 +600,56 @@ export const contentHandlers = [
       };
       s.versions.unshift(created);
       return HttpResponse.json(created.summary, { status: 201 });
+    },
+  ),
+  // FE-KNW-5: a version from a file (documents only).
+  http.post<{ id: string }>(
+    apiPath('/content/documents/:id/versions/upload'),
+    async ({ params, request }) => {
+      const form = await request.formData();
+      const file = form.get('file');
+      const text = (key: string) => {
+        const value = form.get(key);
+        return typeof value === 'string' && value ? value : null;
+      };
+      const result = uploadVersion(params.id, {
+        fileName: file instanceof File ? file.name : null,
+        size: file instanceof File ? file.size : 0,
+        language: (text('language') as ContentLanguage | null) ?? 'gu',
+        hazard_tag: text('hazard_tag'),
+        occupation_tag: text('occupation_tag'),
+        member_only: text('member_only') === 'true',
+        escalate: text('escalation_flag') === 'escalate',
+      });
+      return 'error' in result
+        ? errorResponse(result.error.status, result.error.code, result.error.message, {
+            details: result.error.details,
+          })
+        : HttpResponse.json<ContentVersionResponse>(result.version, { status: result.status });
+    },
+  ),
+  http.get<{ id: string }>(apiPath('/content/versions/:id'), ({ params }) => {
+    for (const s of store) {
+      const v = s.versions.find((x) => x.summary.id === params.id);
+      if (v) return HttpResponse.json<ContentVersionResponse>(look(s, v));
+    }
+    return errorResponse(404, 'not_found', 'Version not found');
+  }),
+  // FE-KNW-6: four sample rows (added, new version, an error, no change).
+  http.post<never, never, ContentImportResponse | ErrorEnvelope>(
+    apiPath('/content/imports'),
+    async ({ request }) => {
+      const form = await request.formData();
+      const file = form.get('file');
+      const result = importSpreadsheet(
+        String(form.get('category') ?? ''),
+        file instanceof File ? file.name : null,
+      );
+      return 'error' in result
+        ? errorResponse(result.error.status, result.error.code, result.error.message, {
+            details: result.error.details,
+          })
+        : HttpResponse.json<ContentImportResponse>(result.response);
     },
   ),
   http.get(apiPath('/content/occupation-tags'), () =>

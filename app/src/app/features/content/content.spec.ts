@@ -115,6 +115,7 @@ describe("SEWA's content (FE-KNW-1..4)", () => {
       'e-Shram card',
       'Heat advice for farmers',
       'Climate school sessions',
+      'Heatwave guide for Aagewans',
       'Flood safety 2025',
     ]);
     expect(rows[0]!.textContent).toContain('Advisory');
@@ -126,8 +127,8 @@ describe("SEWA's content (FE-KNW-1..4)", () => {
     expect(rows[1]!.textContent).toContain('Scheme');
     expect(rows[1]!.textContent).toContain('—');
     expect(rows[1]!.textContent).toContain('QA approved');
-    expect(rows[4]!.textContent).toContain('Members no longer find it');
-    expect(within(rows[4]!).getByText(/Members no longer find it/).className).toContain('expired');
+    expect(rows[5]!.textContent).toContain('Members no longer find it');
+    expect(within(rows[5]!).getByText(/Members no longer find it/).className).toContain('expired');
     const missing = await screen.findByRole(
       'link',
       { name: '1 item members cannot find: no Gujarati version →' },
@@ -190,7 +191,7 @@ describe("SEWA's content (FE-KNW-1..4)", () => {
     ).toBeTruthy();
   }, 15_000);
 
-  // covers: FE-KNW-3 (the form; Document is offered with file versions, T-1302), FE-KNW-4
+  // covers: FE-KNW-3 (the form, Document included), FE-KNW-4
   it('adds content, then its page asks for the first version', async () => {
     const bodies = recordBodies('/content/documents');
     const path = await open('/content');
@@ -205,6 +206,7 @@ describe("SEWA's content (FE-KNW-1..4)", () => {
       'Scheme',
       'Campaign',
       'Program',
+      'Document',
     ]);
     fireEvent.click(options[0]!);
     type(within(form).getByRole('textbox', { name: 'Title' }), 'Cold wave care');
