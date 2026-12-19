@@ -17,6 +17,10 @@ import { formatDay } from '../weather/checks';
 import { AdvisoryFormComponent } from './advisory.form';
 import { ContentData, EXPIRED_NOTE, isExpired, type VersionSaved } from './content.data';
 export { savedText } from './content.data';
+import {
+  DocumentSettingsDialogComponent,
+  type DocumentSettingsData,
+} from './document-settings.dialog';
 import { FieldsFormComponent } from './fields.form';
 import { SchemeFormComponent } from './scheme.form';
 import { UploadVersionDialogComponent } from './upload-version.dialog';
@@ -33,6 +37,8 @@ type PageState =
     }
   | { readonly kind: 'error'; readonly error: ApiError };
 
+export const SETTINGS_SAVED = 'Expiry and area saved.';
+
 /** FE-KNW-3: what the page says while there is no version yet. */
 export const NO_VERSION = 'No version yet. Add the first version so the content can be checked.';
 
@@ -41,7 +47,8 @@ export const NO_VERSION = 'No version yet. Add the first version so the content 
  * category, area, expiry, "Translation of" (a link) and the versions with their step,
  * each linking to its page (FE-KNW-7). [Add a version] (`content.manage`) opens the form
  * of its category, or for a Document the file upload (FE-KNW-5); the saved version's page
- * then opens with what happened (T-1303).
+ * then opens with what happened (T-1303). [Change expiry or area] (`content.manage`,
+ * FE-KNW-13) changes the item's expiry date or area.
  */
 @Component({
   selector: 'app-content-page',
@@ -86,6 +93,11 @@ export const NO_VERSION = 'No version yet. Add the first version so the content 
             </dd>
           }
         </dl>
+        @if (canManage()) {
+          <button mat-stroked-button type="button" [disabled]="busy()" (click)="changeSettings(d)">
+            Change expiry or area
+          </button>
+        }
 
         <div class="head">
           <h2 id="versions-heading">Versions</h2>
@@ -262,6 +274,27 @@ export class ContentPageComponent {
 
   reload(): void {
     this.#reload.update((n) => n + 1);
+  }
+
+  /** FE-KNW-13: the expiry date or area, in a dialog; the page shows the item as saved. */
+  async changeSettings(document: ContentDocumentResponse): Promise<void> {
+    if (this.busy()) return;
+    this.busy.set(true);
+    this.notice.set(null);
+    try {
+      const ref = this.#dialog.open<
+        DocumentSettingsDialogComponent,
+        DocumentSettingsData,
+        ContentDocumentResponse
+      >(DocumentSettingsDialogComponent, { data: { document }, width: '480px' });
+      const saved = await firstValueFrom(ref.afterClosed());
+      if (!saved) return;
+      const s = this.#state();
+      if (s.kind === 'ready') this.#state.set({ ...s, document: saved });
+      this.notice.set(SETTINGS_SAVED);
+    } finally {
+      this.busy.set(false);
+    }
   }
 
   /**

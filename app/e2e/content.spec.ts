@@ -84,3 +84,38 @@ test('content: import a spreadsheet and see each row', async ({ page }) => {
   await expect(page.getByText('1 added · 1 new versions · 1 no change · 1 errors')).toBeVisible();
   expect(problems).toEqual([]);
 });
+
+// covers: FE-KNW-10, FE-KNW-11, FE-KNW-12 (a draft through every step to live)
+test('content: send a draft for review, approve it and make it live', async ({ page }) => {
+  const problems = collectConsoleProblems(page);
+  await signIn(page);
+  await openContent(page);
+  await page.getByRole('link', { name: 'Heatwave care for salt-pan workers' }).click();
+  await page.getByRole('link', { name: 'v3', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Version 3' })).toBeVisible();
+  const steps = page.getByRole('group', { name: 'Steps' });
+  await steps.getByRole('button', { name: 'Send for field review' }).click();
+  await expect(page.getByText('Sent for field review.')).toBeVisible();
+
+  await steps.getByRole('button', { name: 'Approve…' }).click();
+  const approve = page.getByRole('dialog');
+  for (const tick of await approve.getByRole('checkbox').all()) await tick.check();
+  await approve.getByRole('button', { name: 'Approve' }).click();
+  await expect(approve).toBeHidden();
+  await expect(page.getByText('Approved. The search is being prepared.')).toBeVisible();
+
+  // An advisory needs its template before it goes live.
+  await expect(steps.getByRole('button', { name: 'Make live' })).toBeDisabled();
+  const template = page.getByRole('form', { name: 'WhatsApp template' });
+  await template.getByRole('combobox', { name: 'WhatsApp template' }).click();
+  await page.getByRole('option', { name: 'test_template_01' }).click();
+  await template.getByRole('button', { name: 'Save template' }).click();
+  await expect(template.getByText('Changes saved.')).toBeVisible();
+  await steps.getByRole('button', { name: 'Make live' }).click();
+  const deploy = page.getByRole('dialog');
+  await expect(deploy).toContainText('It replaces version 2, which members stop finding.');
+  await deploy.getByRole('button', { name: 'Make live' }).click();
+  await expect(deploy).toBeHidden();
+  await expect(page.getByText('Version 3 is live.')).toBeVisible();
+  expect(problems).toEqual([]);
+});

@@ -5,6 +5,7 @@ import type { ContentCategory } from '../../api/generated/models/content-categor
 import type { ContentDocumentListResponse } from '../../api/generated/models/content-document-list-response';
 import type { ContentDocumentResponse } from '../../api/generated/models/content-document-response';
 import type { ContentHazard } from '../../api/generated/models/content-hazard';
+import type { ApproveVersionRequest } from '../../api/generated/models/approve-version-request';
 import type { ContentImportResponse } from '../../api/generated/models/content-import-response';
 import type { ContentLanguage } from '../../api/generated/models/content-language';
 import type { ContentVersionResponse } from '../../api/generated/models/content-version-response';
@@ -13,6 +14,7 @@ import type { CreateDocumentRequest } from '../../api/generated/models/create-do
 import type { CreateVersionRequest } from '../../api/generated/models/create-version-request';
 import type { OccupationTagItem } from '../../api/generated/models/occupation-tag-item';
 import type { TemplateResponse } from '../../api/generated/models/template-response';
+import type { UpdateDocumentRequest } from '../../api/generated/models/update-document-request';
 import type { UpdateVersionRequest } from '../../api/generated/models/update-version-request';
 import { ContentService } from '../../api/generated/services/content.service';
 import { TemplatesService } from '../../api/generated/services/templates.service';
@@ -143,7 +145,18 @@ export interface VersionArrival {
   readonly saved: string;
 }
 
-/** SEWA's content (component 11, FE-KNW-1..9), through the generated client only. */
+/** FE-KNW-12: what an advisory needs before it goes live. */
+export const CHOOSE_TEMPLATE_FIRST = 'Choose an approved WhatsApp template first';
+/** FE-KNW-10..12 (owner, 2026-12-19): the step refusals the page explains. */
+export const STEP_ERRORS: Readonly<Record<string, string>> = {
+  review_required: 'Add the corrected text first.',
+  confirmation_required: 'Tick that you checked the text.',
+  tier_skipped: 'This version must pass the earlier steps first.',
+  newer_version_live: 'A newer version is already live.',
+  template_not_approved: 'The chosen template is no longer approved: choose another.',
+};
+
+/** SEWA's content (component 11, FE-KNW-1..13), through the generated client only. */
 @Injectable({ providedIn: 'root' })
 export class ContentData {
   readonly #api = inject(ContentService);
@@ -228,6 +241,32 @@ export class ContentData {
   /** FE-KNW-8: change the fields sent. */
   update(id: string, body: UpdateVersionRequest): Observable<ContentVersionResponse> {
     return this.#api.updateVersionApiV1ContentVersionsVersionIdPatch({ version_id: id, body });
+  }
+
+  /** FE-KNW-10. */
+  submitReview(id: string): Observable<ContentVersionResponse> {
+    return this.#api.submitReviewApiV1ContentVersionsVersionIdSubmitReviewPost({ version_id: id });
+  }
+
+  /** FE-KNW-11. */
+  approve(id: string, body: ApproveVersionRequest): Observable<ContentVersionResponse> {
+    return this.#api.approveVersionApiV1ContentVersionsVersionIdApprovePost({
+      version_id: id,
+      body,
+    });
+  }
+
+  /** FE-KNW-12. */
+  deploy(id: string): Observable<ContentVersionResponse> {
+    return this.#api.deployVersionApiV1ContentVersionsVersionIdDeployPost({ version_id: id });
+  }
+
+  /** FE-KNW-13: expiry date or area. */
+  updateDocument(id: string, body: UpdateDocumentRequest): Observable<ContentDocumentResponse> {
+    return this.#api.updateDocumentApiV1ContentDocumentsDocumentIdPatch({
+      document_id: id,
+      body,
+    });
   }
 
   /** FE-KNW-9: the latest file version again, with the corrected text. */

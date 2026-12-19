@@ -15,8 +15,24 @@ import { PermissionService } from '../../core/permission.service';
 import { StaffNamesService } from '../../core/staff-names.service';
 import { PageHeadingService } from '../../ui/page-heading.service';
 import { ScreenStateComponent, type ScreenStatus } from '../../ui/screen-state.component';
+import { ErrorBannerComponent } from '../../ui/error-banner.component';
 import { StatusBadgeComponent } from '../../ui/status-badge.component';
-import { ContentData, type VersionArrival, type VersionSaved, savedText } from './content.data';
+import {
+  ApproveVersionDialogComponent,
+  type ApproveVersionData,
+  type StepProblem,
+  type StepResult,
+  stepProblem,
+} from './approve-version.dialog';
+import {
+  CHOOSE_TEMPLATE_FIRST,
+  ContentData,
+  type VersionArrival,
+  type VersionSaved,
+  savedText,
+} from './content.data';
+import { DeployVersionDialogComponent, type DeployVersionData } from './deploy-version.dialog';
+import { SearchStatusComponent } from './search-status.component';
 import { CorrectTextDialogComponent, type CorrectTextData } from './correct-text.dialog';
 import { RISK_NOTE } from './advisory.form';
 import { ReadStatusComponent } from './read-status.component';
@@ -42,6 +58,15 @@ export const ADD_NEW_VERSION = 'Add a new version to change this.';
 /** FE-KNW-9 (owner, 2026-12-19): the backend corrects the latest version only. */
 export const NEWER_VERSION = 'A newer version exists: correct the text there.';
 export const NO_CORRECTED_TEXT = 'No corrected text yet.';
+/** FE-KNW-10 (owner, 2026-12-19): the saved version is what gets reviewed. */
+export const SAVE_FIRST = 'Save your changes first.';
+/** FE-KNW-12: QA approved, for users without `content.deploy` (the mockup). */
+export const ADMIN_MAKES_LIVE = 'An administrator makes it live.';
+export const SENT_FOR_REVIEW = 'Sent for field review.';
+export const APPROVED = 'Approved. The search is being prepared.';
+export function liveText(versionNo: number): string {
+  return `Version ${versionNo} is live.`;
+}
 
 /** FE-KNW-7, FE-KNW-11: the check list, in the approve form's words. */
 export const CHECKS: readonly { readonly key: keyof QaRecord; readonly label: string }[] = [
@@ -71,8 +96,10 @@ const CORRECTABLE = new Set(['qa_approved', 'production_ready']);
   imports: [
     RouterLink,
     MatButtonModule,
+    ErrorBannerComponent,
     ReadStatusComponent,
     ScreenStateComponent,
+    SearchStatusComponent,
     StatusBadgeComponent,
     VersionEditComponent,
     VersionTemplateComponent,
@@ -120,12 +147,7 @@ const CORRECTABLE = new Set(['qa_approved', 'production_ready']);
           <dt>Added</dt>
           <dd>{{ when(v.created_at) }} by {{ addedBy() }}</dd>
           <dt>Search</dt>
-          <dd>
-            <app-status-badge kind="content_index_status" [value]="v.index_status" />
-            @if (v.index_status === 'failed' && v.index_error_code) {
-              <span class="meta"> ({{ v.index_error_code }})</span>
-            }
-          </dd>
+          <dd><app-search-status [version]="v" (changed)="onChanged($event)" /></dd>
         </dl>
 
         @if (v.file_name) {
@@ -143,6 +165,7 @@ const CORRECTABLE = new Set(['qa_approved', 'production_ready']);
             [category]="d.category"
             (changed)="onChanged($event)"
             (reload)="reload()"
+            (unsaved)="unsaved.set($event)"
           />
         } @else if (v.file_name) {
           <div class="side-by-side">
@@ -236,6 +259,57 @@ const CORRECTABLE = new Set(['qa_approved', 'production_ready']);
           }
         }
 
+        @if (hasSteps()) {
+          <div class="actions" aria-label="Steps" role="group">
+            @if (v.tier === 'draft' && canManage()) {
+              <button
+                mat-flat-button
+                type="button"
+                [disabled]="busy() || unsaved()"
+                (click)="submitReview(v)"
+              >
+                {{ busy() ? 'Sending…' : 'Send for field review' }}
+              </button>
+              @if (unsaved()) {
+                <span class="meta">{{ saveFirst }}</span>
+              }
+            }
+            @if (v.tier === 'field_review' && canApprove()) {
+              <button mat-flat-button type="button" [disabled]="busy()" (click)="approve(v)">
+                Approve…
+              </button>
+            }
+            @if (v.tier === 'qa_approved') {
+              @if (canDeploy()) {
+                <button
+                  mat-flat-button
+                  type="button"
+                  [disabled]="busy() || needsTemplate()"
+                  (click)="deploy(v, d)"
+                >
+                  Make live
+                </button>
+                @if (needsTemplate()) {
+                  <span class="meta">{{ chooseTemplateFirst }}</span>
+                }
+              } @else {
+                <span class="meta">{{ adminMakesLive }}</span>
+              }
+            }
+          </div>
+        }
+        @if (stepIssue(); as p) {
+          <p class="problem" role="alert">
+            {{ p.text }}
+            @if (p.reload) {
+              <button mat-button type="button" (click)="reload()">Reload</button>
+            }
+          </p>
+        }
+        @if (stepError(); as e) {
+          <app-error-banner [error]="e" />
+        }
+
         @if (canManage() && !editable()) {
           <div class="actions">
             @if (correctable()) {
@@ -310,6 +384,9 @@ const CORRECTABLE = new Set(['qa_approved', 'production_ready']);
       padding: 0;
       margin: 0 0 var(--app-space-2);
     }
+    .problem {
+      color: var(--app-color-error);
+    }
     .actions {
       display: flex;
       flex-wrap: wrap;
@@ -336,6 +413,15 @@ export class VersionPageComponent {
   readonly addNewVersion = ADD_NEW_VERSION;
   readonly newerVersion = NEWER_VERSION;
   readonly noCorrectedText = NO_CORRECTED_TEXT;
+  readonly saveFirst = SAVE_FIRST;
+  readonly adminMakesLive = ADMIN_MAKES_LIVE;
+  readonly chooseTemplateFirst = CHOOSE_TEMPLATE_FIRST;
+  /** The edit form holds changes not saved yet (FE-KNW-10). */
+  readonly unsaved = signal(false);
+  readonly stepIssue = signal<StepProblem | null>(null);
+  readonly stepError = signal<ApiError | null>(null);
+  /** What the last step did (FE-KNW-10..12). */
+  readonly #done = signal<VersionArrival | null>(null);
   readonly riskNote = RISK_NOTE;
   readonly busy = signal(false);
   /** What saving said, for the version it concerns (router state on arrival). */
@@ -345,7 +431,10 @@ export class VersionPageComponent {
   readonly #problem = signal<string | null>(null);
   readonly notice = computed(() => {
     const a = this.#arrival();
-    return this.#problem() ?? (a && a.versionId === this.#id() ? a.saved : null);
+    const done = this.#done();
+    if (this.#problem()) return this.#problem();
+    if (done && done.versionId === this.#id()) return done.saved;
+    return a && a.versionId === this.#id() ? a.saved : null;
   });
   readonly occupations = toSignal(this.#data.occupationTags().pipe(catchError(() => of([]))), {
     initialValue: [],
@@ -353,6 +442,21 @@ export class VersionPageComponent {
 
   readonly canManage = computed(() => this.#permissions.can('content.manage'));
   readonly canReadTemplates = computed(() => this.#permissions.can('templates.read'));
+  readonly canApprove = computed(() => this.#permissions.can('content.approve'));
+  readonly canDeploy = computed(() => this.#permissions.can('content.deploy'));
+  /** Whether the version's step offers this user anything (FE-KNW-10..12). */
+  readonly hasSteps = computed(() => {
+    const tier = this.version()?.tier;
+    return (
+      (tier === 'draft' && this.canManage()) ||
+      (tier === 'field_review' && this.canApprove()) ||
+      tier === 'qa_approved'
+    );
+  });
+  /** FE-KNW-12: an advisory goes live only with a template. */
+  readonly needsTemplate = computed(
+    () => this.document()?.category === 'advisory' && !this.version()?.template_id,
+  );
   readonly ready = computed(() => {
     const s = this.#state();
     return s.kind === 'ready' ? s : null;
@@ -453,7 +557,80 @@ export class VersionPageComponent {
   }
 
   reload(): void {
+    this.stepIssue.set(null);
+    this.stepError.set(null);
+    this.#done.set(null);
     this.#reload.update((n) => n + 1);
+  }
+
+  #stepStarts(): boolean {
+    if (this.busy()) return false;
+    this.busy.set(true);
+    this.stepIssue.set(null);
+    this.stepError.set(null);
+    this.#done.set(null);
+    this.#problem.set(null);
+    return true;
+  }
+
+  #stepFailed(failure: unknown): void {
+    const error = asApiError(failure);
+    const step = stepProblem(error);
+    if (step) this.stepIssue.set(step);
+    else this.stepError.set(error);
+  }
+
+  /** FE-KNW-10: the saved draft goes to field review. */
+  async submitReview(version: ContentVersionResponse): Promise<void> {
+    if (this.unsaved() || !this.#stepStarts()) return;
+    try {
+      this.onChanged(await firstValueFrom(this.#data.submitReview(version.id)));
+      this.#done.set({ versionId: version.id, saved: SENT_FOR_REVIEW });
+    } catch (failure) {
+      this.#stepFailed(failure);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  /** FE-KNW-11: the approve form; the search is then prepared. */
+  async approve(version: ContentVersionResponse): Promise<void> {
+    if (!this.#stepStarts()) return;
+    try {
+      const ref = this.#dialog.open<ApproveVersionDialogComponent, ApproveVersionData, StepResult>(
+        ApproveVersionDialogComponent,
+        { data: { version }, width: '560px' },
+      );
+      this.#stepEnded(await firstValueFrom(ref.afterClosed()), APPROVED);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  /** FE-KNW-12: after a confirmation naming the version it replaces. */
+  async deploy(version: ContentVersionResponse, document: ContentDocumentResponse): Promise<void> {
+    if (this.needsTemplate() || !this.#stepStarts()) return;
+    try {
+      const ref = this.#dialog.open<DeployVersionDialogComponent, DeployVersionData, StepResult>(
+        DeployVersionDialogComponent,
+        { data: { version, live: document.live_version ?? null }, width: '480px' },
+      );
+      this.#stepEnded(await firstValueFrom(ref.afterClosed()), liveText(version.version_no));
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  #stepEnded(result: StepResult | undefined, done: string): void {
+    if (!result) return;
+    if (result === 'reload') {
+      this.reload();
+      return;
+    }
+    // The item's live and latest versions changed too.
+    this.reload();
+    this.onChanged(result);
+    this.#done.set({ versionId: result.id, saved: done });
   }
 
   onChanged(version: ContentVersionResponse): void {

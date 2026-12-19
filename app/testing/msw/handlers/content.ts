@@ -10,6 +10,8 @@ import type { CreateDocumentRequest } from '../../../src/app/api/generated/model
 import type { CreateVersionRequest } from '../../../src/app/api/generated/models/create-version-request';
 import type { ErrorEnvelope } from '../../../src/app/api/generated/models/error-envelope';
 import type { OccupationTagListResponse } from '../../../src/app/api/generated/models/occupation-tag-list-response';
+import type { ApproveVersionRequest } from '../../../src/app/api/generated/models/approve-version-request';
+import type { UpdateDocumentRequest } from '../../../src/app/api/generated/models/update-document-request';
 import type { UpdateVersionRequest } from '../../../src/app/api/generated/models/update-version-request';
 import { FAKE_TEMPLATE_ID } from '../../fixtures/campaigns';
 import { apiPath } from '../api';
@@ -23,7 +25,9 @@ import { signedInUserId } from './foundation';
  * Gujarati version among the linked documents), new documents and versions from a form,
  * file versions (FE-KNW-5) with their reading, the spreadsheet import (FE-KNW-6) and the
  * occupation tags, and editing a version (FE-KNW-8: `knowledge/review.py`) or correcting
- * a file's text as a new version (FE-KNW-9). Sample titles and texts only, no member data.
+ * a file's text as a new version (FE-KNW-9); the steps (FE-KNW-10..12) and the item's
+ * expiry and area (FE-KNW-13). An approved version's search is prepared over the next
+ * looks at it (Waiting, Preparing, Ready for search). Sample titles and texts only, no member data.
  *
  * A file's name says how its reading goes: "scan" cannot be read (`no_text_layer`),
  * "gujarati" is read with the `indic_pdf_text` warning, "slow" stays being read; any other
@@ -304,11 +308,16 @@ function readFile(fileName: string, looks = 1, warnings: string[] = []): FileSta
 function look(s: StoredDocument, v: StoredVersion): ContentVersionResponse {
   const f = v.file;
   const status = f?.status;
+  const index = v.detail.index_status;
   if (f && f.looksLeft > 0) {
     f.looksLeft -= 1;
     f.status = f.looksLeft === 0 ? f.end : 'running';
   }
-  return answer(s, v, status);
+  const shown = answer(s, v, status);
+  // The search is prepared after approval (FE-KNW-11).
+  if (index === 'pending') v.detail.index_status = 'running';
+  else if (index === 'running') v.detail.index_status = 'indexed';
+  return shown;
 }
 
 function answer(
@@ -642,6 +651,125 @@ export function setVersionTier(id: string, tier: ContentVersionSummary['tier']):
   if (found) found.v.summary.tier = tier;
 }
 
+/** Tests change what a stored version holds (an advisory's type, its template…). */
+export function setVersionDetail(id: string, detail: Detail): void {
+  const found = findVersion(id);
+  if (found) Object.assign(found.v.detail, detail);
+}
+
+const TIERS: readonly ContentVersionSummary['tier'][] = [
+  'draft',
+  'field_review',
+  'qa_approved',
+  'production_ready',
+  'superseded',
+];
+
+/** As `review._require_tier`: an earlier step is `tier_skipped`, a later one `409`. */
+function requireTier(v: StoredVersion, required: ContentVersionSummary['tier']) {
+  const current = v.summary.tier;
+  if (current === required) return null;
+  if (TIERS.indexOf(current) < TIERS.indexOf(required)) {
+    return invalid('tier', 'tier_skipped', `The version must be ${required} first`);
+  }
+  return errorResponse(409, 'invalid_state_transition', `The version is no longer ${required}`, {
+    details: [{ field: 'tier', code: 'current_state', message: current }],
+  });
+}
+
+/** As `review._require_reviewed_text` (KNW-7). */
+function requireReviewedText(v: StoredVersion) {
+  if (!v.file) return null;
+  if (!v.detail.reviewed_text) {
+    return invalid('reviewed_text', 'review_required', "Review the file's text first");
+  }
+  if (v.file.warnings.length > 0 && !v.detail.text_confirmed_at) {
+    return invalid(
+      'text_confirmed',
+      'confirmation_required',
+      "The file's text may be damaged or incomplete: compare it with the file and confirm it",
+    );
+  }
+  return null;
+}
+
+/** FE-KNW-10 as `review.submit_review`. */
+function submitReview(s: StoredDocument, v: StoredVersion) {
+  const refused = requireTier(v, 'draft') ?? requireReviewedText(v);
+  if (refused) return refused;
+  v.summary.tier = 'field_review';
+  return HttpResponse.json<ContentVersionResponse>(answer(s, v, v.file?.status));
+}
+
+/** FE-KNW-11 as `review.approve`. */
+function approve(s: StoredDocument, v: StoredVersion, body: ApproveVersionRequest) {
+  const refused = requireTier(v, 'field_review') ?? requireReviewedText(v);
+  if (refused) return refused;
+  const checklist = body.checklist;
+  const items = [
+    'factual_accuracy',
+    'cultural_appropriateness',
+    'literacy_level',
+    'gujarati_fidelity',
+    'escalation_flag_consistency',
+  ] as const;
+  const missing = items
+    .filter((i) => !checklist[i] && (i !== 'gujarati_fidelity' || v.summary.language === 'gu'))
+    .map((i) => ({ field: `checklist.${i}`, code: 'required', message: 'Must be confirmed' }));
+  const health = s.doc.category === 'advisory' && v.detail.advisory?.advisory_type === 'health';
+  if (!body.public_health_reviewer && health) {
+    missing.push({
+      field: 'public_health_reviewer',
+      code: 'required',
+      message: 'Health advisories need a public-health check',
+    });
+  }
+  if (missing.length > 0) {
+    return errorResponse(400, 'validation_error', 'The checklist is not complete', {
+      details: missing,
+    });
+  }
+  v.detail.qa_checklist = {
+    approved_at: new Date().toISOString(),
+    approved_by: signedInUserId(),
+    factual_accuracy: true,
+    cultural_appropriateness: true,
+    literacy_level: true,
+    escalation_flag_consistency: true,
+    ...(v.summary.language === 'gu' ? { gujarati_fidelity: true } : {}),
+    public_health_reviewer: body.public_health_reviewer ?? null,
+  };
+  v.summary.tier = 'qa_approved';
+  v.detail.index_status = 'pending';
+  return HttpResponse.json<ContentVersionResponse>(answer(s, v, v.file?.status));
+}
+
+/** FE-KNW-12 as `review.deploy`: the previous live version becomes superseded. */
+function deploy(s: StoredDocument, v: StoredVersion) {
+  const refused = requireTier(v, 'qa_approved');
+  if (refused) return refused;
+  if (s.doc.category === 'advisory' && !v.detail.template_id) {
+    return invalid('template_id', 'required', "Choose the advisory's WhatsApp template first");
+  }
+  const live = s.versions.find((x) => x.summary.tier === 'production_ready');
+  if (live) {
+    if (live.summary.version_no > v.summary.version_no) {
+      return errorResponse(409, 'conflict', 'A newer version is already live', {
+        details: [
+          {
+            field: 'tier',
+            code: 'newer_version_live',
+            message: `Version ${live.summary.version_no} is live`,
+          },
+        ],
+      });
+    }
+    live.summary.tier = 'superseded';
+  }
+  v.summary.tier = 'production_ready';
+  return HttpResponse.json<ContentVersionResponse>(answer(s, v, v.file?.status));
+}
+
 function reading(v: StoredVersion): boolean {
   return v.file?.status === 'pending' || v.file?.status === 'running';
 }
@@ -900,6 +1028,33 @@ export const contentHandlers = [
       const found = findVersion(params.id);
       if (!found) return errorResponse(404, 'not_found', 'Version not found');
       return updateVersion(found.s, found.v, await request.json());
+    },
+  ),
+  // FE-KNW-10..12.
+  http.post<{ id: string; step: string }>(
+    apiPath('/content/versions/:id/:step'),
+    async ({ params, request }) => {
+      const found = findVersion(params.id);
+      if (!found) return errorResponse(404, 'not_found', 'Version not found');
+      if (params.step === 'submit-review') return submitReview(found.s, found.v);
+      if (params.step === 'approve') {
+        return approve(found.s, found.v, (await request.json()) as ApproveVersionRequest);
+      }
+      if (params.step === 'deploy') return deploy(found.s, found.v);
+      return errorResponse(404, 'not_found', 'Not found');
+    },
+  ),
+  // FE-KNW-13: only the fields sent change.
+  http.patch<{ id: string }, UpdateDocumentRequest>(
+    apiPath('/content/documents/:id'),
+    async ({ params, request }) => {
+      const s = store.find((d) => d.doc.id === params.id);
+      if (!s) return errorResponse(404, 'not_found', 'Document not found');
+      const body = await request.json();
+      if ('expiry_date' in body) s.doc.expiry_date = body.expiry_date ?? null;
+      if ('vertical' in body) s.doc.vertical = body.vertical ?? null;
+      s.doc.updated_at = new Date().toISOString();
+      return HttpResponse.json<ContentDocumentResponse>(respond(s));
     },
   ),
   // FE-KNW-6: four sample rows (added, new version, an error, no change).

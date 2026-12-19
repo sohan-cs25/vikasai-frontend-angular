@@ -224,6 +224,8 @@ export class VersionEditComponent {
   readonly changed = output<ContentVersionResponse>();
   /** The version moved on: the page loads it again. */
   readonly reload = output<void>();
+  /** Whether the form holds changes not saved yet (FE-KNW-10: send for review waits). */
+  readonly unsaved = output<boolean>();
 
   readonly hazards = HAZARDS;
   readonly notRead = 'Not read yet.';
@@ -276,6 +278,13 @@ export class VersionEditComponent {
           this.form.controls.text_confirmed.setValue(false);
         }
       });
+    this.form.valueChanges
+      .pipe(takeUntilDestroyed(inject(DestroyRef)))
+      .subscribe(() => this.#tellUnsaved());
+  }
+
+  #tellUnsaved(): void {
+    this.unsaved.emit(Object.keys(this.body()).length > 0);
   }
 
   label(kind: LabelKind, value: string): string {
@@ -302,6 +311,7 @@ export class VersionEditComponent {
     const text = this.form.controls.reviewed_text;
     if (isReading(v)) text.disable({ emitEvent: false });
     else text.enable({ emitEvent: false });
+    this.#tellUnsaved();
   }
 
   /** Only what changed (FE-KNW-8). */
