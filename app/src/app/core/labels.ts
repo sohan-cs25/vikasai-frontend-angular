@@ -443,6 +443,51 @@ const LABELS = {
     approved: { label: 'Approved', tone: 'success' },
     superseded: { label: 'Replaced', tone: 'neutral' },
   },
+  // 11-content (FE-KNW-1..4; the words table of the component).
+  content_category: {
+    advisory: { label: 'Advisory' },
+    scheme: { label: 'Scheme' },
+    campaign: { label: 'Campaign' },
+    program: { label: 'Program' },
+    general: { label: 'Document' },
+  },
+  content_tier: {
+    draft: { label: 'Draft', tone: 'neutral' },
+    field_review: { label: 'In field review', tone: 'info' },
+    qa_approved: { label: 'QA approved', tone: 'info' },
+    production_ready: { label: 'Live', tone: 'success' },
+    superseded: { label: 'Replaced', tone: 'neutral' },
+  },
+  content_language: {
+    gu: { label: 'Gujarati' },
+    en: { label: 'English' },
+    hi: { label: 'Hindi' },
+  },
+  content_vertical: {
+    climate_school: { label: 'Climate school' },
+    agriculture: { label: 'Agriculture' },
+    climate_health: { label: 'Climate health' },
+    climate_finance: { label: 'Climate finance' },
+  },
+  content_hazard: {
+    heatwave: { label: 'Heatwave' },
+    drought: { label: 'Drought' },
+    flood: { label: 'Flood' },
+    heavy_rainfall: { label: 'Heavy rain' },
+  },
+  advisory_type: {
+    occupation: { label: 'Work advice' },
+    health: { label: 'Health advice' },
+  },
+  language_variant: {
+    en_source: { label: 'English source' },
+    gu: { label: 'Gujarati' },
+    voice_script: { label: 'Voice script' },
+  },
+  escalation_flag: {
+    routine: { label: 'Routine' },
+    escalate: { label: 'Needs an Aagewan' },
+  },
 } as const satisfies Readonly<Record<string, LabelTable>>;
 
 export type LabelKind = keyof typeof LABELS;

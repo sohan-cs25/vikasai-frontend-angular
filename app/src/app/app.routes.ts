@@ -80,6 +80,12 @@ export const routes: Routes = [
         loadChildren: () =>
           import('./features/assistant/assistant.routes').then((m) => m.assistantRoutes),
       },
+      // SEWA's content (component 11, FE-KNW-1..4): everything needs content.read.
+      ...withPermission('content.read', {
+        path: 'content',
+        loadChildren: () =>
+          import('./features/content/content.routes').then((m) => m.contentRoutes),
+      }),
       ...withPermission('weather.read', {
         path: 'weather',
         loadChildren: () =>

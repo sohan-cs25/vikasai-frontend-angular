@@ -114,6 +114,13 @@ export const APP_NAVIGATION: readonly NavSection[] = [
           { label: 'Term lists', link: '/assistant/term-lists', permission: 'content.read' },
         ],
       },
+      {
+        // Content (component 11, FE-FND-22): Content (T-1301); Missing Gujarati is reached
+        // from the list; Try the search and Occupation tags come with T-1305.
+        label: 'Content',
+        link: '/content',
+        children: [{ label: 'Content', link: '/content', permission: 'content.read' }],
+      },
     ],
   },
   {

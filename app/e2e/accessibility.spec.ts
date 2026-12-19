@@ -147,6 +147,10 @@ test.describe('every screen passes axe and the keyboard rules (constitution §4.
       '/assistant/texts',
       '/assistant/texts/match_one',
       '/assistant/term-lists',
+      // SEWA's content (testing/msw/handlers/content.ts): the list, missing Gujarati, an item.
+      '/content',
+      '/content/missing-gujarati',
+      '/content/00000000-0000-4000-8000-0000000c0d01',
     ]);
     expect(problems).toEqual([]);
   });
