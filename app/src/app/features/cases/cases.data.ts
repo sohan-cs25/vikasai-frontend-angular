@@ -93,7 +93,15 @@ export type CaseDialogResult =
   { readonly kind: 'done'; readonly detail: StaffCaseDetail } | { readonly kind: 'stale' };
 
 /** The case list's filters in the page URL: codes and ids only, no personal data. */
-export const CASE_FILTERS = ['view', 'reason', 'status', 'aagewan', 'reassign'] as const;
+export const CASE_FILTERS = [
+  'view',
+  'reason',
+  'status',
+  'aagewan',
+  'reassign',
+  // One contact's cases (FE-CNV-1: from the conversations list; an id, no personal data).
+  'contact_id',
+] as const;
 
 /** Cases for staff (component 12), through the generated client. */
 @Injectable({ providedIn: 'root' })
@@ -114,6 +122,7 @@ export class CasesData {
       status: CASE_STATUSES.includes(status as CaseStatus) ? (status as CaseStatus) : null,
       reason: CASE_REASONS.includes(reason as CaseReason) ? (reason as CaseReason) : null,
       aagewan_id: text('aagewan'),
+      contact_id: text('contact_id'),
       reassign_requested: params['reassign'] === 'yes' ? true : null,
       page: Number(params['page']) || 1,
       page_size: Number(params['page_size']) || 50,

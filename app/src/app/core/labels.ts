@@ -217,6 +217,31 @@ const LABELS = {
     verified: { label: 'Verified member', tone: 'success' },
     rejected: { label: 'Not a member', tone: 'neutral' },
   },
+  // 10-conversations FE-CNV-2 (the words table).
+  message_type: {
+    text: { label: 'Text' },
+    audio: { label: 'Voice note' },
+    image: { label: 'Picture' },
+    document: { label: 'File' },
+    video: { label: 'Video' },
+    button: { label: 'Button' },
+    interactive: { label: 'Choice' },
+    location: { label: 'Location' },
+    unsupported: { label: 'Other' },
+  },
+  media_status: {
+    pending: { label: 'Saving', tone: 'info' },
+    stored: { label: 'Saved', tone: 'success' },
+    media_failed: { label: 'Could not be saved', tone: 'error' },
+    media_too_large: { label: 'Too large', tone: 'warning' },
+    voice_not_consented: { label: 'Not kept: no voice consent', tone: 'neutral' },
+    media_not_consented: { label: 'Not kept: no consent for files', tone: 'neutral' },
+  },
+  message_processing: {
+    pending: { label: 'Waiting', tone: 'info' },
+    processed: { label: 'Handled', tone: 'success' },
+    failed: { label: 'Could not be handled', tone: 'error' },
+  },
   onboarding_status: {
     not_started: { label: 'Not started' },
     awaiting_proceed: { label: 'Registering – Asked to continue' },

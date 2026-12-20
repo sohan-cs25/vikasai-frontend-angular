@@ -103,6 +103,8 @@ export const APP_NAVIGATION: readonly NavSection[] = [
           },
         ],
       },
+      // Conversations (component 10, FE-FND-22, FE-CNV-1; T-1401).
+      { label: 'Conversations', link: '/conversations', permission: 'conversations.read' },
       {
         // Assistant (component 14): Bot texts (FE-GOV-1, T-1201), Term lists (FE-GOV-5,
         // T-1202). Answers comes with its own task and will be the group's main entry

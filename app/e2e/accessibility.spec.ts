@@ -159,6 +159,9 @@ test.describe('every screen passes axe and the keyboard rules (constitution §4.
       '/content/versions/00000000-0000-4000-8000-0000000cd0102',
       '/content/versions/00000000-0000-4000-8000-0000000cd0201',
       '/content/search',
+      // T-1401: conversations and a chat.
+      '/conversations',
+      '/conversations/00000000-0000-4000-8000-00000000c001',
       '/content/occupation-tags',
       '/content/00000000-0000-4000-8000-0000000c0d08',
     ]);

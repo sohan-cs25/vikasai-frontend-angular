@@ -98,6 +98,12 @@ export function caseMarks(c: StaffCaseItem): string[] {
       }
     </div>
 
+    @if (oneContact()) {
+      <p class="one-contact" role="status">
+        Cases of one contact ·
+        <button mat-button type="button" (click)="showAll()">Show all</button>
+      </p>
+    }
     <app-filter-bar label="Filter cases" [active]="filtered()" (clear)="clearFilters()">
       <mat-form-field appearance="outline" subscriptSizing="dynamic">
         <mat-label>Reason</mat-label>
@@ -233,6 +239,7 @@ export class CasesPageComponent {
   ];
 
   readonly view = computed(() => this.query.filters()['view'] ?? '');
+  readonly oneContact = computed(() => !!this.query.filters()['contact_id']);
   readonly filtered = computed(() => {
     const f = this.query.filters();
     return !!(f['reason'] || f['status'] || f['aagewan'] || f['reassign']);
@@ -349,6 +356,11 @@ export class CasesPageComponent {
 
   reload(): void {
     this.#reload.update((n) => n + 1);
+  }
+
+  /** FE-CNV-1 (owner, 2026-12-20): the cases of the contact a conversation links to. */
+  showAll(): void {
+    this.query.setFilter('contact_id', null);
   }
 
   clearFilters(): void {

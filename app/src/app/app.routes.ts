@@ -74,6 +74,14 @@ export const routes: Routes = [
         loadChildren: () =>
           import('./features/aagewans/aagewans.routes').then((m) => m.aagewansRoutes),
       }),
+      // Conversations (component 10, FE-CNV-1, FE-CNV-2).
+      ...withPermission('conversations.read', {
+        path: 'conversations',
+        loadChildren: () =>
+          import('./features/conversations/conversations.routes').then(
+            (m) => m.conversationsRoutes,
+          ),
+      }),
       // The Assistant area (component 14): each screen needs its own code (FE-GOV-1).
       {
         path: 'assistant',

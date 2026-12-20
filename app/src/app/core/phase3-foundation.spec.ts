@@ -195,6 +195,8 @@ describe('Phase 3 navigation and landing page (FE-FND-22, FE-FND-23)', () => {
       'Weather',
       'Cases',
       'Aagewans',
+      // T-1401: Conversations, between Aagewans and Assistant (FE-FND-22).
+      'Conversations',
       'Assistant',
       // T-1301: Content, after Assistant (FE-FND-22).
       'Content',
