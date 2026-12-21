@@ -74,6 +74,8 @@ export const CASE_GUIDES: readonly Guide[] = [
     ],
     notes: [
       'Opening a case is recorded.',
+      '"Read chat" and "Answers", if you may read them, open her whole chat and all the ' +
+        "assistant's answers to her. Opening them is recorded too.",
       'She gets a short message if she wrote in the last 24 hours; otherwise the closing ' +
         'template is used if one is set.',
       '"Cancel case" closes it without telling her.',

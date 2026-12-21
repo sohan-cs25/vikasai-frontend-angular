@@ -246,18 +246,14 @@ describe('Notification rules (FE-NTF-1..3)', () => {
         },
       });
       expect(storedRules().at(-1)?.enabled).toBe(false);
-      expect(await screen.findByText(RULE_CREATED_TEXT)).toBeTruthy();
+      // The screen-reader announcer may hold the same text; only the notice counts here.
+      const notice = { ignore: 'script, style, .cdk-live-announcer-element' };
+      expect(await screen.findByText(RULE_CREATED_TEXT, notice, WAIT)).toBeTruthy();
 
       // The notice belongs to that rule's page only.
       await TestBed.inject(Location).back();
-      // The screen-reader announcer may still hold the announced text; the notice is gone.
       await vi.waitFor(
-        () =>
-          expect(
-            screen.queryByText(RULE_CREATED_TEXT, {
-              ignore: 'script, style, .cdk-live-announcer-element',
-            }),
-          ).toBeNull(),
+        () => expect(screen.queryByText(RULE_CREATED_TEXT, notice)).toBeNull(),
         WAIT,
       );
     }, 15_000); // creates, then loads the new rule's page

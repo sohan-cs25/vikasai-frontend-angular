@@ -38,6 +38,16 @@ async function signIn(page: Page): Promise<void> {
 async function findProblems(page: Page, screen: string, within?: string): Promise<string[]> {
   await page.waitForLoadState('networkidle');
   await expect(page.locator('[role="status"]:has-text("Loading")')).toHaveCount(0);
+  // Material fades hints in (0.3 s) when a page opens: measured half-way, their colour would
+  // fail the contrast rule. The settled page is what is checked; endless spinners never end.
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((a) => a.effect?.getComputedTiming().endTime !== Infinity)
+        .map((a) => a.finished.catch(() => undefined)),
+    ).then(() => undefined),
+  );
   let axe = new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']);
   if (within) axe = axe.include(within);
   const results = await axe.analyze();

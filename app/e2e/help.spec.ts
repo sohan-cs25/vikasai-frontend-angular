@@ -475,3 +475,28 @@ test('the panel on the content screens shows their guides', async ({ page }) => 
   ]);
   expect(problems).toEqual([]);
 });
+
+// covers: FE-HLP-11, FE-HLP-5 (T-1404: the panel on the chat and answer screens)
+test('the panel on the conversation and answer screens shows their guides', async ({ page }) => {
+  const problems = collectConsoleProblems(page);
+  await signIn(page);
+  const region = panel(page);
+  const nav = page.getByRole('navigation', { name: 'Main' });
+  const chat = region.getByRole('heading', { level: 2, name: "How to read a member's chat" });
+  const answers = region.getByRole('heading', {
+    level: 2,
+    name: "How to read the assistant's answers",
+  });
+  await nav.getByRole('link', { name: 'Conversations' }).click();
+  await helpButton(page).click();
+  await expect(chat).toBeVisible();
+  await page.getByRole('link', { name: 'Test Member 01', exact: true }).click();
+  await expect(page).toHaveURL(/\/conversations\/[0-9a-f-]+$/);
+  await expect(chat).toBeVisible();
+  await nav.getByRole('link', { name: 'Answers' }).click();
+  await expect(answers).toBeVisible();
+  await page.getByRole('table', { name: 'Answers' }).getByRole('link').first().click();
+  await expect(page).toHaveURL(/\/assistant\/answers\/[0-9a-f-]+$/);
+  await expect(answers).toBeVisible();
+  expect(problems).toEqual([]);
+});

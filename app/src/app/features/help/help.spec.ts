@@ -70,6 +70,7 @@ describe('In-app help: Help page and guide pages (T-901)', () => {
       'Weather',
       'Cases',
       'Aagewans',
+      'Conversations',
       'Assistant',
       'Content',
       'Admin',
@@ -116,6 +117,9 @@ describe('In-app help: Help page and guide pages (T-901)', () => {
       'How to open a complaint',
       'How to read the Aagewan activity report',
       'How to give an Aagewan a sign-in code',
+      // T-1404 (FE-HLP-11): the chat and answer guides.
+      "How to read a member's chat",
+      "How to read the assistant's answers",
       'How to change a text of the bot',
       'How to approve a text of the bot',
       // T-1307 (FE-HLP-11): the content guides.
@@ -246,6 +250,9 @@ describe('In-app help: Help page and guide pages (T-901)', () => {
       'How to read weather checks',
       'How cases reach Aagewans',
       'How to read the Aagewan activity report',
+      // Reading codes too: conversations.read, interactions.read (T-1404).
+      "How to read a member's chat",
+      "How to read the assistant's answers",
       // content.read is a reading code (T-1307).
       'How content goes live',
       'How to try the search',

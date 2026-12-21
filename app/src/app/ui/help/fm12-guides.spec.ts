@@ -56,7 +56,8 @@ describe('the FM12 guides (FE-HLP-11)', () => {
     // Content (T-1307) comes between them, as in the menu.
     expect(GUIDE_AREAS.indexOf('Assistant')).toBe(GUIDE_AREAS.indexOf('Content') - 1);
     expect(GUIDE_AREAS.indexOf('Content')).toBe(GUIDE_AREAS.indexOf('Admin') - 1);
-    expect(GUIDE_AREAS.indexOf('Assistant')).toBe(GUIDE_AREAS.indexOf('Aagewans') + 1);
+    // Conversations (T-1404) comes before it.
+    expect(GUIDE_AREAS.indexOf('Assistant')).toBe(GUIDE_AREAS.indexOf('Conversations') + 1);
   });
 
   // covers: FE-HLP-3 (each role sees the guides of what it may do)

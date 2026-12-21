@@ -2,9 +2,51 @@ import type { Guide } from '../guide.model';
 
 /**
  * Assistant guides (components/08-help.md "Phase 3 guides", FE-HLP-11; screens of
- * component 14). "How to read the assistant's answers" comes with its screen (FM14).
+ * components 10 and 14).
  */
 export const ASSISTANT_GUIDES: readonly Guide[] = [
+  {
+    id: 'read-answers',
+    title: "How to read the assistant's answers",
+    area: 'Assistant',
+    audience: 'Everyday tasks',
+    permission: 'interactions.read',
+    summary:
+      'Check what the assistant told members, which content it used and what they thought of ' +
+      'it, for example when an answer was reported as wrong.',
+    steps: [
+      {
+        text:
+          'Open Assistant → Answers. The newest answer is at the top; "Reported as wrong" ' +
+          'marks the ones a member reported.',
+        link: { kind: 'screen', label: 'Assistant → Answers', url: '/assistant/answers' },
+      },
+      {
+        text:
+          'To find some of them, choose an Outcome or a Feedback, for example "Not helpful", ' +
+          'or the days From and To.',
+      },
+      {
+        text:
+          'Press the date of an answer. Its page shows the Question, the Answer, her feedback, ' +
+          'the Sources it came from and "What the assistant did".',
+      },
+      {
+        text:
+          'To see how the answer was made, press "Steps". Each step shows what went in and ' +
+          'came out and how long it took; a Search step lists what it found, and "Not quoted ' +
+          'in the answer" marks what was not used.',
+      },
+    ],
+    notes: [
+      'Opening the list or an answer is recorded.',
+      'If you may read content, a source opens the version the assistant used. If you may ' +
+        'read chats, "Her messages" opens the chat at her question.',
+      'When the content was wrong or missing, tell the people who write content: they correct ' +
+        'it there, and the assistant uses it once it is live.',
+    ],
+    screens: ['/assistant/answers', '/assistant/answers/:interactionId'],
+  },
   {
     id: 'change-bot-text',
     title: 'How to change a text of the bot',

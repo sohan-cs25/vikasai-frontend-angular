@@ -27,6 +27,7 @@ export const GUIDE_AREAS = [
   'Weather',
   'Cases',
   'Aagewans',
+  'Conversations',
   'Assistant',
   'Content',
   'Admin',
