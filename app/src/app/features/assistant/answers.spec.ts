@@ -2,8 +2,10 @@
 import { Location } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
 import { fireEvent, screen, waitFor, within } from '@testing-library/angular';
-import { http } from 'msw';
+import { HttpResponse, delay, http } from 'msw';
 
+import type { ConversationMessageListResponse } from '../../api/generated/models/conversation-message-list-response';
+import type { ConversationMessageResponse } from '../../api/generated/models/conversation-message-response';
 import { chooseOption } from '../../../../testing/campaign-placeholders';
 import { ALL_PERMISSION_CODES, type PermissionCode } from '../../../../testing/fixtures/foundation';
 import { apiPath } from '../../../../testing/msw/api';
@@ -21,8 +23,10 @@ import { requestsTo } from '../../../../testing/msw/requests';
 import { renderWithApp } from '../../../../testing/render';
 import { AppComponent } from '../../app.component';
 import { routes } from '../../app.routes';
-import { FIND_MESSAGE_PAGES, FIND_OLDER } from '../conversations/chat-page.component';
+import { graphemes } from '../../core/formatters';
+import { FIND_MESSAGE_PAGES, FIND_OLDER, MESSAGE_GONE } from '../conversations/chat-page.component';
 import { NOT_QUOTED } from './answer-steps.component';
+import { QUESTION_PREVIEW, questionPreview } from './answers.data';
 
 const WAIT = { timeout: 5000 };
 const ADMIN = ALL_PERMISSION_CODES;
@@ -63,7 +67,8 @@ describe('Answers (FE-CNV-4)', () => {
     expect(rows).toHaveLength(4);
     const question = within(rows[0]!).getAllByRole('cell')[1]!.textContent!.trim();
     expect(question.endsWith('…')).toBe(true);
-    expect([...question].length).toBe(121);
+    // 120 whole characters (constitution §4.10) and the …
+    expect(graphemes(question)).toHaveLength(121);
     expect(rows[0]!.textContent).toContain('Answered');
     // "Reported as wrong" is marked.
     expect(within(rows[0]!).getByText(/Reported as wrong/).tagName).toBe('STRONG');
@@ -72,6 +77,13 @@ describe('Answers (FE-CNV-4)', () => {
     expect(rows[2]!.textContent).toContain('Asked her to clarify');
     expect(rows[3]!.textContent).toContain('Failed');
     expect(within(rows[0]!).getAllByRole('cell')[1]!.querySelector('[lang="gu"]')).toBeTruthy();
+  });
+
+  it('never cuts a Gujarati character in two', () => {
+    // covers: FE-CNV-4 (constitution §4.10)
+    const shown = graphemes(questionPreview('a' + 'કા'.repeat(200)).slice(0, -1));
+    expect(shown).toHaveLength(QUESTION_PREVIEW);
+    expect(shown.at(-1)).toBe('કા');
   });
 
   it('"Not helpful" sends feedback=not_helpful and keeps it in the page URL (AC-FE-CNV-4)', async () => {
@@ -240,10 +252,102 @@ describe('A link to a message in the chat (FE-CNV-5, owner 2026-12-20)', () => {
     expect(requestsTo('GET', MESSAGES)).toHaveLength(2);
   });
 
-  it(`stops after ${FIND_MESSAGE_PAGES} pages or the start, and says to load older`, async () => {
+  it('says when the whole chat is loaded and the message is not in it', async () => {
+    // covers: FE-CNV-5 (owner, 2026-12-22)
     await open(`/conversations/${CONVERSATION_IDS.long}?message=${MISSING_MESSAGE}`);
+    expect(await screen.findByText(MESSAGE_GONE, {}, WAIT)).toBeTruthy();
+    expect(screen.queryByText(FIND_OLDER)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Load older' })).toBeNull();
+  });
+
+  /** A chat of 320 messages, M1 the newest; `fail` names a page that fails once. */
+  function longerChat(options: { fail?: number; wait?: number } = {}): void {
+    let failed = false;
+    server.use(
+      http.get(apiPath('/conversations/:id/messages'), async ({ request }): Promise<Response> => {
+        const page = Number(new URL(request.url).searchParams.get('page'));
+        if (page > 1 && options.wait) await delay(options.wait);
+        if (page === options.fail && !failed) {
+          failed = true;
+          return errorResponse(500, 'internal_error', 'Boom');
+        }
+        const results: ConversationMessageResponse[] = [];
+        for (let n = (page - 1) * 50 + 1; n <= Math.min(page * 50, 320); n++) {
+          results.push(message(n));
+        }
+        return HttpResponse.json<ConversationMessageListResponse>({
+          count: 320,
+          page,
+          page_size: 50,
+          results,
+        });
+      }),
+    );
+  }
+
+  const messageId = (n: number) => `00000000-0000-4000-8000-00000f${String(n).padStart(6, '0')}`;
+
+  function message(n: number): ConversationMessageResponse {
+    const at = new Date(Date.parse('2026-12-18T04:00:00Z') - n * 60_000).toISOString();
+    return {
+      id: messageId(n),
+      direction: 'inbound',
+      session_id: '00000000-0000-4000-8000-0000000c5e01',
+      type: 'text',
+      text: `M${n}`,
+      transcript: null,
+      options: null,
+      reply_id: null,
+      reply_title: null,
+      media_status: null,
+      media_mime_type: null,
+      sent_at: at,
+      received_at: at,
+      processing_state: 'processed',
+      delivery_status: null,
+      delivery_error_code: null,
+    };
+  }
+
+  function pagesRead(): (string | null)[] {
+    return requestsTo('GET', MESSAGES).map((r) => new URLSearchParams(r.search).get('page'));
+  }
+
+  it(`stops after ${FIND_MESSAGE_PAGES} pages; Load older then finds and highlights it`, async () => {
+    // covers: FE-CNV-5 (owner, 2026-12-20)
+    longerChat();
+    await open(`/conversations/${CONVERSATION_IDS.long}?message=${messageId(260)}`);
     expect(await screen.findByText(FIND_OLDER, {}, WAIT)).toBeTruthy();
-    expect(requestsTo('GET', MESSAGES).length).toBeLessThanOrEqual(FIND_MESSAGE_PAGES);
+    expect(pagesRead()).toEqual(['1', '2', '3', '4', '5']);
+    fireEvent.click(screen.getByRole('button', { name: 'Load older' }));
+    const found = (await screen.findByText('M260', {}, WAIT)).closest('.bubble')!;
+    expect(found.classList).toContain('found');
+    expect(screen.queryByText(FIND_OLDER)).toBeNull();
+  });
+
+  it('a page that fails during the search keeps the messages; Try again goes on', async () => {
+    // covers: FE-CNV-5 (shared error mapping)
+    longerChat({ fail: 3 });
+    await open(`/conversations/${CONVERSATION_IDS.long}?message=${messageId(140)}`);
+    fireEvent.click(await screen.findByRole('button', { name: 'Try again' }, WAIT));
+    expect(screen.getByText('M1')).toBeTruthy();
+    const found = (await screen.findByText('M140', {}, WAIT)).closest('.bubble')!;
+    expect(found.classList).toContain('found');
+    expect(pagesRead()).toEqual(['1', '2', '3', '3']);
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+  });
+
+  it('nothing else loads during the search: no page is read twice', async () => {
+    // covers: FE-CNV-5 (every page read is recorded)
+    longerChat({ wait: 50 });
+    await open(`/conversations/${CONVERSATION_IDS.long}?message=${messageId(240)}`);
+    const log = await screen.findByRole('region', { name: 'Messages' }, WAIT);
+    const button = within(log).getByRole<HTMLButtonElement>('button', { name: /older/ });
+    expect(button.disabled).toBe(true);
+    fireEvent.scroll(log);
+    await screen.findByText('M240', {}, WAIT);
+    expect(pagesRead()).toEqual(['1', '2', '3', '4', '5']);
+    await waitFor(() => expect(button.disabled).toBe(false));
   });
 });
 

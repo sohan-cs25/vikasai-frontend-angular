@@ -5,6 +5,7 @@ import type { InteractionCitation } from '../../api/generated/models/interaction
 import type { InteractionDetail } from '../../api/generated/models/interaction-detail';
 import type { InteractionStepItem } from '../../api/generated/models/interaction-step-item';
 import { labelFor } from '../../core/labels';
+import { textLang } from './answers.data';
 
 export const NOT_QUOTED = 'Not quoted in the answer';
 
@@ -56,9 +57,13 @@ interface FoundPiece {
                     {{ p.score }} ·
                     @if (p.source; as src) {
                       @if (canReadContent()) {
-                        <a [routerLink]="['/content/versions', src.version_id]">{{ src.title }}</a>
+                        <a
+                          [routerLink]="['/content/versions', src.version_id]"
+                          [attr.lang]="lang(src.title)"
+                          >{{ src.title }}</a
+                        >
                       } @else {
-                        {{ src.title }}
+                        <span [attr.lang]="lang(src.title)">{{ src.title }}</span>
                       }
                     } @else {
                       <span class="small">{{ notQuoted }}</span>
@@ -120,6 +125,10 @@ export class AnswerStepsComponent {
 
   kind(s: InteractionStepItem): string {
     return labelFor('step_kind', s.kind);
+  }
+
+  lang(text: string): string | null {
+    return textLang(text);
   }
 
   tokens(s: InteractionStepItem): string | null {

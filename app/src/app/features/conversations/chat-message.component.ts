@@ -29,7 +29,12 @@ export const NOT_HANDLED = 'Could not be handled';
       [attr.aria-label]="(ours() ? 'Our reply, ' : 'Her message, ') + when()"
     >
       @if (kindLabel(); as label) {
-        <p class="kind">{{ label }}{{ detail() ? ' — ' + detail() : '' }}</p>
+        <p class="kind">
+          {{ label }}
+          @if (detail(); as d) {
+            — <span [attr.lang]="lang(d)">{{ d }}</span>
+          }
+        </p>
       }
       @if (body(); as text) {
         <p class="text" [attr.lang]="lang(text)">{{ text }}</p>

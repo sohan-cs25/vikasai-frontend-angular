@@ -8,6 +8,7 @@ import type { InteractionListResponse } from '../../api/generated/models/interac
 import type { InteractionOutcome } from '../../api/generated/models/interaction-outcome';
 import { AssistantService } from '../../api/generated/services/assistant.service';
 import { ContactsService } from '../../api/generated/services/contacts.service';
+import { graphemes } from '../../core/formatters';
 
 /** FE-CNV-4: the answers list's filters in the page URL (codes, days and an id only). */
 export const ANSWER_FILTERS = ['contact_id', 'outcome', 'feedback', 'from', 'to'] as const;
@@ -20,12 +21,15 @@ export const OUTCOMES: readonly InteractionOutcome[] = [
   'error',
 ];
 export const FEEDBACKS: readonly Feedback[] = ['helpful', 'not_helpful'];
-/** FE-CNV-4: the question is cut to its first 120 characters in the list. */
+/** FE-CNV-4: the question is cut to its first 120 whole characters in the list (§4.10). */
 export const QUESTION_PREVIEW = 120;
 
 export function questionPreview(question: string): string {
   const first = question.split('\n')[0] ?? '';
-  return first.length > QUESTION_PREVIEW ? `${first.slice(0, QUESTION_PREVIEW)}…` : first;
+  const characters = graphemes(first);
+  return characters.length > QUESTION_PREVIEW
+    ? `${characters.slice(0, QUESTION_PREVIEW).join('')}…`
+    : first;
 }
 
 /** FE-CNV-5 (owner, 2026-12-20): what the assistant did; an unknown code shows as it is. */

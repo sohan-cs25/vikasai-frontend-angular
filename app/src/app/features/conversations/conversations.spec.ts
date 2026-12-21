@@ -2,9 +2,12 @@
 // AC-FE-CNV-6
 import { Location } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
+import { Router } from '@angular/router';
 import { fireEvent, screen, waitFor, within } from '@testing-library/angular';
-import { http } from 'msw';
+import { HttpResponse, http } from 'msw';
 
+import type { ConversationMessageListResponse } from '../../api/generated/models/conversation-message-list-response';
+import type { ConversationResponse } from '../../api/generated/models/conversation-response';
 import { ALL_PERMISSION_CODES, type PermissionCode } from '../../../../testing/fixtures/foundation';
 import { apiPath } from '../../../../testing/msw/api';
 import { errorResponse } from '../../../../testing/msw/errors';
@@ -45,6 +48,11 @@ function log(): Promise<HTMLElement> {
 
 function facts(): HTMLElement {
   return document.querySelector('dl.facts') as HTMLElement;
+}
+
+/** Its text as a reader sees it: runs of spaces shown as one. */
+function oneLine(el: Element): string {
+  return (el.textContent ?? '').replace(/\s+/g, ' ').trim();
 }
 
 function pages(): string[] {
@@ -177,9 +185,10 @@ describe('A chat (FE-CNV-2, FE-CNV-3)', () => {
     const messages = await log();
     fireEvent.click(await within(messages).findByRole('button', { name: 'Load older' }, WAIT));
     await within(messages).findByText('નમસ્તે', {}, WAIT);
-    expect(within(messages).getByText(`Voice note — ${NO_WORDS_HEARD}`)).toBeTruthy();
-    expect(within(messages).getByText('Voice note — Not kept: no voice consent')).toBeTruthy();
-    expect(within(messages).getByText('Button — Text')).toBeTruthy();
+    const kinds = Array.from(messages.querySelectorAll('.kind')).map(oneLine);
+    expect(kinds).toContain(`Voice note — ${NO_WORDS_HEARD}`);
+    expect(kinds).toContain('Voice note — Not kept: no voice consent');
+    expect(kinds).toContain('Button — Text');
     expect(within(messages).getByText('My ration card')).toBeTruthy();
     expect(within(messages).getByText('Picture')).toBeTruthy();
     expect(within(messages).getAllByText('Saved').length).toBe(2);
@@ -224,6 +233,70 @@ describe('A chat (FE-CNV-2, FE-CNV-3)', () => {
     fireEvent.click(within(await table()).getByRole('link', { name: 'Test Member 01' }));
     await log();
     expect(requestsTo('GET', ONE)).toHaveLength(0);
+  });
+
+  it('opened from a contact after the list was seen, the header is read again', async () => {
+    // covers: FE-CNV-2 (an earlier row may be out of date)
+    await open('/conversations');
+    await table();
+    await TestBed.inject(Router).navigateByUrl(`/contacts/${LONG}`);
+    server.use(
+      http.get(apiPath('/conversations/:id'), () =>
+        HttpResponse.json<ConversationResponse>({
+          contact_id: LONG,
+          display_name: 'Test Member 01',
+          phone_e164: '+1••••••0001',
+          onboarding_status: 'completed',
+          last_inbound_at: '2026-12-18T04:00:00Z',
+          service_window_open: false,
+          service_window_expires_at: '2026-12-19T04:00:00Z',
+          open_case: false,
+        }),
+      ),
+    );
+    fireEvent.click(await screen.findByRole('link', { name: 'Read chat' }, WAIT));
+    await log();
+    await waitFor(() => expect(facts().textContent).toContain('None open'), WAIT);
+    expect(facts().textContent).toContain('Closed');
+    expect(requestsTo('GET', ONE)).toHaveLength(1);
+  });
+
+  it('marks a Gujarati voice-note transcript as Gujarati', async () => {
+    // covers: FE-CNV-2 (constitution §4.10)
+    const at = '2026-12-18T04:00:00Z';
+    server.use(
+      http.get(apiPath('/conversations/:id/messages'), () =>
+        HttpResponse.json<ConversationMessageListResponse>({
+          count: 1,
+          page: 1,
+          page_size: 50,
+          results: [
+            {
+              id: '00000000-0000-4000-8000-00000f000001',
+              direction: 'inbound',
+              session_id: null,
+              type: 'audio',
+              text: null,
+              transcript: 'મને તાવ આવે છે',
+              options: null,
+              reply_id: null,
+              reply_title: null,
+              media_status: 'stored',
+              media_mime_type: 'audio/ogg',
+              sent_at: at,
+              received_at: at,
+              processing_state: 'processed',
+              delivery_status: null,
+              delivery_error_code: null,
+            },
+          ],
+        }),
+      ),
+    );
+    await open(`/conversations/${LONG}`);
+    const words = await screen.findByText('મને તાવ આવે છે', {}, WAIT);
+    expect(words.getAttribute('lang')).toBe('gu');
+    expect(oneLine(words.closest('.kind')!)).toBe('Voice note — મને તાવ આવે છે');
   });
 
   it('a contact who never wrote has an empty chat and no error', async () => {
