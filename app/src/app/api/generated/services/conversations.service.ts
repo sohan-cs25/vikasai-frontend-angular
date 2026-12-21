@@ -12,6 +12,9 @@ import { StrictHttpResponse } from '../strict-http-response';
 
 import { ConversationListResponse } from '../models/conversation-list-response';
 import { ConversationMessageListResponse } from '../models/conversation-message-list-response';
+import { ConversationResponse } from '../models/conversation-response';
+import { getConversationApiV1ConversationsContactIdGet } from '../fn/conversations/get-conversation-api-v-1-conversations-contact-id-get';
+import { GetConversationApiV1ConversationsContactIdGet$Params } from '../fn/conversations/get-conversation-api-v-1-conversations-contact-id-get';
 import { listConversationsApiV1ConversationsGet } from '../fn/conversations/list-conversations-api-v-1-conversations-get';
 import { ListConversationsApiV1ConversationsGet$Params } from '../fn/conversations/list-conversations-api-v-1-conversations-get';
 import { listMessagesApiV1ConversationsContactIdMessagesGet } from '../fn/conversations/list-messages-api-v-1-conversations-contact-id-messages-get';
@@ -59,6 +62,45 @@ export class ConversationsService extends BaseService {
     const resp = this.listConversationsApiV1ConversationsGet$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<ConversationListResponse>): ConversationListResponse => r.body)
+    );
+  }
+
+  /** Path part for operation `getConversationApiV1ConversationsContactIdGet()` */
+  static readonly GetConversationApiV1ConversationsContactIdGetPath = '/api/v1/conversations/{contact_id}';
+
+  /**
+   * Read one conversation.
+   *
+   * The same fields as one row of the list, for a chat opened directly. `404 not_found` for an unknown contact and for one who never wrote. Every read is audited.
+   *
+   * **Required permission:** `conversations.read`
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `getConversationApiV1ConversationsContactIdGet()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getConversationApiV1ConversationsContactIdGet$Response(params: GetConversationApiV1ConversationsContactIdGet$Params, context?: HttpContext): Observable<StrictHttpResponse<ConversationResponse>> {
+    const obs = getConversationApiV1ConversationsContactIdGet(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Read one conversation.
+   *
+   * The same fields as one row of the list, for a chat opened directly. `404 not_found` for an unknown contact and for one who never wrote. Every read is audited.
+   *
+   * **Required permission:** `conversations.read`
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `getConversationApiV1ConversationsContactIdGet$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getConversationApiV1ConversationsContactIdGet(params: GetConversationApiV1ConversationsContactIdGet$Params, context?: HttpContext): Observable<ConversationResponse> {
+    const resp = this.getConversationApiV1ConversationsContactIdGet$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<ConversationResponse>): ConversationResponse => r.body)
     );
   }
 

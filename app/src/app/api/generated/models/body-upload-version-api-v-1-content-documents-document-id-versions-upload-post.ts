@@ -8,7 +8,7 @@ export interface BodyUploadVersionApiV1ContentDocumentsDocumentIdVersionsUploadP
   escalation_flag?: EscalationFlag;
 
   /**
-   * PDF, DOCX, PPTX or TXT
+   * PDF, DOCX, PPTX or TXT; MP3, M4A, OGG, WAV or MP4
    */
   file: string;
   hazard_tag?: (ContentHazard | null);

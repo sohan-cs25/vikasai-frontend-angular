@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: vikasai-fastapi
   description: WhatsApp bulk messaging and notification service (Phase 1)
-  version: 0.22.0
+  version: 0.24.0
 paths:
   /health/live:
     get:
@@ -14144,6 +14144,67 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorEnvelope'
       x-permission: conversations.read
+  /api/v1/conversations/{contact_id}:
+    get:
+      tags:
+      - Conversations
+      summary: Read one conversation
+      description: 'The same fields as one row of the list, for a chat opened directly.
+        `404 not_found` for an unknown contact and for one who never wrote. Every
+        read is audited.
+
+
+        **Required permission:** `conversations.read`'
+      operationId: get_conversation_api_v1_conversations__contact_id__get
+      security:
+      - HTTPBearer:
+        - conversations.read
+      parameters:
+      - name: contact_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Contact Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConversationResponse'
+        '400':
+          description: Validation error (`validation_error`, `malformed_request`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: Missing or invalid credentials (`unauthenticated`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: Authenticated but lacking the required permission (`permission_denied`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: Resource not found (`not_found`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Unexpected error (`internal_error`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+      x-permission: conversations.read
   /api/v1/conversations/{contact_id}/messages:
     get:
       tags:
@@ -15221,10 +15282,13 @@ paths:
       - Content
       summary: Add a version from a file
       description: '`general` documents only. Multipart upload of a PDF, DOCX, PPTX
-        or UTF-8 TXT file, up to `MAX_CONTENT_FILE_BYTES`. The same file with the
-        same tags creates nothing and returns the latest version with `200`. The text
-        is read in the background: follow `extraction_status`; `extraction_error_code`
-        says why a file could not be read. Audited.
+        or UTF-8 TXT file, up to `MAX_CONTENT_FILE_BYTES`, or an MP3, M4A, OGG, WAV
+        or MP4 recording up to `MAX_MEDIA_CONTENT_FILE_BYTES` and `MAX_MEDIA_CONTENT_SECONDS`
+        long (D-67): its words are transcribed in the version''s language, with `[[time
+        mm:ss]]` markers, and the warning `transcribed_speech` asks a person to confirm
+        them. The same file with the same tags creates nothing and returns the latest
+        version with `200`. The text is read in the background: follow `extraction_status`;
+        `extraction_error_code` says why a file could not be read. Audited.
 
 
         **Required permission:** `content.manage`'
@@ -17922,7 +17986,7 @@ components:
           type: string
           contentMediaType: application/octet-stream
           title: File
-          description: PDF, DOCX, PPTX or TXT
+          description: PDF, DOCX, PPTX or TXT; MP3, M4A, OGG, WAV or MP4
         language:
           $ref: '#/components/schemas/ContentLanguage'
           default: gu
@@ -20140,6 +20204,9 @@ components:
           - type: string
           - type: 'null'
           title: Extraction Error Code
+          description: Why the file could not be read, for example `corrupt_file`,
+            `no_text`, `recording_too_long` (longer than `MAX_MEDIA_CONTENT_SECONDS`,
+            D-67) or `too_many_attempts`
         extraction_warnings:
           items:
             type: string
@@ -20147,7 +20214,8 @@ components:
           title: Extraction Warnings
           description: 'Any warning means a person must confirm the text. `indic_pdf_text`:
             the text may be damaged; `contains_pictures`: words inside pictures were
-            not read'
+            not read; `transcribed_speech`: the words of a recording, with `[[time
+            mm:ss]]` markers, as a speech service heard them (D-67)'
         extracted_text:
           anyOf:
           - type: string

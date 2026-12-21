@@ -25,7 +25,8 @@ const ADMIN = ALL_PERMISSION_CODES;
 const CHATS_ONLY: readonly PermissionCode[] = ['conversations.read'];
 const NO_CHATS = ALL_PERMISSION_CODES.filter((c) => c !== 'conversations.read');
 const LONG = CONVERSATION_IDS.long;
-const MESSAGES = `/api/v1/conversations/${LONG}/messages`;
+const ONE = `/api/v1/conversations/${LONG}`;
+const MESSAGES = `${ONE}/messages`;
 
 async function open(url: string, permissions: readonly PermissionCode[] = ADMIN) {
   server.use(refreshSucceeds());
@@ -204,21 +205,57 @@ describe('A chat (FE-CNV-2, FE-CNV-3)', () => {
     expect(within(messages).queryByRole('link')).toBeNull();
   });
 
-  it('opened directly, the header takes the name from the contact; window and case read "—"', async () => {
-    // covers: FE-CNV-2 (until B-11)
+  it('opened directly, the header comes from her conversation (B-11)', async () => {
+    // covers: FE-CNV-2
     await open(`/conversations/${LONG}`);
     await log();
     await waitFor(() => expect(facts().textContent).toContain('Test Member 01'));
     const values = Array.from(facts().querySelectorAll('dd')).map((d) => d.textContent?.trim());
-    expect(values.slice(2)).toEqual(['—', '—']);
+    expect(values[1]).toBe('Registered');
+    expect(values[2]).toMatch(/^Open until /);
+    expect(values[3]).toBe('Open case');
+    expect(requestsTo('GET', ONE)).toHaveLength(1);
+    expect(requestsTo('GET', `/api/v1/contacts/${LONG}`)).toHaveLength(0);
   });
 
-  it('with conversations.read only, nothing else is read', async () => {
+  it('opened from the list, the row is enough: no second recorded read', async () => {
+    // covers: FE-CNV-2
+    await open('/conversations');
+    fireEvent.click(within(await table()).getByRole('link', { name: 'Test Member 01' }));
+    await log();
+    expect(requestsTo('GET', ONE)).toHaveLength(0);
+  });
+
+  it('a contact who never wrote has an empty chat and no error', async () => {
+    // covers: FE-CNV-2 (404 of B-11)
+    await open('/conversations/00000000-0000-4000-8000-00000000c002');
+    expect(await screen.findByText('No messages yet.', {}, WAIT)).toBeTruthy();
+    const values = Array.from(facts().querySelectorAll('dd')).map((d) => d.textContent?.trim());
+    expect(values).toEqual(['—', '—', '—', '—']);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('when only the header fails, the chat stays and Try again reads it', async () => {
+    // covers: FE-CNV-2 (shared error mapping)
+    server.use(
+      http.get(apiPath('/conversations/:id'), () => errorResponse(500, 'internal_error', 'Boom'), {
+        once: true,
+      }),
+    );
+    await open(`/conversations/${LONG}`);
+    await log();
+    fireEvent.click(await screen.findByRole('button', { name: 'Try again' }, WAIT));
+    await waitFor(() => expect(facts().textContent).toContain('Test Member 01'), WAIT);
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+  });
+
+  it('with conversations.read only, the header is whole but links nowhere', async () => {
     // covers: FE-CNV-2 (permission gating)
     await open(`/conversations/${LONG}`, CHATS_ONLY);
     await log();
+    await waitFor(() => expect(facts().textContent).toContain('Test Member 01'));
+    expect(facts().textContent).toContain('Open case');
     expect(within(facts()).queryByRole('link')).toBeNull();
-    expect(requestsTo('GET', `/api/v1/contacts/${LONG}`)).toHaveLength(0);
     expect(screen.queryByRole('link', { name: 'Open the contact' })).toBeNull();
   });
 

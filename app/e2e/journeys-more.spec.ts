@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { collectConsoleProblems } from './support/console';
 import { MSW_COOKIE_STORE_KEY } from './support/mock-session';
@@ -87,6 +87,18 @@ async function fillSignIn(page: Page, email: string, password: string): Promise<
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password').fill(password);
   await page.getByRole('button', { name: 'Sign in' }).click();
+}
+
+/**
+ * Types the text and checks that it landed. Now and then Firefox under Playwright drops the
+ * text of a `fill` in a box that has just appeared (no `input` event reaches the app), and
+ * the journey would go on with nothing typed.
+ */
+async function typeInto(box: Locator, text: string): Promise<void> {
+  await expect(async () => {
+    await box.fill(text);
+    await expect(box).toHaveValue(text, { timeout: 500 });
+  }).toPass({ timeout: 10_000 });
 }
 
 function nav(page: Page) {
@@ -567,7 +579,7 @@ test('journey 15: a content lead uploads, corrects, sends and approves a file; a
 
   // Correct the text, tick that it was checked, save, and send it for review.
   const edit = page.getByRole('form', { name: 'Edit version 2' });
-  await edit.getByRole('textbox', { name: 'Corrected text' }).fill('ગરમીમાં છાંયડામાં રહો.');
+  await typeInto(edit.getByRole('textbox', { name: 'Corrected text' }), 'ગરમીમાં છાંયડામાં રહો.');
   await edit.getByRole('checkbox', { name: 'I checked the text against the file' }).check();
   await edit.getByRole('button', { name: 'Save changes' }).click();
   await expect(edit.getByText('Changes saved.')).toBeVisible();
@@ -639,7 +651,7 @@ test('unsaved input: the corrected text and the Correct the text dialog come bac
   await page.getByRole('link', { name: 'Heatwave guide for Aagewans' }).click();
   await page.getByRole('link', { name: 'v1', exact: true }).click();
   const edit = page.getByRole('form', { name: 'Edit version 1' });
-  await edit.getByRole('textbox', { name: 'Corrected text' }).fill('ગરમીમાં છાંયડામાં રહો.');
+  await typeInto(edit.getByRole('textbox', { name: 'Corrected text' }), 'ગરમીમાં છાંયડામાં રહો.');
   await page.evaluate(() => window.__mockApi!.endSession());
   await page.clock.fastForward(60_000);
   await expect(page).toHaveURL(/\/sign-in/);
@@ -657,7 +669,10 @@ test('unsaved input: the corrected text and the Correct the text dialog come bac
   await page.getByRole('link', { name: 'v1', exact: true }).click();
   await page.getByRole('button', { name: 'Correct the text' }).click();
   const dialog = page.getByRole('dialog');
-  await dialog.getByRole('textbox', { name: 'Corrected text' }).fill('તાવ આવે તો ડૉક્ટરને બતાવો.');
+  await typeInto(
+    dialog.getByRole('textbox', { name: 'Corrected text' }),
+    'તાવ આવે તો ડૉક્ટરને બતાવો.',
+  );
   await page.evaluate(() => window.__mockApi!.endSession());
   await page.clock.fastForward(60_000);
   await expect(page).toHaveURL(/\/sign-in/);

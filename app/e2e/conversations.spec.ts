@@ -63,6 +63,8 @@ test('conversations: the links from a contact to her chat, answers and cases', a
 
   await links.getByRole('link', { name: 'Read chat' }).click();
   await expect(page.getByRole('region', { name: 'Messages' })).toContainText('Question 51');
+  // Opened directly, the header comes from her conversation (B-11).
+  await expect(page.getByText(/^Open until /)).toBeVisible();
   await page.goBack();
   await links.getByRole('link', { name: 'Answers' }).click();
   await expect(page).toHaveURL(/\/assistant\/answers\?contact_id=/);

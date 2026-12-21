@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   ElementRef,
   Injector,
   afterNextRender,
@@ -12,9 +13,10 @@ import {
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { catchError, firstValueFrom, map, of } from 'rxjs';
+import { firstValueFrom, map } from 'rxjs';
 
 import type { ConversationMessageResponse } from '../../api/generated/models/conversation-message-response';
+import type { ConversationResponse } from '../../api/generated/models/conversation-response';
 import { type ApiError, asApiError } from '../../core/api-error';
 import { formatDateTime } from '../../core/formatters';
 import { labelFor } from '../../core/labels';
@@ -41,7 +43,7 @@ export const FIND_MESSAGE_PAGES = 5;
 /** How close to the top (px) scrolling loads the older messages (owner, 2026-12-20). */
 export const LOAD_OLDER_WITHIN_PX = 80;
 
-/** The header: from the list's row, else (until B-11) from the contact. */
+/** The header: from the list's row, else from her conversation (B-11); null reads "—". */
 interface Header {
   readonly name: string | null;
   readonly registration: string | null;
@@ -65,8 +67,8 @@ type ChatState =
  * older page (50) and keeps the view where it was, until "Start of the conversation"
  * (owner, 2026-12-20). Every page read is recorded, so nothing loads by itself otherwise.
  * Above: her name (a link to the contact), registration, the 24-hour window and her open
- * case, from the list's row; opened otherwise, until B-11, the name and registration come
- * from the contact and the window and case read "—". Page titles hold no name (FE-CNV-8).
+ * case, from the list's row; opened otherwise, from her conversation (B-11), a second
+ * recorded read. Page titles hold no name (FE-CNV-8).
  */
 @Component({
   selector: 'app-chat-page',
@@ -112,6 +114,11 @@ type ChatState =
         }
       </dd>
     </dl>
+    @if (headerError(); as e) {
+      @if (screenStatus() === 'ready' || screenStatus() === 'empty') {
+        <app-error-banner [error]="e" [canRetry]="true" (retry)="retryHeader()" />
+      }
+    }
     <p class="meta">
       {{ noTemplatesNote }}
       @if (canReadContacts()) {
@@ -225,6 +232,7 @@ export class ChatPageComponent {
   readonly #data = inject(ConversationsData);
   readonly #permissions = inject(PermissionService);
   readonly #injector = inject(Injector);
+  readonly #destroyRef = inject(DestroyRef);
   readonly log = viewChild<ElementRef<HTMLElement>>('log');
 
   readonly noTemplatesNote = NO_TEMPLATES_NOTE;
@@ -237,7 +245,9 @@ export class ChatPageComponent {
   readonly canReadCases = computed(() => this.#permissions.can('escalations.read'));
 
   readonly #state = signal<ChatState>({ kind: 'loading' });
-  readonly #contactHeader = signal<Header | null>(null);
+  /** Her conversation, read for a chat not opened from the list (B-11). */
+  readonly #conversation = signal<ConversationResponse | null>(null);
+  readonly headerError = signal<ApiError | null>(null);
   readonly loadingOlder = signal(false);
   readonly olderError = signal<ApiError | null>(null);
   readonly findOlder = FIND_OLDER;
@@ -251,18 +261,14 @@ export class ChatPageComponent {
   );
 
   readonly header = computed<Header>(() => {
-    const row = this.#data.row(this.contactId());
-    if (row) {
-      return {
-        name: row.display_name,
-        registration: labelFor('onboarding_status', row.onboarding_status),
-        window: windowText(row),
-        openCase: row.open_case,
-      };
-    }
-    return (
-      this.#contactHeader() ?? { name: null, registration: null, window: null, openCase: null }
-    );
+    const c = this.#data.row(this.contactId()) ?? this.#conversation();
+    if (!c) return { name: null, registration: null, window: null, openCase: null };
+    return {
+      name: c.display_name,
+      registration: labelFor('onboarding_status', c.onboarding_status),
+      window: windowText(c),
+      openCase: c.open_case,
+    };
   });
   readonly lines = computed(() => {
     const s = this.#state();
@@ -402,21 +408,30 @@ export class ChatPageComponent {
     }
   }
 
-  /** Until B-11: not opened from the list, the name and registration come from the contact. */
+  /**
+   * Not opened from the list: her conversation is read (B-11). A `404` is a contact who
+   * never wrote: the header reads "—" and the chat says there are no messages.
+   */
   #loadHeader(): void {
-    this.#contactHeader.set(null);
-    if (this.#data.row(this.contactId()) || !this.canReadContacts()) return;
+    this.#conversation.set(null);
+    this.headerError.set(null);
+    const id = this.contactId();
+    if (this.#data.row(id)) return;
     this.#data
-      .contact(this.contactId())
-      .pipe(catchError(() => of(null)))
-      .subscribe((c) => {
-        if (!c) return;
-        this.#contactHeader.set({
-          name: c.display_name,
-          registration: labelFor('onboarding_status', c.onboarding_status),
-          window: null,
-          openCase: null,
-        });
+      .conversation(id)
+      .pipe(takeUntilDestroyed(this.#destroyRef))
+      .subscribe({
+        next: (c) => {
+          if (this.contactId() === id) this.#conversation.set(c);
+        },
+        error: (failure: unknown) => {
+          const error = asApiError(failure);
+          if (this.contactId() === id && error.status !== 404) this.headerError.set(error);
+        },
       });
+  }
+
+  retryHeader(): void {
+    this.#loadHeader();
   }
 }

@@ -302,7 +302,7 @@ export class ContentService extends BaseService {
   /**
    * Add a version from a file.
    *
-   * `general` documents only. Multipart upload of a PDF, DOCX, PPTX or UTF-8 TXT file, up to `MAX_CONTENT_FILE_BYTES`. The same file with the same tags creates nothing and returns the latest version with `200`. The text is read in the background: follow `extraction_status`; `extraction_error_code` says why a file could not be read. Audited.
+   * `general` documents only. Multipart upload of a PDF, DOCX, PPTX or UTF-8 TXT file, up to `MAX_CONTENT_FILE_BYTES`, or an MP3, M4A, OGG, WAV or MP4 recording up to `MAX_MEDIA_CONTENT_FILE_BYTES` and `MAX_MEDIA_CONTENT_SECONDS` long (D-67): its words are transcribed in the version's language, with `[[time mm:ss]]` markers, and the warning `transcribed_speech` asks a person to confirm them. The same file with the same tags creates nothing and returns the latest version with `200`. The text is read in the background: follow `extraction_status`; `extraction_error_code` says why a file could not be read. Audited.
    *
    * **Required permission:** `content.manage`
    *
@@ -319,7 +319,7 @@ export class ContentService extends BaseService {
   /**
    * Add a version from a file.
    *
-   * `general` documents only. Multipart upload of a PDF, DOCX, PPTX or UTF-8 TXT file, up to `MAX_CONTENT_FILE_BYTES`. The same file with the same tags creates nothing and returns the latest version with `200`. The text is read in the background: follow `extraction_status`; `extraction_error_code` says why a file could not be read. Audited.
+   * `general` documents only. Multipart upload of a PDF, DOCX, PPTX or UTF-8 TXT file, up to `MAX_CONTENT_FILE_BYTES`, or an MP3, M4A, OGG, WAV or MP4 recording up to `MAX_MEDIA_CONTENT_FILE_BYTES` and `MAX_MEDIA_CONTENT_SECONDS` long (D-67): its words are transcribed in the version's language, with `[[time mm:ss]]` markers, and the warning `transcribed_speech` asks a person to confirm them. The same file with the same tags creates nothing and returns the latest version with `200`. The text is read in the background: follow `extraction_status`; `extraction_error_code` says why a file could not be read. Audited.
    *
    * **Required permission:** `content.manage`
    *

@@ -397,6 +397,8 @@ export type { ResolveApiV1AagewanCasesCaseIdResolvePost$Params as ResolveApiV1Aa
 export { resolveApiV1AagewanCasesCaseIdResolvePost as resolveApiV1AagewanCasesCaseIdResolvePost } from './fn/aagewan-whats-app-sign-in/resolve-api-v-1-aagewan-cases-case-id-resolve-post';
 export type { ListConversationsApiV1ConversationsGet$Params as ListConversationsApiV1ConversationsGet$Params } from './fn/conversations/list-conversations-api-v-1-conversations-get';
 export { listConversationsApiV1ConversationsGet as listConversationsApiV1ConversationsGet } from './fn/conversations/list-conversations-api-v-1-conversations-get';
+export type { GetConversationApiV1ConversationsContactIdGet$Params as GetConversationApiV1ConversationsContactIdGet$Params } from './fn/conversations/get-conversation-api-v-1-conversations-contact-id-get';
+export { getConversationApiV1ConversationsContactIdGet as getConversationApiV1ConversationsContactIdGet } from './fn/conversations/get-conversation-api-v-1-conversations-contact-id-get';
 export type { ListMessagesApiV1ConversationsContactIdMessagesGet$Params as ListMessagesApiV1ConversationsContactIdMessagesGet$Params } from './fn/conversations/list-messages-api-v-1-conversations-contact-id-messages-get';
 export { listMessagesApiV1ConversationsContactIdMessagesGet as listMessagesApiV1ConversationsContactIdMessagesGet } from './fn/conversations/list-messages-api-v-1-conversations-contact-id-messages-get';
 export type { ListTextsApiV1MessageTextsGet$Params as ListTextsApiV1MessageTextsGet$Params } from './fn/message-texts/list-texts-api-v-1-message-texts-get';

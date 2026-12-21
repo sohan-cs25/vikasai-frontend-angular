@@ -17,11 +17,15 @@ export interface ContentVersionResponse {
   document_id: string;
   escalation_flag: EscalationFlag;
   extracted_text: (string | null);
+
+  /**
+   * Why the file could not be read, for example `corrupt_file`, `no_text`, `recording_too_long` (longer than `MAX_MEDIA_CONTENT_SECONDS`, D-67) or `too_many_attempts`
+   */
   extraction_error_code: (string | null);
   extraction_status: ExtractionStatus;
 
   /**
-   * Any warning means a person must confirm the text. `indic_pdf_text`: the text may be damaged; `contains_pictures`: words inside pictures were not read
+   * Any warning means a person must confirm the text. `indic_pdf_text`: the text may be damaged; `contains_pictures`: words inside pictures were not read; `transcribed_speech`: the words of a recording, with `[[time mm:ss]]` markers, as a speech service heard them (D-67)
    */
   extraction_warnings: Array<string>;
   fields: ({

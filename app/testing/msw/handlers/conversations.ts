@@ -6,6 +6,7 @@ import type { ConversationMessageResponse } from '../../../src/app/api/generated
 import type { ConversationResponse } from '../../../src/app/api/generated/models/conversation-response';
 import { apiPath } from '../api';
 import { errorResponse } from '../errors';
+import { storedContacts } from './contacts';
 
 /**
  * Conversations (component 10, FE-CNV-1, FE-CNV-2) as the backend answers
@@ -171,10 +172,24 @@ export const conversationsHandlers = [
   http.get(apiPath('/conversations'), ({ request }) =>
     HttpResponse.json<ConversationListResponse>(page(new URL(request.url), conversations())),
   ),
+  // One conversation (B-11): `404` for an unknown contact and for one who never wrote.
+  http.get<{ id: string }>(apiPath('/conversations/:id'), ({ params }) => {
+    const found = conversations().find((c) => c.contact_id === params.id);
+    return found
+      ? HttpResponse.json<ConversationResponse>(found)
+      : errorResponse(404, 'not_found', 'Conversation not found');
+  }),
   http.get<{ id: string }>(apiPath('/conversations/:id/messages'), ({ params, request }) => {
     const known = conversations().some((c) => c.contact_id === params.id);
-    if (!known) return errorResponse(404, 'not_found', 'Contact not found');
-    const chat = params.id === CONVERSATION_IDS.long ? longChat() : shortChat(params.id);
+    // A contact who never wrote has an empty chat; only an unknown contact is a 404.
+    if (!known && !storedContacts().some((c) => c.id === params.id)) {
+      return errorResponse(404, 'not_found', 'Contact not found');
+    }
+    const chat = !known
+      ? []
+      : params.id === CONVERSATION_IDS.long
+        ? longChat()
+        : shortChat(params.id);
     // Newest first, as the API answers.
     return HttpResponse.json<ConversationMessageListResponse>(
       page(new URL(request.url), [...chat].reverse()),

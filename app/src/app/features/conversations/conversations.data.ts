@@ -1,12 +1,10 @@
 import { Injectable, inject } from '@angular/core';
 import { type Observable, tap } from 'rxjs';
 
-import type { ContactResponse } from '../../api/generated/models/contact-response';
 import type { ConversationListResponse } from '../../api/generated/models/conversation-list-response';
 import type { ConversationMessageListResponse } from '../../api/generated/models/conversation-message-list-response';
 import type { ConversationMessageResponse } from '../../api/generated/models/conversation-message-response';
 import type { ConversationResponse } from '../../api/generated/models/conversation-response';
-import { ContactsService } from '../../api/generated/services/contacts.service';
 import { ConversationsService } from '../../api/generated/services/conversations.service';
 import { formatDateTime } from '../../core/formatters';
 import { SessionService } from '../../core/session.service';
@@ -79,10 +77,10 @@ export function chatLines(newestFirstPages: readonly ConversationMessageResponse
 @Injectable({ providedIn: 'root' })
 export class ConversationsData {
   readonly #api = inject(ConversationsService);
-  readonly #contacts = inject(ContactsService);
   /**
    * The rows of the last list shown, in memory only (never in the browser's storage or
-   * history, FE-CNV-8): the chat's header uses its row until B-11. Cleared at session end.
+   * history, FE-CNV-8): a chat opened from the list uses its row, which saves a recorded
+   * read. Cleared at session end.
    */
   readonly #rows = new Map<string, ConversationResponse>();
 
@@ -90,7 +88,7 @@ export class ConversationsData {
     inject(SessionService).cleared$.subscribe(() => this.#rows.clear());
   }
 
-  /** Until B-11: the list's row of this conversation, when the list was shown. */
+  /** The list's row of this conversation, when the list was shown. */
   row(contactId: string): ConversationResponse | null {
     return this.#rows.get(contactId) ?? null;
   }
@@ -111,8 +109,8 @@ export class ConversationsData {
     });
   }
 
-  /** Until B-11: her name and registration for a chat not opened from the list (`contacts.read`). */
-  contact(contactId: string): Observable<ContactResponse> {
-    return this.#contacts.getContactApiV1ContactsContactIdGet({ contact_id: contactId });
+  /** One conversation, for a chat not opened from the list (B-11); `404` when she never wrote. */
+  conversation(contactId: string): Observable<ConversationResponse> {
+    return this.#api.getConversationApiV1ConversationsContactIdGet({ contact_id: contactId });
   }
 }
