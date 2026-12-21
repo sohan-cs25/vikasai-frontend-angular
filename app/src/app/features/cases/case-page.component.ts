@@ -118,6 +118,22 @@ function detailValue(value: unknown): string {
             }
             · opened {{ when(c.opened_at) }}
           </p>
+          <!-- FE-CNV-7: each with its permission; the address holds only the contact's id. -->
+          @if (canReadChat() || canReadAnswers()) {
+            <nav class="actions" aria-label="Chat and answers">
+              @if (canReadChat()) {
+                <a mat-stroked-button [routerLink]="['/conversations', c.contact_id]">Read chat</a>
+              }
+              @if (canReadAnswers()) {
+                <a
+                  mat-stroked-button
+                  routerLink="/assistant/answers"
+                  [queryParams]="{ contact_id: c.contact_id }"
+                  >Answers</a
+                >
+              }
+            </nav>
+          }
           @if (open() && canManage()) {
             <div class="actions" role="group" aria-label="Case actions">
               @if (!c.assigned_aagewan && c.status === 'open') {
@@ -402,6 +418,8 @@ export class CasePageComponent {
   });
   readonly canManage = computed(() => this.#permissions.can('escalations.manage'));
   readonly canSeeContact = computed(() => this.#permissions.can('contacts.read'));
+  readonly canReadChat = computed(() => this.#permissions.can('conversations.read'));
+  readonly canReadAnswers = computed(() => this.#permissions.can('interactions.read'));
   readonly open = computed(() => {
     const c = this.detail();
     return !!c && (c.status === 'open' || c.status === 'in_progress');

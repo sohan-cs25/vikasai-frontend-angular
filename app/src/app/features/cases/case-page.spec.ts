@@ -138,8 +138,13 @@ describe('Case page (FE-AGW-11..20)', () => {
       expect(screen.queryByRole('button', { name: 'Take' })).toBeNull();
       expect(screen.queryByRole('button', { name: 'Resolve' })).toBeNull();
       expect(screen.queryByRole('combobox', { name: 'Severity' })).toBeNull();
-      // No link to the contact page without contacts.read.
-      expect(within(head).queryByRole('link')).toBeNull();
+      // No link to the contact page without contacts.read; only Answers, which she may read
+      // (FE-CNV-7, T-1403).
+      expect(
+        within(head)
+          .getAllByRole('link')
+          .map((l) => l.textContent!.trim()),
+      ).toEqual(['Answers']);
     });
 
     // covers: AC-FE-AGW-1 (no Open a complaint, no identity decision)

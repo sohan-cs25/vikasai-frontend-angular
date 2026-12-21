@@ -164,6 +164,27 @@ export function orderedAttributes(
             </div>
           }
         </div>
+        <!-- FE-CON-24, FE-CNV-7: each with its permission; the address holds only the id. -->
+        @if (!c.is_erased && (canReadChat() || canReadAnswers() || canReadCases())) {
+          <nav class="links" aria-label="Chat, answers and cases">
+            @if (canReadChat()) {
+              <a mat-stroked-button [routerLink]="['/conversations', c.id]">Read chat</a>
+            }
+            @if (canReadAnswers()) {
+              <a
+                mat-stroked-button
+                routerLink="/assistant/answers"
+                [queryParams]="{ contact_id: c.id }"
+                >Answers</a
+              >
+            }
+            @if (canReadCases()) {
+              <a mat-stroked-button routerLink="/cases" [queryParams]="{ contact_id: c.id }"
+                >Cases</a
+              >
+            }
+          </nav>
+        }
         <!-- FE-CON-22: as returned (always masked), under the phone; never searchable or editable. -->
         <p class="whatsapp-id">
           <span class="meta">WhatsApp user id</span>
@@ -311,6 +332,12 @@ export function orderedAttributes(
     .whatsapp-id .meta {
       color: var(--app-color-text-muted);
     }
+    .links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--app-space-2);
+      margin: var(--app-space-2) 0;
+    }
     .actions {
       display: flex;
       gap: var(--app-space-2);
@@ -439,6 +466,12 @@ export class ContactPageComponent implements HasUnsavedChanges {
   readonly canWrite = computed(() => this.#permissions.can('contacts.write'));
   readonly canReadMembers = computed(() => this.#permissions.can('members.read'));
   readonly canErase = computed(() => this.#permissions.can('contacts.export'));
+  /** FE-CON-24 (owner, 2026-12-21): only a contact who has written has a chat to read. */
+  readonly canReadChat = computed(
+    () => this.#permissions.can('conversations.read') && !!this.contact()?.first_inbound_at,
+  );
+  readonly canReadAnswers = computed(() => this.#permissions.can('interactions.read'));
+  readonly canReadCases = computed(() => this.#permissions.can('escalations.read'));
 
   readonly editing = signal(false);
   readonly busy = signal(false);

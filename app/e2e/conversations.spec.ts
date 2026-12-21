@@ -48,3 +48,53 @@ test('conversations: open a chat, scroll up to the first session', async ({ page
   expect(problems).toEqual([]);
   await expectNoSensitiveData();
 });
+
+// covers: FE-CNV-7, FE-CON-24
+test('conversations: the links from a contact to her chat, answers and cases', async ({ page }) => {
+  const problems = collectConsoleProblems(page);
+  await signIn(page);
+  const nav = page.getByRole('navigation', { name: 'Main' });
+  await nav.getByRole('link', { name: 'Contacts' }).first().click();
+  await page
+    .getByRole('table', { name: 'Contacts' })
+    .getByRole('link', { name: 'Test Member 01' })
+    .click();
+  const links = page.getByRole('navigation', { name: 'Chat, answers and cases' });
+
+  await links.getByRole('link', { name: 'Read chat' }).click();
+  await expect(page.getByRole('region', { name: 'Messages' })).toContainText('Question 51');
+  await page.goBack();
+  await links.getByRole('link', { name: 'Answers' }).click();
+  await expect(page).toHaveURL(/\/assistant\/answers\?contact_id=/);
+  await expect(page.getByText(/Answers of Test Member 01/)).toBeVisible();
+  await page.goBack();
+  await links.getByRole('link', { name: 'Cases' }).click();
+  await expect(page).toHaveURL(/\/cases\?contact_id=/);
+  await expect(page.getByText(/Cases of one contact/)).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
+// covers: FE-CNV-7
+test('conversations: from a case to her chat', async ({ page }) => {
+  const problems = collectConsoleProblems(page);
+  await signIn(page);
+  const nav = page.getByRole('navigation', { name: 'Main' });
+  await nav.getByRole('link', { name: 'Conversations' }).click();
+  await page.getByRole('link', { name: 'Open case of Test Member 01' }).click();
+  await expect(page.getByText(/Cases of one contact/)).toBeVisible();
+  // Her case, then her chat from there.
+  await page
+    .getByRole('table', { name: 'Cases' })
+    .getByRole('row')
+    .nth(1)
+    .getByRole('link')
+    .first()
+    .click();
+  await expect(page).toHaveURL(/\/cases\/[0-9a-f-]+$/);
+  await page
+    .getByRole('navigation', { name: 'Chat and answers' })
+    .getByRole('link', { name: 'Read chat' })
+    .click();
+  await expect(page.getByRole('region', { name: 'Messages' })).toContainText('Question 51');
+  expect(problems).toEqual([]);
+});

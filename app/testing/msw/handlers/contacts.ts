@@ -74,7 +74,8 @@ export function fakeContact(n: number, overrides: Partial<ContactResponse> = {})
 /** The default contacts: two members (one with a Gujarati name), a vendor, an archived one. */
 export function defaultContacts(): ContactResponse[] {
   return [
-    fakeContact(1, { tags: ['farmer'] }),
+    // She has written (the conversations mock's long chat, FE-CON-24).
+    fakeContact(1, { tags: ['farmer'], first_inbound_at: '2026-12-18T04:01:00Z' }),
     fakeContact(2, { tags: ['farmer', 'shg'], attributes: { district: 'Patan' } }),
     fakeContact(3, { display_name: 'મીનાબેન પટેલ', tags: ['vendor'] }),
     fakeContact(4, { status: 'archived' }),
