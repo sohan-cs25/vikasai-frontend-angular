@@ -217,6 +217,30 @@ const LABELS = {
     verified: { label: 'Verified member', tone: 'success' },
     rejected: { label: 'Not a member', tone: 'neutral' },
   },
+  // 10-conversations FE-CNV-4..6 (the words table).
+  interaction_outcome: {
+    answered: { label: 'Answered', tone: 'success' },
+    clarified: { label: 'Asked her to clarify', tone: 'info' },
+    low_confidence: { label: 'Not sure: sent to an Aagewan', tone: 'warning' },
+    escalated: { label: 'Sent to an Aagewan', tone: 'warning' },
+    refused: { label: 'Declined', tone: 'neutral' },
+    error: { label: 'Failed', tone: 'error' },
+  },
+  feedback: {
+    helpful: { label: 'Helpful', tone: 'success' },
+    not_helpful: { label: 'Not helpful', tone: 'warning' },
+  },
+  feedback_reason: {
+    report: { label: 'Reported as wrong', tone: 'error' },
+    unclear: { label: 'Unclear', tone: 'warning' },
+  },
+  step_kind: {
+    guard: { label: 'Safety check' },
+    model_call: { label: 'Model' },
+    tool_call: { label: 'Tool' },
+    retrieval: { label: 'Search' },
+    check: { label: 'Answer check' },
+  },
   // 10-conversations FE-CNV-2 (the words table).
   message_type: {
     text: { label: 'Text' },

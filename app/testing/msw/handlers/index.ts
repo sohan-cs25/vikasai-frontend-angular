@@ -27,6 +27,7 @@ import { templatesHandlers } from './templates';
 import { accessReviewsHandlers } from './access-reviews';
 import { contentHandlers } from './content';
 import { conversationsHandlers } from './conversations';
+import { interactionsHandlers } from './interactions';
 import { termListsHandlers } from './term-lists';
 import { textsHandlers } from './texts';
 import { weatherHandlers } from './weather';
@@ -65,4 +66,5 @@ export const handlers = [
   ...accessReviewsHandlers,
   ...contentHandlers,
   ...conversationsHandlers,
+  ...interactionsHandlers,
 ];

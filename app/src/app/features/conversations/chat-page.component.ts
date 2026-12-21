@@ -34,6 +34,10 @@ import {
 /** FE-CNV-3 (Deviation Log: the contact page has no Messages tab yet). */
 export const NO_TEMPLATES_NOTE = 'Campaigns and notifications are not shown here.';
 export const START_OF_CHAT = 'Start of the conversation';
+/** FE-CNV-5 (owner, 2026-12-20): a linked message not found in the first pages. */
+export const FIND_OLDER = 'Load older to find this message.';
+/** How many pages a link to a message may read to find it (owner, 2026-12-20). */
+export const FIND_MESSAGE_PAGES = 5;
 /** How close to the top (px) scrolling loads the older messages (owner, 2026-12-20). */
 export const LOAD_OLDER_WITHIN_PX = 80;
 
@@ -139,6 +143,9 @@ type ChatState =
           } @else {
             <p class="meta">{{ startOfChat }}</p>
           }
+          @if (notFound()) {
+            <p class="meta" role="status">{{ findOlder }}</p>
+          }
           @if (olderError(); as e) {
             <app-error-banner [error]="e" [canRetry]="true" (retry)="loadOlder()" />
           }
@@ -153,7 +160,11 @@ type ChatState =
               <span>{{ when(line.at) }}</span>
             </div>
           } @else {
-            <app-chat-message [message]="line.message" />
+            <app-chat-message
+              [id]="'message-' + line.message.id"
+              [message]="line.message"
+              [found]="line.message.id === foundId()"
+            />
           }
         }
       </section>
@@ -229,6 +240,15 @@ export class ChatPageComponent {
   readonly #contactHeader = signal<Header | null>(null);
   readonly loadingOlder = signal(false);
   readonly olderError = signal<ApiError | null>(null);
+  readonly findOlder = FIND_OLDER;
+  /** The message a link points to (`?message=`), once found; highlighted. */
+  readonly foundId = signal<string | null>(null);
+  /** The linked message was not in the first FIND_MESSAGE_PAGES pages. */
+  readonly notFound = signal(false);
+  readonly #wanted = toSignal(
+    inject(ActivatedRoute).queryParamMap.pipe(map((q) => q.get('message'))),
+    { initialValue: null },
+  );
 
   readonly header = computed<Header>(() => {
     const row = this.#data.row(this.contactId());
@@ -333,6 +353,10 @@ export class ChatPageComponent {
     try {
       const page = await firstValueFrom(this.#data.messages(this.contactId(), 1));
       this.#state.set({ kind: 'ready', pages: [page.results], count: page.count });
+      if (this.#wanted()) {
+        await this.#find(this.#wanted()!);
+        return;
+      }
       afterNextRender(
         {
           write: () => {
@@ -344,6 +368,37 @@ export class ChatPageComponent {
       );
     } catch (failure) {
       this.#state.set({ kind: 'error', error: asApiError(failure) });
+    }
+  }
+
+  /**
+   * FE-CNV-5 (owner, 2026-12-20): a link from an answer names a message; older pages are
+   * read until it is found, at most FIND_MESSAGE_PAGES pages (each read is recorded), then
+   * it is scrolled into view and highlighted. Past that the page says to load older.
+   */
+  async #find(id: string): Promise<void> {
+    this.foundId.set(null);
+    this.notFound.set(false);
+    for (;;) {
+      const s = this.#state();
+      if (s.kind !== 'ready') return;
+      if (s.pages.some((p) => p.some((m) => m.id === id))) {
+        this.foundId.set(id);
+        afterNextRender(
+          {
+            write: () =>
+              document.getElementById(`message-${id}`)?.scrollIntoView?.({ block: 'center' }),
+          },
+          { injector: this.#injector },
+        );
+        return;
+      }
+      if (!this.hasMore() || s.pages.length >= FIND_MESSAGE_PAGES) {
+        this.notFound.set(true);
+        return;
+      }
+      const page = await firstValueFrom(this.#data.messages(this.contactId(), s.pages.length + 1));
+      this.#state.set({ kind: 'ready', pages: [...s.pages, page.results], count: page.count });
     }
   }
 

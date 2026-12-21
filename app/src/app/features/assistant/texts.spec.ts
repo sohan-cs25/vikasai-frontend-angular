@@ -87,11 +87,13 @@ describe("The bot's texts (FE-GOV-1)", () => {
   }, 30_000);
 
   // covers: FE-GOV-1 (content.read), FE-FND-8
-  it('without content.read: no Assistant entry, No access and no request', async () => {
+  it('without content.read: no Bot texts entry, No access and no request', async () => {
     await open('/assistant/texts', NO_CONTENT);
     const nav = screen.getByRole('navigation', { name: 'Main' });
     expect(within(nav).queryByRole('link', { name: 'Bot texts' })).toBeNull();
-    expect(within(nav).queryByRole('link', { name: 'Assistant' })).toBeNull();
+    expect(within(nav).queryByRole('link', { name: 'Term lists' })).toBeNull();
+    // Since T-1402 the Assistant group stays for Answers (interactions.read), not for texts.
+    expect(within(nav).queryByRole('link', { name: 'Answers' })).toBeTruthy();
     expect(await screen.findByRole('heading', { name: 'No access' }, WAIT)).toBeTruthy();
     expect(requestsUnder('/api/v1/message-texts')).toEqual([]);
   }, 15_000);

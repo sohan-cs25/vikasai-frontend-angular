@@ -25,6 +25,7 @@ export const NOT_HANDLED = 'Could not be handled';
     <article
       class="bubble"
       [class.ours]="ours()"
+      [class.found]="found()"
       [attr.aria-label]="(ours() ? 'Our reply, ' : 'Her message, ') + when()"
     >
       @if (kindLabel(); as label) {
@@ -67,6 +68,10 @@ export const NOT_HANDLED = 'Could not be handled';
       border-radius: 8px;
       padding: var(--app-space-2) var(--app-space-3);
       background: var(--app-color-background);
+    }
+    .found {
+      outline: 3px solid var(--app-color-text);
+      outline-offset: 2px;
     }
     .ours {
       margin-left: auto;
@@ -111,6 +116,8 @@ export const NOT_HANDLED = 'Could not be handled';
 })
 export class ChatMessageComponent {
   readonly message = input.required<ConversationMessageResponse>();
+  /** The message a link from an answer points to (FE-CNV-5): highlighted. */
+  readonly found = input(false);
 
   readonly notHandled = NOT_HANDLED;
   readonly ours = computed(() => this.message().direction === 'outbound');

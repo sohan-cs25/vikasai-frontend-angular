@@ -162,6 +162,9 @@ test.describe('every screen passes axe and the keyboard rules (constitution §4.
       // T-1401: conversations and a chat.
       '/conversations',
       '/conversations/00000000-0000-4000-8000-00000000c001',
+      // T-1402: answers and an answer.
+      '/assistant/answers',
+      '/assistant/answers/00000000-0000-4000-8000-0000000a1001',
       '/content/occupation-tags',
       '/content/00000000-0000-4000-8000-0000000c0d08',
     ]);

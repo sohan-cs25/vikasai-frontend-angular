@@ -106,12 +106,13 @@ export const APP_NAVIGATION: readonly NavSection[] = [
       // Conversations (component 10, FE-FND-22, FE-CNV-1; T-1401).
       { label: 'Conversations', link: '/conversations', permission: 'conversations.read' },
       {
-        // Assistant (component 14): Bot texts (FE-GOV-1, T-1201), Term lists (FE-GOV-5,
-        // T-1202). Answers comes with its own task and will be the group's main entry
-        // (FE-FND-23).
+        // Assistant (component 14): Answers (FE-CNV-4, T-1402), the group's main entry
+        // (FE-FND-23); Bot texts (FE-GOV-1, T-1201), Term lists (FE-GOV-5, T-1202).
         label: 'Assistant',
-        link: '/assistant/texts',
+        link: '/assistant/answers',
         children: [
+          // T-1402: Answers is the group's main entry (FE-FND-22, FE-FND-23).
+          { label: 'Answers', link: '/assistant/answers', permission: 'interactions.read' },
           { label: 'Bot texts', link: '/assistant/texts', permission: 'content.read' },
           { label: 'Term lists', link: '/assistant/term-lists', permission: 'content.read' },
         ],

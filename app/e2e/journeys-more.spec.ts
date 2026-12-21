@@ -481,13 +481,16 @@ test('journey 13: a case nobody took; take and resolve it, the badge goes down; 
 
 // covers: journey 14; AC-FE-GOV-1 (the not-ready warning goes when every text is approved),
 // AC-FE-GOV-3 (the writer sees no Approve; a second content lead approves), FE-GOV-3,
-// FE-FND-23 (a content lead lands on Bot texts until Content exists)
+// FE-FND-23 (a content lead lands on Content since T-1402)
 test('journey 14: a content lead writes a bot text; a second content lead approves it', async ({
   page,
 }) => {
   const problems = collectConsoleProblems(page);
   const expectNoSensitiveData = trackPrivacy(page);
-  await signIn(page, { permissions: CONTENT_LEAD, landing: /\/assistant\/texts$/ });
+  // Since T-1402 a content lead lands on Content (FE-FND-23); Bot texts is in the menu.
+  await signIn(page, { permissions: CONTENT_LEAD, landing: /\/content$/ });
+  await nav(page).getByRole('link', { name: 'Bot texts' }).click();
+  await expect(page).toHaveURL(/\/assistant\/texts$/);
   const warning = page.getByText(/1 text is not approved yet\./);
   await expect(warning).toBeVisible();
 
@@ -517,6 +520,8 @@ test('journey 14: a content lead writes a bot text; a second content lead approv
   await expect(page).toHaveURL(/\/sign-in$/);
   await page.evaluate((codes) => window.__mockApi!.usePermissions(codes as never), CONTENT_LEAD);
   await fillSignIn(page, OTHER_EMAIL, OTHER_PASSWORD);
+  await expect(page).toHaveURL(/\/content$/);
+  await nav(page).getByRole('link', { name: 'Bot texts' }).click();
   await expect(page).toHaveURL(/\/assistant\/texts$/);
   await expect(warning).toBeVisible();
   await table.getByRole('link', { name: 'Review v2 of match_one' }).click();
@@ -543,8 +548,7 @@ test('journey 15: a content lead uploads, corrects, sends and approves a file; a
 }) => {
   const problems = collectConsoleProblems(page);
   const expectNoSensitiveData = trackPrivacy(page);
-  await signIn(page, { permissions: CONTENT_LEAD, landing: /\/assistant\/texts$/ });
-  await nav(page).getByRole('link', { name: 'Content', exact: true }).first().click();
+  await signIn(page, { permissions: CONTENT_LEAD, landing: /\/content$/ });
   await page.getByRole('link', { name: 'Heatwave guide for Aagewans' }).click();
 
   // Upload a file: its version page opens and follows the reading.
@@ -665,6 +669,56 @@ test('unsaved input: the corrected text and the Correct the text dialog come bac
   await expect(dialog.getByText(/Your unsaved changes were restored/)).toBeVisible();
   expect(sent).toEqual([]);
 
+  expect(problems).toEqual([]);
+  await expectNoSensitiveData();
+});
+
+// covers: journey 16; AC-FE-CNV-4 (Not helpful in the URL), AC-FE-CNV-5 (a source links to its
+// version), FE-CNV-5 (the chat at that place), FE-CNV-6, FE-CNV-8 (no name or number in a URL)
+test('journey 16: a reported answer: filter, open it, its steps, a source and the chat at that place', async ({
+  page,
+}) => {
+  const problems = collectConsoleProblems(page);
+  const expectNoSensitiveData = trackPrivacy(page);
+  const urls: string[] = [];
+  page.on('framenavigated', (f) => {
+    if (f === page.mainFrame()) urls.push(f.url());
+  });
+  await signIn(page);
+  await nav(page).getByRole('link', { name: 'Answers' }).click();
+  await expect(page).toHaveURL(/\/assistant\/answers$/);
+  await page.getByRole('combobox', { name: 'Feedback' }).click();
+  await page.getByRole('option', { name: 'Not helpful' }).click();
+  await expect(page).toHaveURL(/feedback=not_helpful/);
+  const table = page.getByRole('table', { name: 'Answers' });
+  await expect(table.getByRole('row')).toHaveCount(2);
+  await expect(table).toContainText('Reported as wrong');
+  await table.getByRole('row').nth(1).getByRole('link').click();
+
+  // The answer: its steps, then a source's content version.
+  await expect(page.getByRole('heading', { name: 'Question' })).toBeVisible();
+  await page.getByText('Steps (5)').click();
+  await expect(page.getByRole('list', { name: 'Found by step 2' })).toContainText(
+    'Not quoted in the answer',
+  );
+  await page
+    .getByRole('list', { name: 'Sources' })
+    .getByRole('link', { name: 'Heatwave care for salt-pan workers' })
+    .click();
+  await expect(page).toHaveURL(/\/content\/versions\//);
+  await page.goBack();
+
+  // Her message in the chat: found on an older page and highlighted.
+  await page.getByRole('list', { name: 'Her messages' }).getByRole('link').first().click();
+  await expect(page).toHaveURL(/\/conversations\/.+\?message=/);
+  const found = page.locator('.bubble.found');
+  await expect(found).toBeVisible();
+  await expect(found).toBeInViewport();
+
+  // No page address held a name or a phone number (FE-CNV-8).
+  for (const url of urls) {
+    expect(url).not.toMatch(/Test%20Member|Test Member|%2B1|\+1/);
+  }
   expect(problems).toEqual([]);
   await expectNoSensitiveData();
 });

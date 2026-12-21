@@ -228,12 +228,10 @@ describe('Phase 3 navigation and landing page (FE-FND-22, FE-FND-23)', () => {
     expect(land([])).toBeNull();
   });
 
-  // covers: FE-FND-23 (until Content and Answers exist, a content lead lands on Bot texts;
-  // owner, 2026-12-18)
-  it('with the menu as built today, a content lead lands on Bot texts', () => {
-    expect(landingItem(APP_NAVIGATION, (c) => CONTENT_LEAD.includes(c))?.link).toBe(
-      '/assistant/texts',
-    );
+  // covers: FE-FND-23 (since Answers is Assistant's main entry (T-1402), a content lead, who
+  // cannot see it, lands on Content, as the Deviation Log entry of 2026-12-18 foresaw)
+  it('with the menu as built today, a content lead lands on Content', () => {
+    expect(landingItem(APP_NAVIGATION, (c) => CONTENT_LEAD.includes(c))?.link).toBe('/content');
   });
 
   // covers: AC-FE-FND-16
